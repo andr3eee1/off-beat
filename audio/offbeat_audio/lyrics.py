@@ -133,31 +133,64 @@ def group_lines(words: list[Word], segment_starts: set[float] | None = None) -> 
     return result
 
 
-_MODELS: dict[str, object] = {}
+_MODELS: dict[tuple[str, str], object] = {}
+# Set once a GPU run has failed (e.g. a card without the CUDA libraries), so later
+# tracks go straight to the CPU instead of failing on the GPU again.
+_GPU_FAILED = False
+_DLL_DIRS_ADDED = False
 
 
-def _load_model(name: str):
-    if name not in _MODELS:
+def _add_nvidia_dll_dirs() -> None:
+    """On Windows, make the CUDA libraries from the `lyrics-gpu` extra findable.
+
+    pip's nvidia-cublas-cu12 / nvidia-cudnn-cu12 put their DLLs in nvidia/<lib>/bin,
+    which is not on the DLL search path. No-op elsewhere or without the extra.
+    """
+    global _DLL_DIRS_ADDED
+    if _DLL_DIRS_ADDED or sys.platform != "win32":
+        return
+    _DLL_DIRS_ADDED = True
+    try:
+        import nvidia  # namespace package from the nvidia-* wheels
+    except ImportError:
+        return
+    for base in getattr(nvidia, "__path__", []):
+        for lib in ("cublas", "cudnn"):
+            bin_dir = os.path.join(base, lib, "bin")
+            if os.path.isdir(bin_dir):
+                os.add_dll_directory(bin_dir)
+                os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
+
+
+def _gpu_available() -> bool:
+    """A CUDA card is visible. This does not prove the CUDA libraries load: that only
+    shows when the model runs, so transcribe_words falls back to the CPU on failure."""
+    if _GPU_FAILED:
+        return False
+    try:
+        import ctranslate2
+
+        return ctranslate2.get_cuda_device_count() > 0
+    except Exception:
+        return False
+
+
+def _load_model(name: str, device: str):
+    key = (name, device)
+    if key not in _MODELS:
         from faster_whisper import WhisperModel
 
-        try:
-            import ctranslate2
-
-            device = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
-        except Exception:
-            device = "cpu"
+        if device == "cuda":
+            _add_nvidia_dll_dirs()
         compute = "float16" if device == "cuda" else "int8"
-        _MODELS[name] = WhisperModel(name, device=device, compute_type=compute)
-    return _MODELS[name]
+        _MODELS[key] = WhisperModel(name, device=device, compute_type=compute)
+    return _MODELS[key]
 
 
-def transcribe_words(
-    y: np.ndarray, sr: int, model: str = DEFAULT_MODEL, language: str | None = None
+def _transcribe_on(
+    device: str, audio: np.ndarray, model: str, language: str | None
 ) -> tuple[list[Word], set[float]]:
-    """Run Whisper with word timestamps. Returns (words, segment start times)."""
-    audio = y if sr == WHISPER_SR else librosa.resample(y, orig_sr=sr, target_sr=WHISPER_SR)
-    audio = np.ascontiguousarray(audio, dtype=np.float32)
-    segments, _info = _load_model(model).transcribe(
+    segments, _info = _load_model(model, device).transcribe(
         audio,
         language=language,
         # Intros are often instrumental; look past the first window to pick the language.
@@ -170,6 +203,8 @@ def transcribe_words(
         # times (~5x slower) and still hallucinates. Bad segments are dropped below.
         temperature=0.0,
     )
+    # `segments` is lazy: decoding (and any missing-CUDA-library error) happens in this
+    # loop, so it has to stay inside the caller's GPU-to-CPU fallback.
     words: list[Word] = []
     starts: set[float] = set()
     for seg in segments:
@@ -185,6 +220,33 @@ def transcribe_words(
         for w in seg_words:
             words.append(Word(float(w.start), float(w.end), w.word, float(w.probability)))
     return words, starts
+
+
+def transcribe_words(
+    y: np.ndarray, sr: int, model: str = DEFAULT_MODEL, language: str | None = None
+) -> tuple[list[Word], set[float]]:
+    """Run Whisper with word timestamps. Returns (words, segment start times).
+
+    Uses the GPU when there is one; if the GPU run fails for any reason (most often a
+    card without the CUDA libraries), warns and runs again on the CPU.
+    """
+    global _GPU_FAILED
+    audio = y if sr == WHISPER_SR else librosa.resample(y, orig_sr=sr, target_sr=WHISPER_SR)
+    audio = np.ascontiguousarray(audio, dtype=np.float32)
+    if _gpu_available():
+        try:
+            return _transcribe_on("cuda", audio, model, language)
+        except ImportError:
+            raise
+        except Exception as exc:
+            _GPU_FAILED = True
+            _MODELS.pop((model, "cuda"), None)
+            print(
+                f"lyrics: GPU failed ({type(exc).__name__}: {exc}), using the CPU instead. "
+                "For the GPU install the CUDA libraries: uv sync --extra lyrics-gpu",
+                file=sys.stderr,
+            )
+    return _transcribe_on("cpu", audio, model, language)
 
 
 def extract_lyrics(
