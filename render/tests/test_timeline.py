@@ -1,7 +1,16 @@
 from itertools import pairwise
 
 import pytest
-from offbeat_render.timeline import MAX_LEN, MIN_SHOT, ClipPlan, plan_cuts, plan_from, with_cuts
+from offbeat_render.timeline import (
+    MAX_LEN,
+    MIN_SHOT,
+    POSTER_LEN,
+    ClipPlan,
+    plan_cuts,
+    plan_from,
+    with_cuts,
+    with_poster,
+)
 
 BARS = [i * 2.0 for i in range(20)]
 
@@ -48,3 +57,18 @@ def test_no_shot_is_shorter_than_min_shot():
     assert all(b - a >= MIN_SHOT for a, b in pairwise(plan_cuts(fast).cuts))
     frame = ClipPlan([0.0, 12.0])
     assert with_cuts(frame, [], [2.0, 4.0, 6.0, 8.0, 10.0]).cuts == [0.0, 4.0, 8.0, 12.0]
+
+
+@pytest.mark.parametrize(("bar", "want"), [(2.0, 2.0), (1.0, 2.0), (0.9, 1.8), (3.0, 3.0)])
+def test_the_poster_starts_on_a_downbeat_near_two_seconds_from_the_end(bar, want):
+    bars = [i * bar for i in range(40)]
+    plan = plan_cuts(bars, 0.0, 12.0)
+    got = with_poster(plan, bars)
+    assert (got.start, got.end) == (plan.start, plan.end)
+    poster = got.cuts[-2]
+    assert poster in bars and got.end - poster == pytest.approx(want)
+    if bar <= 2.0:
+        assert POSTER_LEN[0] <= got.end - poster <= POSTER_LEN[1]
+    # no shot before the poster gets shorter than MIN_SHOT
+    assert all(b - a >= MIN_SHOT - 1e-9 for a, b in pairwise(got.cuts[:-1]))
+    assert set(got.cuts[:-2]) <= set(plan.cuts)

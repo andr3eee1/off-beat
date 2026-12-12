@@ -1,13 +1,14 @@
 from pathlib import Path
 
 import pytest
-from conftest import frame_rgb, needs_ffmpeg, probe, probe_image
+from conftest import ff, frame_rgb, needs_ffmpeg, probe, probe_image
 from offbeat_render.ffmpeg import (
     FILL,
     FIT,
     SPLIT,
     Shot,
     build_command,
+    compose_poster,
     grab_still,
     render_clip,
 )
@@ -98,3 +99,41 @@ def test_a_still_is_framed_like_its_shot(assets, tmp_path):
     assert y[0] > 200 and y[1] > 200 and y[2] < 80  # the wide frame across the middle
     assert frame_rgb(fit, 0, 0.5, 0.05)[0] < 235  # over its darker blurred copy
     assert frame_rgb(split, 0, 0.5, 0.25)[2] > 200 and frame_rgb(split, 0, 0.5, 0.75)[1] > 100
+
+
+def test_the_poster_joins_after_the_overlay_and_punches():
+    plan = ClipPlan([0.0, 3.0, 6.0, 8.0])
+    view = Shot(Path("singer.mp4"), source=Path("b.mp4"))
+    cmd = build_command(
+        plan, Path("t.wav"), [view, view, Path("poster.jpg")], Path("o.mp4"), "hue=s=0", poster=True
+    )
+    g = _graph(cmd)
+    assert "[v0][v1]concat=n=2" in g and "hue=s=0,format=yuv420p[body]" in g
+    assert "[body][v2]concat=n=2" in g
+    assert "between(in,180" not in g  # no punch into the poster
+
+
+@needs_ffmpeg
+def test_a_landscape_poster_is_shown_whole_over_its_blur(tmp_path):
+    src = tmp_path / "poster.png"
+    # magenta with a cyan stripe on each side edge, like title text running to the edges
+    ff(
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=magenta:s=1600x900",
+        "-vf",
+        "drawbox=x=0:y=0:w=40:h=ih:color=cyan:t=fill,drawbox=x=iw-40:y=0:w=40:h=ih:color=cyan:t=fill",
+        "-frames:v",
+        "1",
+        str(src),
+    )
+    out = compose_poster(src, tmp_path / "poster.jpg")
+    assert probe_image(out) == (1080, 1920)
+    for x in (0.005, 0.995):  # both edges are in the picture: nothing cropped
+        r, g, b = frame_rgb(out, 0, x, 0.5)
+        assert r < 80 and g > 180 and b > 180
+    r, g, b = frame_rgb(out, 0, 0.5, 0.5)
+    assert r > 200 and g < 60 and b > 200
+    r, g, b = frame_rgb(out, 0, 0.5, 0.05)  # above it: the darker blurred copy
+    assert r < 235 and b < 235

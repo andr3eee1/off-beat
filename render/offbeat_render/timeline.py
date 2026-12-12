@@ -154,3 +154,33 @@ def with_cuts(
         if frame.start < t < frame.end and all(abs(f - k) >= min_gap for k in kept):
             kept[f] = t
     return ClipPlan(cuts=[kept[f] for f in sorted(kept)], fps=frame.fps)
+
+
+POSTER_LEN = (1.5, 2.5)  # seconds the poster ideally shows at the end of a clip
+POSTER_IDEAL = 2.0
+
+
+def with_poster(plan: ClipPlan, bars: Iterable[float], min_shot: float = MIN_SHOT) -> ClipPlan:
+    """`plan` with its last segment starting on the downbeat where the poster goes.
+
+    That is the downbeat inside the clip that leaves the poster closest to
+    `POSTER_IDEAL` seconds, preferring one inside `POSTER_LEN`. The clip keeps its
+    start and end, so the poster takes time from the clip and adds none. A cut
+    that would leave a shot shorter than `min_shot` before the poster is dropped.
+    Without a usable downbeat, the existing last segment becomes the poster.
+    """
+    lo, hi = POSTER_LEN
+    min_gap = MIN_GAP_FRAMES / plan.fps
+    inside = [
+        t
+        for t in sorted({float(b) for b in bars} | set(plan.cuts[1:-1]))
+        if plan.start + min_gap < t and plan.end - t >= lo / 2
+    ]
+    if not inside:
+        return plan
+    ranked = sorted(
+        inside, key=lambda t: (not lo <= plan.end - t <= hi, abs(plan.end - t - POSTER_IDEAL))
+    )
+    at = ranked[0]
+    kept = [c for c in plan.cuts[1:-1] if c <= at - min_shot]
+    return ClipPlan(cuts=[plan.start, *kept, at, plan.end], fps=plan.fps)

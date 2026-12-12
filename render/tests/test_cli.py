@@ -2,7 +2,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from conftest import ff, needs_ffmpeg, probe
+from conftest import ff, frame_rgb, needs_ffmpeg, probe
 from offbeat_render.__main__ import main
 
 
@@ -62,3 +62,28 @@ def test_photo_dump_of_only_video_holds_still_frames(assets, tmp_path, capsys, m
     a, b = _frame(out, 1), _frame(out, first - 2)
     diff = sum(abs(x - y) for x, y in zip(a, b, strict=True)) / len(a)
     assert diff < 2  # the same picture all segment long
+
+
+def _magenta(path: Path, n: int) -> bool:
+    r, g, b = frame_rgb(path, n)
+    return r > 200 and g < 60 and b > 200
+
+
+@needs_ffmpeg
+def test_with_a_poster_every_clip_ends_on_it(assets, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("OFFBEAT_SYNC", "0")
+    poster = tmp_path / "poster.png"
+    ff("-f", "lavfi", "-i", "color=c=magenta:s=1000x1000", "-frames:v", "1", str(poster))
+    argv = [str(assets / f) for f in ("analysis.json", "track.wav", "photo.png", "wide.mp4")]
+    assert main([*argv, "-o", str(tmp_path / "out"), "--batch", "--poster", str(poster)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["rendered"] >= 10 and result["failed"] == 0
+    for clip in result["clips"]:
+        path = Path(clip["path"])
+        first = round((clip["poster_start"] - clip["start"]) * 30)
+        last = probe(path)["frames"] - 1
+        assert 1.5 <= clip["end"] - clip["poster_start"] <= 2.5
+        assert clip["poster_start"] in clip["cuts"]
+
+        assert _magenta(path, first + 1) and _magenta(path, last)  # nothing drawn over it
+        assert not _magenta(path, first - 2) and not _magenta(path, 0)
