@@ -42,7 +42,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from . import vibe
-from .pipeline import StageError, analyze_track, lyrics_enabled, storage_dir
+from .pipeline import analyze_track, lyrics_enabled, storage_dir
 
 FILE = "catalogue.json"
 
@@ -197,7 +197,7 @@ def analyse(catalogue: Catalogue, analyze=analyze_track) -> list[str]:
         known.unlink(missing_ok=True)
         try:
             analyze(audio, out, lambda: None)
-        except (StageError, OSError, ValueError) as e:
+        except (RuntimeError, OSError, ValueError) as e:  # a failed stage, no uv, bad JSON
             errors.append(f"cannot analyse {track.file}: {e}")
         else:
             known.write_text(stamp)
