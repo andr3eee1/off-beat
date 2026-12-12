@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { clipSrc } from "@/lib/api";
+import { apiUrl, clipSrc } from "@/lib/api";
 import { TEMPLATE_LABELS } from "@/lib/labels";
 import type { Clip } from "@/lib/types";
 import ClipCopy from "./ClipCopy";
@@ -12,9 +12,12 @@ const READY_TIMEOUT_MS = 4000;
 
 interface Props {
   clips: Clip[];
+  // `export_zip_url` from the job; the button only shows once the API sets it.
+  exportUrl?: string | null;
+  jobId?: string;
 }
 
-export default function ClipGrid({ clips }: Props) {
+export default function ClipGrid({ clips, exportUrl, jobId }: Props) {
   const videos = useRef<(HTMLVideoElement | null)[]>([]);
   const [playing, setPlaying] = useState(false);
   const [soundOn, setSoundOn] = useState<string | null>(null);
@@ -99,6 +102,17 @@ export default function ClipGrid({ clips }: Props) {
           <button type="button" onClick={() => playAll(true)}>
             Restart together
           </button>
+          {exportUrl && (
+            // A plain link lets the browser stream the zip straight to disk;
+            // the API's Content-Disposition names the file cross-origin.
+            <a
+              className="clip-grid-export"
+              href={apiUrl(exportUrl)}
+              download={`off-beat-${jobId ?? "clips"}.zip`}
+            >
+              Export .zip
+            </a>
+          )}
         </div>
       </div>
       <ul className="clip-grid">
