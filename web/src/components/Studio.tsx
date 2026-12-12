@@ -16,6 +16,7 @@ import SiteHeader from "./SiteHeader";
 import Tabs from "./Tabs";
 
 const AUDIO_ACCEPT = ".mp3,.wav,audio/mpeg,audio/wav";
+const POSTER_ACCEPT = ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp";
 const MEDIA_ACCEPT = ".jpg,.jpeg,.png,.mp4,.mov,image/jpeg,image/png,video/mp4,video/quicktime";
 
 type View = "clips" | "plan";
@@ -24,6 +25,7 @@ type Mode = "artist" | "brand";
 export default function Studio() {
   const [audio, setAudio] = useState<File[]>([]);
   const [media, setMedia] = useState<File[]>([]);
+  const [poster, setPoster] = useState<File[]>([]);
   const [artistName, setArtistName] = useState("");
   const [trackTitle, setTrackTitle] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -61,6 +63,7 @@ export default function Studio() {
         media,
         artistName: artistName.trim() || undefined,
         trackTitle: trackTitle.trim() || undefined,
+        poster: poster[0],
       });
       setLatest(null);
       setView("clips");
@@ -126,6 +129,7 @@ export default function Studio() {
             {trackTitle.trim() || audio[0]?.name}
             <span>
               {media.length} photo{media.length === 1 ? "" : "s"} and clip{media.length === 1 ? "" : "s"}
+              {poster.length > 0 && ", ending on your poster"}
             </span>
           </p>
           <JobProgress key={job.id} initial={job} onUpdate={setLatest} />
@@ -159,9 +163,22 @@ export default function Studio() {
               files={media}
               onFiles={setMedia}
             />
+            <div className="drop-wide">
+              <DropZone
+                name="poster"
+                step={3}
+                art="photos"
+                title="Poster"
+                hint="Optional. Shown at the end of every clip. Vertical 9:16 looks best; other sizes are shown whole over a blurred background."
+                accept={POSTER_ACCEPT}
+                removable
+                files={poster}
+                onFiles={setPoster}
+              />
+            </div>
           </div>
           <p className="desk-step">
-            <StepMark n={3} />
+            <StepMark n={4} />
             <span className="drop-title">Details</span>
           </p>
           <div className="upload-row">

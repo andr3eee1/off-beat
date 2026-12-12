@@ -14,6 +14,11 @@ export async function POST(request: Request) {
   if (media.length === 0) {
     return NextResponse.json({ detail: "at least one media file is required" }, { status: 422 });
   }
+  // Optional poster (#160): one .jpg, .png or .webp, kept apart from the media.
+  const poster = form.get("poster");
+  if (poster !== null && !(poster instanceof File && /\.(jpe?g|png|webp)$/i.test(poster.name))) {
+    return NextResponse.json({ detail: "poster must be a .jpg, .png or .webp image" }, { status: 422 });
+  }
 
   const job: JobStatus = {
     id: `job_mock_${Date.now().toString(36)}`,

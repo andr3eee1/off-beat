@@ -164,8 +164,14 @@ export default function DropZone({
 
       {filled && !multiple && (
         <span className="drop-file">
-          <span className="drop-file-name">{files[0].name}</span>
-          <span className="drop-file-size">{formatSize(files[0].size)}</span>
+          {previews[0]?.url && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="drop-file-thumb" src={previews[0].url} alt="" />
+          )}
+          <span className="drop-file-text">
+            <span className="drop-file-name">{files[0].name}</span>
+            <span className="drop-file-size">{formatSize(files[0].size)}</span>
+          </span>
         </span>
       )}
 

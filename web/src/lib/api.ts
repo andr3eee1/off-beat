@@ -18,6 +18,8 @@ export interface CreateJobInput {
   media: File[];
   artistName?: string;
   trackTitle?: string;
+  // Optional release artwork or tour poster every clip ends on.
+  poster?: File;
 }
 
 export async function createJob(input: CreateJobInput): Promise<JobStatus> {
@@ -26,6 +28,7 @@ export async function createJob(input: CreateJobInput): Promise<JobStatus> {
   for (const file of input.media) form.append("media", file);
   if (input.artistName) form.append("artist_name", input.artistName);
   if (input.trackTitle) form.append("track_title", input.trackTitle);
+  if (input.poster) form.append("poster", input.poster);
 
   const res = await fetch(`${API_BASE}/jobs`, { method: "POST", body: form });
   if (!res.ok) {
