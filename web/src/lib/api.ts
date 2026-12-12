@@ -1,0 +1,27 @@
+import type { JobStatus } from "./types";
+
+// Base URL of the FastAPI orchestrator. When unset, the app talks to the
+// built-in mock under /api/mock so the UI works before the API is ready.
+export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "/api/mock").replace(/\/$/, "");
+
+export interface CreateJobInput {
+  audio: File;
+  media: File[];
+  artistName?: string;
+  trackTitle?: string;
+}
+
+export async function createJob(input: CreateJobInput): Promise<JobStatus> {
+  const form = new FormData();
+  form.append("audio", input.audio);
+  for (const file of input.media) form.append("media", file);
+  if (input.artistName) form.append("artist_name", input.artistName);
+  if (input.trackTitle) form.append("track_title", input.trackTitle);
+
+  const res = await fetch(`${API_BASE}/jobs`, { method: "POST", body: form });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`POST /jobs failed (${res.status})${detail ? `: ${detail}` : ""}`);
+  }
+  return (await res.json()) as JobStatus;
+}
