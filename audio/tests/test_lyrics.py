@@ -83,10 +83,90 @@ def test_boilerplate_hallucination_dropped():
 
 
 def test_hallucinated_segment_signals():
-    assert is_hallucinated_segment(0.1, 7.0, -0.2)  # repetition loop
-    assert is_hallucinated_segment(0.94, 1.2, -0.25)  # instrumental window
+    # Values measured with the small model on librosa example tracks.
+    assert is_hallucinated_segment(0.43, 9.44, -0.16)  # "It's like a dream" loop
+    assert is_hallucinated_segment(0.88, 0.27, -0.79)  # "You" over an instrumental
+    assert is_hallucinated_segment(0.87, 1.08, -0.89)  # "Oh" over an instrumental
     assert is_hallucinated_segment(0.7, 1.2, -1.5)
     assert not is_hallucinated_segment(0.2, 1.6, -0.4)
+    # A sung chorus: high no-speech but a confident decode. Must be kept.
+    assert not is_hallucinated_segment(0.84, 1.35, -0.46)
+
+
+def test_sound_tag_line_dropped_but_real_lyric_kept():
+    tag = words_from([(2.2, 3.5, " Music")])
+    assert group_lines(tag) == []
+    assert group_lines(words_from([(0.0, 0.5, "[upbeat"), (0.5, 1.0, "music]")])) == []
+    lyric = words_from(
+        [(0.0, 0.3, "I"), (0.3, 0.6, "hear"), (0.6, 0.8, "the"), (0.8, 1.2, "music")]
+    )
+    assert [ln["text"] for ln in group_lines(lyric)] == ["I hear the music"]
+
+
+def spaced(text: str, t0: float = 0.0) -> list[Word]:
+    return [Word(t0 + i * 0.3, t0 + i * 0.3 + 0.25, f" {t}") for i, t in enumerate(text.split())]
+
+
+@pytest.mark.parametrize(
+    "text", ["Thank you.", "Thank you very much.", "We'll be right back.", "Bye!"]
+)
+def test_stock_phrase_line_dropped(text):
+    # large-v3-turbo output on librosa instrumentals (no_speech_prob is 0.0 there).
+    assert group_lines(spaced(text)) == []
+
+
+def test_stock_phrase_segment_dropped_before_word_cleaning(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    def seg(text, words):
+        return NS(
+            text=text,
+            no_speech_prob=0.0,
+            compression_ratio=0.6,
+            avg_logprob=-0.4,
+            words=[NS(start=s, end=e, word=w, probability=p) for s, e, w, p in words],
+        )
+
+    segments = [
+        # "Thank" is low-confidence: word cleaning alone would leave a bare "you."
+        seg(" Thank you.", [(0.7, 1.2, " Thank", 0.05), (1.2, 2.2, " you.", 0.6)]),
+        seg(" Hold me close", [(3.0, 3.3, " Hold", 0.9), (3.3, 3.6, " me", 0.9)]),
+    ]
+    model = NS(transcribe=lambda audio, **kw: (iter(segments), None))
+    monkeypatch.setattr(lyrics, "_load_model", lambda name: model)
+    words, starts = lyrics.transcribe_words(np.zeros(16000, dtype=np.float32), 16000)
+    assert [w.text for w in words] == [" Hold", " me"]
+    assert starts == {3.0}
+
+
+def test_stock_phrase_inside_lyric_kept():
+    text = "Thank you for loving me"
+    assert [ln["text"] for ln in group_lines(spaced(text))] == [text]
+
+
+def test_capitalised_word_starts_new_line():
+    # Whisper output on a real song: two sung lines inside one segment.
+    text = "my baby, it's a beautiful day Let's call into work"
+    words = [Word(i * 0.3, i * 0.3 + 0.25, f" {t}") for i, t in enumerate(text.split())]
+    assert [ln["text"] for ln in group_lines(words)] == [
+        "my baby, it's a beautiful day",
+        "Let's call into work",
+    ]
+
+
+def test_i_does_not_break_line():
+    text = "nothing but time I just wanna I'm here"
+    words = [Word(i * 0.3, i * 0.3 + 0.25, t) for i, t in enumerate(text.split())]
+    assert [ln["text"] for ln in group_lines(words)] == [text]
+
+
+def test_punctuation_breaks_long_line():
+    text = "I've got nothing but time on my hands, I just wanna spend a little time"
+    words = [Word(i * 0.3, i * 0.3 + 0.25, t) for i, t in enumerate(text.split())]
+    assert [ln["text"] for ln in group_lines(words)] == [
+        "I've got nothing but time on my hands,",
+        "I just wanna spend a little time",
+    ]
 
 
 def test_extract_lyrics_uses_whisper_words(monkeypatch):

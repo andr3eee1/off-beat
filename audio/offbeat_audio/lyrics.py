@@ -11,25 +11,45 @@ import librosa
 import numpy as np
 
 WHISPER_SR = 16000
-DEFAULT_MODEL = os.environ.get("OFFBEAT_WHISPER_MODEL", "small")
+# Checked on a real song (#31): small missed a whole verse and half a chorus; medium was
+# better but slower; large-v3-turbo got every line in ~23s for a 2:13 track on CPU.
+# Set OFFBEAT_WHISPER_MODEL=small for a faster, smaller (480 MB vs 1.6 GB) download.
+DEFAULT_MODEL = os.environ.get("OFFBEAT_WHISPER_MODEL", "large-v3-turbo")
 
 # Line breaking. Sung lines are separated by breaths; a long gap always starts a new line.
 LINE_GAP_SEC = 0.6
 # Inside a continuous phrase, break at a shorter pause once the line is already long enough.
 SOFT_GAP_SEC = 0.25
 SOFT_MIN_WORDS = 5
-MAX_LINE_WORDS = 10
-MAX_LINE_SEC = 6.0
+# Sung lines are slow: "With the blue sky above and the sun on our skin" is 11 words in 6s.
+MAX_LINE_WORDS = 12
+MAX_LINE_SEC = 8.0
 # Whisper stretches the last word of a phrase across the following instrumental.
 MAX_WORD_SEC = 1.5
 MIN_WORD_PROB = 0.15
 MAX_COMPRESSION_RATIO = 2.4
+# no_speech_prob alone is not enough: on real songs a sung chorus can score 0.84 with a
+# confident logprob (-0.46), while one-word inventions over instrumentals ("Oh", "You")
+# score ~0.87 with logprob -0.8 to -0.9. Drop only when both point to "no voice".
 MAX_NO_SPEECH_PROB = 0.8
+MIN_LOGPROB_IF_NO_SPEECH = -0.6
 
 # Common Whisper hallucinations on instrumental parts (YouTube subtitle boilerplate).
 HALLUCINATIONS = re.compile(
     r"(thanks? (you )?for watching|subtitles? by|subscribe|amara\.org|♪)", re.IGNORECASE
 )
+# A whole line that is only a sound tag ("Music", "[upbeat music]") or a stock phrase.
+# large-v3-turbo reports no_speech_prob 0.0 everywhere, so on instrumentals it is only
+# caught here: it writes "Thank you." / "Thank you very much." / "We'll be right back."
+SOUND_TAG = re.compile(
+    r"^\W*((upbeat |soft |dramatic )?music( playing)?|instrumental|applause|laughter"
+    r"|thank you( (very|so) much)?|we'll be right back|bye)\W*$",
+    re.IGNORECASE,
+)
+# Whisper capitalises the start of each sentence; inside a segment a capitalised word
+# usually starts a new sung line. "I" and its contractions are always capitalised.
+I_WORDS = re.compile(r"^I('\w+)?\W*$")
+CAPITAL_MIN_WORDS = 3
 
 
 @dataclass(frozen=True)
@@ -51,7 +71,7 @@ def is_hallucinated_segment(
     compresses too well) or a window it is fairly sure holds no voice."""
     return (
         compression_ratio > MAX_COMPRESSION_RATIO
-        or no_speech_prob > MAX_NO_SPEECH_PROB
+        or (no_speech_prob > MAX_NO_SPEECH_PROB and logprob < MIN_LOGPROB_IF_NO_SPEECH)
         or (no_speech_prob > 0.6 and logprob < -1.0)
     )
 
@@ -75,8 +95,9 @@ def clean_words(words: list[Word]) -> list[Word]:
 def group_lines(words: list[Word], segment_starts: set[float] | None = None) -> list[dict]:
     """Group words into lyric lines of {start, end, text}.
 
-    A new line starts at a long pause, at a Whisper segment start, at a shorter pause
-    once the current line has SOFT_MIN_WORDS words, or when the line is too long.
+    A new line starts at a long pause, at a Whisper segment start, at a capitalised word
+    (a new sentence), at a shorter pause or after punctuation once the current line has
+    SOFT_MIN_WORDS words, or when the line is too long.
     """
     segment_starts = segment_starts or set()
     lines: list[list[Word]] = []
@@ -86,10 +107,14 @@ def group_lines(words: list[Word], segment_starts: set[float] | None = None) -> 
             lines.append([w])
             continue
         gap = w.start - cur[-1].end
+        text = w.text.strip()
+        capital = text[:1].isupper() and not I_WORDS.match(text)
+        after_punct = cur[-1].text.strip()[-1:] in ",.!?;:"
         new_line = (
             gap >= LINE_GAP_SEC
             or (w.start in segment_starts and len(cur) >= 2)
-            or (gap >= SOFT_GAP_SEC and len(cur) >= SOFT_MIN_WORDS)
+            or (capital and len(cur) >= CAPITAL_MIN_WORDS)
+            or ((gap >= SOFT_GAP_SEC or after_punct) and len(cur) >= SOFT_MIN_WORDS)
             or len(cur) >= MAX_LINE_WORDS
             or w.end - cur[0].start > MAX_LINE_SEC
         )
@@ -102,7 +127,7 @@ def group_lines(words: list[Word], segment_starts: set[float] | None = None) -> 
     for line in lines:
         text = " ".join(w.text.strip() for w in line)
         text = re.sub(r"\s+([,.!?;:])", r"\1", text)
-        if HALLUCINATIONS.search(text):
+        if HALLUCINATIONS.search(text) or SOUND_TAG.match(text):
             continue
         result.append({"start": _r(line[0].start), "end": _r(line[-1].end), "text": text})
     return result
@@ -149,6 +174,10 @@ def transcribe_words(
     starts: set[float] = set()
     for seg in segments:
         if is_hallucinated_segment(seg.no_speech_prob, seg.compression_ratio, seg.avg_logprob):
+            continue
+        # Check the whole segment: once low-confidence words are dropped, "Thank you."
+        # leaves a bare "you." that no longer looks like a stock phrase.
+        if SOUND_TAG.match(seg.text.strip()):
             continue
         seg_words = seg.words or []
         if seg_words:
