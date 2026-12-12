@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createJob } from "@/lib/api";
 import type { JobStatus } from "@/lib/types";
@@ -73,7 +74,9 @@ export default function Studio() {
     <main className="studio">
       <header className="masthead">
         <h1 className="wordmark">
-          Off <span className="wordmark-off">Beat</span>
+          <Link href="/" className="wordmark-link">
+            Off <span className="wordmark-off">Beat</span>
+          </Link>
         </h1>
         <p className="tagline">One track in. Ten clips out, every cut on a downbeat.</p>
       </header>

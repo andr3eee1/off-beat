@@ -1,10 +1,5 @@
-import MotionProvider from "@/components/MotionProvider";
-import Studio from "@/components/Studio";
+import Landing from "@/components/Landing";
 
 export default function Home() {
-  return (
-    <MotionProvider>
-      <Studio />
-    </MotionProvider>
-  );
+  return <Landing />;
 }

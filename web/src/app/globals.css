@@ -4,6 +4,7 @@
 :root {
   --night: #15123b;
   --deep: #1e1a4f;
+  --deeper: #262163;
   --line: #3a3577;
   --paper: #f3efff;
   --haze: #a9a4dc;
@@ -13,6 +14,7 @@
   --display: var(--font-display), "Arial Narrow", sans-serif;
   --body: var(--font-body), system-ui, sans-serif;
   --gutter: clamp(16px, 4vw, 48px);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 * {
@@ -132,7 +134,7 @@ body {
 
 /* The page's one entrance: the ruler counts in from left to right. */
 .ruler-idle .tick {
-  animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: rise 0.5s var(--ease) both;
   animation-delay: calc(var(--i) * 8ms);
 }
 
@@ -830,4 +832,9 @@ body {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.wordmark-link {
+  color: inherit;
+  text-decoration: none;
 }
