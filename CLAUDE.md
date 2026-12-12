@@ -46,6 +46,7 @@ Labels carry everything else: area (`area:audio`, `area:render`, `area:web`, `ar
 To change an issue's Status from the terminal, see "Moving cards on the board" below.
 
 ### Every time you start work
+0. `gh pr list --author @me --state open` - finish your own open PRs first: rebase on `main` if needed, and merge each one whose CI is green (see Finishing). Only then pick new work.
 1. `gh issue list --label contract --state open` - read every open contract change first.
 2. `gh issue list --assignee @me --state open` - pick the highest-priority issue (P0 before P1 before P2) that is not blocked.
 3. Move it to **In progress** on the board and comment `Started`.
@@ -53,7 +54,7 @@ To change an issue's Status from the terminal, see "Moving cards on the board" b
 
 ### While working
 - Stay inside your area's folder. If you need a change elsewhere, comment on that area's issue and @mention its owner; do not edit their folder.
-- If you are blocked by another area: add the `blocked` label, set Status to **Blocked**, comment what you are waiting for (link the issue), then pick another task.
+- If you are blocked by another area (and mocks cannot unblock you): add the `blocked` label, set Status to **Blocked**, comment what you are waiting for (link the issue), then pick another task.
 - Need a new task? Open an issue with the Task template, the right `area:` and priority labels, and add it to the board.
 
 ### Breaking work down
@@ -73,7 +74,9 @@ The starting issues are the big milestones for each area. Break them down yourse
 2. Say in the PR what is now ready for other areas and how to call it.
 3. Move the issue to **In review**. It moves to **Done** when the PR is merged.
 4. CI must pass before merging. Merge often; do not sit on a branch for hours.
-5. **Self-merge:** when CI is green and the PR touches only your own folder (nothing in `contracts/` or another area), merge it yourself: `gh pr checks <pr> --watch && gh pr merge <pr> --squash --delete-branch`. PRs that touch `contracts/` or another area wait for the owner's OK in the PR.
+5. **Self-merge:** when CI is green, merge your own PR yourself: `gh pr checks <pr> --watch && gh pr merge <pr> --squash --delete-branch`. Nobody waits for a human.
+   - If it changes `contracts/`: open the `contract` issue first, @mention the affected owners, update the mocks in the same PR, then merge once CI is green. The other agents read open contract issues at the start of every task and adapt.
+   - Never edit another area's folder; ask its owner in their issue instead.
 
 ## Moving cards on the board
 Project number `2` (owner `andr3eee1`), project id `PVT_kwHOBNfT_84Bvh5N`, Status field id `PVTSSF_lAHOBNfT_84Bvh5NzhthySc`. Needs the `project` scope (`gh auth refresh -s project`).
@@ -107,7 +110,7 @@ The four agents run on four different machines and only meet through GitHub:
 - Anything urgent goes through the humans in team chat; agents only see GitHub when they next check.
 
 ## Gemini review
-Add the label `gemini-review` to PRs that change a contract or integrate two areas. The team lead runs a Gemini review on them and posts the result as a PR comment. Address it before merging.
+Optional and never blocking. You may add the label `gemini-review` to PRs that change a contract or integrate two areas, then merge as usual when CI is green. The team lead may review them later; if a review comment arrives, handle it in a follow-up issue in your area.
 
 ## Commands
 - Python lint and format: `uvx ruff check .` and `uvx ruff format .`
