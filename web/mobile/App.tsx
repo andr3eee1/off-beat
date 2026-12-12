@@ -121,7 +121,7 @@ export default function App() {
   const curtain = useRef(new Animated.Value(1)).current;
   const finishOpening = useCallback(() => {
     setOpened(true);
-    Animated.timing(curtain, { toValue: 0, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(
+    Animated.timing(curtain, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }).start(
       () => setOpeningGone(true),
     );
   }, [curtain]);
