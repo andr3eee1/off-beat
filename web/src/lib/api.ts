@@ -1,4 +1,4 @@
-import type { BrandLength, BrandMatchCreated, JobStatus } from "./types";
+import type { BrandLength, BrandMatch, BrandMatchCreated, JobStatus } from "./types";
 
 // Base URL of the FastAPI orchestrator. When unset, the app talks to the
 // built-in mock under /api/mock so the UI works before the API is ready.
@@ -66,4 +66,16 @@ export async function createBrandMatch(input: CreateBrandMatchInput): Promise<Br
     throw new Error(`POST /brand/matches failed (${res.status})${detail ? `: ${detail}` : ""}`);
   }
   return (await res.json()) as BrandMatchCreated;
+}
+
+export async function getBrandMatch(id: string, signal?: AbortSignal): Promise<BrandMatch> {
+  const res = await fetch(`${API_BASE}/brand/matches/${encodeURIComponent(id)}`, {
+    cache: "no-store",
+    signal,
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`GET /brand/matches/${id} failed (${res.status})${detail ? `: ${detail}` : ""}`);
+  }
+  return (await res.json()) as BrandMatch;
 }

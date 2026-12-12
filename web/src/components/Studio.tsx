@@ -6,6 +6,7 @@ import { rememberSession } from "@/lib/session";
 import type { JobStatus } from "@/lib/types";
 import BeatRuler, { type RulerState } from "./BeatRuler";
 import BrandBrief from "./BrandBrief";
+import BrandResults from "./BrandResults";
 import ClipGrid from "./ClipGrid";
 import DropZone from "./DropZone";
 import StepMark from "./StepMark";
@@ -31,7 +32,7 @@ export default function Studio() {
   const [latest, setLatest] = useState<JobStatus | null>(null);
   const [view, setView] = useState<View>("clips");
   const [mode, setMode] = useState<Mode>("artist");
-  const [matchId, setMatchId] = useState<string | null>(null);
+  const [match, setMatch] = useState<{ id: string; hasVideo: boolean } | null>(null);
   const results = useRef<HTMLElement>(null);
 
   const current = latest ?? job;
@@ -100,22 +101,19 @@ export default function Studio() {
         />
       </div>
 
-      <div className="desk" role="tabpanel" id="panel-brand" aria-labelledby="tab-brand" hidden={mode !== "brand"}>
-          {matchId && (
-            <section className="jobbar">
-              <p className="jobbar-files">
-                Finding tracks for your brief
-                <span>Match {matchId}</span>
-              </p>
-              <button type="button" className="btn" onClick={() => setMatchId(null)}>
-                Edit the brief
-              </button>
-            </section>
-          )}
-          {/* stays mounted, so "Edit the brief" comes back to what was typed */}
-          <div hidden={matchId !== null}>
-            <BrandBrief onStarted={setMatchId} />
-          </div>
+      <div role="tabpanel" id="panel-brand" aria-labelledby="tab-brand" hidden={mode !== "brand"}>
+        {match && (
+          <BrandResults
+            key={match.id}
+            matchId={match.id}
+            hasVideo={match.hasVideo}
+            onEdit={() => setMatch(null)}
+          />
+        )}
+        {/* stays mounted, so "Edit the brief" comes back to what was typed */}
+        <div className="desk" hidden={match !== null}>
+          <BrandBrief onStarted={(id, hasVideo) => setMatch({ id, hasVideo })} />
+        </div>
       </div>
 
       <div role="tabpanel" id="panel-artist" aria-labelledby="tab-artist" hidden={mode !== "artist"}>

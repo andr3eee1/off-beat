@@ -39,7 +39,7 @@ const EXAMPLES: { label: string; length: BrandLength; brief: string }[] = [
 
 interface Props {
   // The match the API started; the results screen picks it up from here.
-  onStarted: (matchId: string) => void;
+  onStarted: (matchId: string, hasVideo: boolean) => void;
 }
 
 export default function BrandBrief({ onStarted }: Props) {
@@ -58,7 +58,7 @@ export default function BrandBrief({ onStarted }: Props) {
     setError(null);
     try {
       const { match_id } = await createBrandMatch({ brief: brief.trim(), length, adVideo: adVideo[0] });
-      onStarted(match_id);
+      onStarted(match_id, adVideo.length > 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sending the brief failed. Check the API and try again.");
     } finally {
@@ -81,6 +81,7 @@ export default function BrandBrief({ onStarted }: Props) {
           onChange={(e) => setBrief(e.target.value)}
           placeholder="What the ad is for, the mood, what the lyrics must not mention, where it runs and for how long"
           rows={5}
+          maxLength={2000}
         />
         <div className="brief-examples">
           <span className="brief-examples-label" id="brief-examples-label">

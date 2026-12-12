@@ -42,3 +42,77 @@ export type BrandLength = 30 | 15 | 6;
 export interface BrandMatchCreated {
   match_id: string;
 }
+
+// Mirrors contracts/brand_match.schema.json (`GET /brand/matches/{id}`).
+export type BrandMatchStage =
+  | "queued"
+  | "parsing_brief"
+  | "ranking"
+  | "cutting"
+  | "syncing"
+  | "quoting"
+  | "done"
+  | "failed";
+
+export interface ParsedBrief {
+  moods: string[];
+  energy: "low" | "medium" | "high";
+  vocals: "female" | "male" | "instrumental" | "any";
+  genres_excluded: string[];
+  lyric_exclusions: string[];
+  category: string | null;
+  territories: string[];
+  media: ("tv" | "online" | "social" | "radio" | "cinema")[];
+  months: number;
+  exclusive: boolean;
+  length: BrandLength;
+}
+
+export interface TrackFlag {
+  kind: "lyrics" | "licence" | "genre";
+  severity: "block" | "warn";
+  detail: string;
+  at_sec?: number;
+}
+
+export interface QuoteSplit {
+  party: string;
+  role: "master" | "writer" | "publisher";
+  percent: number;
+  amount_eur: number;
+}
+
+export interface Quote {
+  fee_eur: number;
+  breakdown: {
+    base_eur: number;
+    territory: number;
+    media: number;
+    term: number;
+    length: number;
+    exclusive: number;
+  };
+  splits: QuoteSplit[];
+}
+
+export interface TrackMatch {
+  track_id: string;
+  title: string;
+  artist: string;
+  rank: number;
+  reasons: string[];
+  flags: TrackFlag[];
+  cuts: Partial<Record<"30" | "15" | "6", string>>;
+  synced_video_url?: string | null;
+  quote: Quote | null;
+  licence_text: string | null;
+}
+
+export interface BrandMatch {
+  match_id: string;
+  status: BrandMatchStage;
+  progress: number;
+  error: string | null;
+  parsed_brief: ParsedBrief | null;
+  results: TrackMatch[];
+}
