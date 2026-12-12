@@ -57,6 +57,23 @@ const WAVE = Array.from({ length: 22 }, (_, i) =>
   Math.round(18 + 82 * Math.abs(Math.sin(i * 0.71) * Math.cos(i * 0.19 + 0.4))),
 );
 
+// The same photo picked in two rounds counts once. The picker hands out a new
+// cache copy each time, so the uri alone can't tell; name and size can.
+function mediaKey(m: PickedFile): string {
+  return m.size ? `${m.name}:${m.size}` : m.uri;
+}
+
+function addMedia(current: PickedFile[], picked: PickedFile[]): PickedFile[] {
+  const seen = new Set(current.map(mediaKey));
+  const added = picked.filter((m) => {
+    const k = mediaKey(m);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return [...current, ...added];
+}
+
 function formatSize(bytes?: number) {
   if (!bytes) return "";
   return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
@@ -105,19 +122,53 @@ export default function Studio({ value, onChange, onSubmit, submitting, error, r
       });
       if (res.canceled || !res.assets?.length) return;
       setPickError(null);
+      const n = value.media.length;
+      // Each pick adds to what is already there instead of replacing it.
       onChange({
         ...value,
-        media: res.assets.map((a, i) => ({
-          uri: a.uri,
-          name: a.fileName ?? `media-${i + 1}.${a.type === "video" ? "mp4" : "jpg"}`,
-          type: a.mimeType ?? (a.type === "video" ? "video/mp4" : "image/jpeg"),
-          size: a.fileSize,
-        })),
+        media: addMedia(
+          value.media,
+          res.assets.map((a, i) => ({
+            uri: a.uri,
+            name: a.fileName ?? `media-${n + i + 1}.${a.type === "video" ? "mp4" : "jpg"}`,
+            type: a.mimeType ?? (a.type === "video" ? "video/mp4" : "image/jpeg"),
+            size: a.fileSize,
+          })),
+        ),
       });
     } catch {
       fail();
       setPickError("Couldn't open your gallery. Check that Off Beat may access photos, then try again.");
     }
+  }
+
+  // Videos saved from the web often sit in Downloads, outside the gallery.
+  async function pickMediaFiles() {
+    tap();
+    const res = await DocumentPicker.getDocumentAsync({
+      type: ["image/*", "video/*"],
+      multiple: true,
+      copyToCacheDirectory: true,
+    });
+    if (res.canceled || !res.assets?.length) return;
+    setPickError(null);
+    onChange({
+      ...value,
+      media: addMedia(
+        value.media,
+        res.assets.map((a) => ({
+          uri: a.uri,
+          name: a.name,
+          type: a.mimeType ?? (a.name.toLowerCase().endsWith(".mp4") ? "video/mp4" : "image/jpeg"),
+          size: a.size,
+        })),
+      ),
+    });
+  }
+
+  function removeMedia(key: string) {
+    tap();
+    onChange({ ...value, media: value.media.filter((m) => mediaKey(m) !== key) });
   }
 
   const hasTrack = !!value.audio;
@@ -220,7 +271,7 @@ export default function Studio({ value, onChange, onSubmit, submitting, error, r
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={hasMedia ? `${value.media.length} photos and clips. Tap to replace` : "Add photos and clips"}
+            accessibilityLabel={hasMedia ? `${value.media.length} photos and clips. Tap to add more` : "Add photos and clips"}
             onPress={pickMedia}
             style={({ pressed }) => [well, hasMedia && styles.filled, pressed && { borderColor: t.accent }]}
           >
@@ -263,10 +314,67 @@ export default function Studio({ value, onChange, onSubmit, submitting, error, r
               {hasMedia ? `${value.media.length} file${value.media.length === 1 ? "" : "s"}` : "Photos and clips"}
             </Text>
             <Text style={[styles.small, { color: t.muted }]} numberOfLines={1}>
-              {hasMedia ? "Tap to replace" : "Ten or more is best"}
+              {hasMedia ? "Tap to add more" : "Ten or more is best"}
             </Text>
           </Pressable>
         </View>
+        {/* Every picked file on its own, each removable. */}
+        {hasMedia ? (
+          <View style={styles.picked}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickedRow}>
+              {value.media.map((m) => {
+                const key = mediaKey(m);
+                return (
+                  <View key={key} style={styles.pickedItem}>
+                    {m.type.startsWith("image/") ? (
+                      <Image source={{ uri: m.uri }} style={styles.pickedThumb} />
+                    ) : (
+                      <View style={[styles.pickedThumb, styles.thumbVideo, { backgroundColor: t.surface2 }]}>
+                        <Text style={{ color: t.muted, fontFamily: font.bodyBold, fontSize: 11 }}>Video</Text>
+                      </View>
+                    )}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${m.name}`}
+                      onPress={() => removeMedia(key)}
+                      hitSlop={8}
+                      style={[styles.remove, { backgroundColor: t.text, borderColor: t.bg }]}
+                    >
+                      <Text style={[styles.removeX, { color: t.bg }]}>×</Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add more photos and clips"
+                onPress={pickMedia}
+                style={[styles.pickedThumb, styles.addTile, { borderColor: t.line }]}
+              >
+                <Text style={[styles.addPlus, { color: t.muted }]}>+</Text>
+              </Pressable>
+            </ScrollView>
+            <View style={styles.pickedBar}>
+              <Pressable accessibilityRole="button" onPress={pickMediaFiles} hitSlop={8}>
+                <Text style={[styles.link, { color: t.text }]}>Add from files</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  tap();
+                  onChange({ ...value, media: [] });
+                }}
+                hitSlop={8}
+              >
+                <Text style={[styles.link, { color: t.muted }]}>Remove all</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <Pressable accessibilityRole="button" onPress={pickMediaFiles} hitSlop={8} style={styles.fromFiles}>
+            <Text style={[styles.link, { color: t.muted }]}>Videos in Downloads? Add from files</Text>
+          </Pressable>
+        )}
         {pickError && <Text style={[styles.error, { color: t.danger }]}>{pickError}</Text>}
 
         {/* 3. Details, both optional. */}
@@ -375,6 +483,27 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     borderWidth: 1,
   },
+  picked: { marginTop: 14, gap: 10 },
+  pickedRow: { gap: 10, paddingTop: 8, paddingRight: 8 },
+  pickedItem: { position: "relative" },
+  pickedThumb: { width: 60, height: 60, borderRadius: 10 },
+  remove: {
+    position: "absolute",
+    top: -7,
+    right: -7,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  removeX: { fontFamily: font.bodyBold, fontSize: 15, lineHeight: 17 },
+  addTile: { borderWidth: 2, borderStyle: "dashed", alignItems: "center", justifyContent: "center" },
+  addPlus: { fontFamily: font.display, fontSize: 26 },
+  pickedBar: { flexDirection: "row", justifyContent: "space-between" },
+  link: { fontFamily: font.bodyBold, fontSize: 13, textDecorationLine: "underline" },
+  fromFiles: { marginTop: 10, alignSelf: "flex-start" },
   fields: { gap: 10, marginTop: 12 },
   input: {
     minHeight: 50,
