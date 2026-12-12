@@ -82,6 +82,10 @@ def run(client, **kwargs):
     )
 
 
+def fallback():
+    return copywriting.fallback_copy(CLIPS, ANALYSIS, "Nova", "Late Night")
+
+
 def test_llm_copy_fills_every_clip_and_validates():
     copy = run(FakeClient(good_answer()), windows=WINDOWS)
     status = as_status(copy)
@@ -120,25 +124,25 @@ def test_missing_and_bad_items_fall_back_per_clip():
     ]
     copy = run(FakeClient(answer))
     jsonschema.validate(as_status(copy), SCHEMA)
-    fixed = copywriting.fixed_copy(CLIPS, "Nova", "Late Night")
-    assert copy["clips"][CLIPS[0]["id"]] == fixed["clips"][CLIPS[0]["id"]]
-    assert copy["clips"][CLIPS[9]["id"]] == fixed["clips"][CLIPS[9]["id"]]
+    plain = fallback()
+    assert copy["clips"][CLIPS[0]["id"]] == plain["clips"][CLIPS[0]["id"]]
+    assert copy["clips"][CLIPS[9]["id"]] == plain["clips"][CLIPS[9]["id"]]
     assert copy["clips"][CLIPS[1]["id"]]["caption"] == f"caption for {CLIPS[1]['id']}"
     ids = [e["clip_id"] for e in copy["calendar"]]
     assert sorted(ids) == [c["id"] for c in CLIPS]  # each clip exactly once
     assert max(e["day"] for e in copy["calendar"]) <= 14
 
 
-def test_api_error_uses_fixed_copy():
+def test_api_error_uses_fallback_copy():
     copy = run(FakeClient(error=TimeoutError("slow")))
-    assert copy == copywriting.fixed_copy(CLIPS, "Nova", "Late Night")
+    assert copy == fallback()
 
 
-def test_unusable_calendar_uses_fixed_plan():
+def test_unusable_calendar_uses_fallback_plan():
     answer = good_answer()
     answer["calendar"] = "day 1: everything"
     copy = run(FakeClient(answer))
-    assert copy["calendar"] == copywriting.fixed_copy(CLIPS, "Nova", "Late Night")["calendar"]
+    assert copy["calendar"] == fallback()["calendar"]
     assert copy["clips"][CLIPS[0]["id"]]["caption"] == f"caption for {CLIPS[0]['id']}"
 
 
@@ -147,7 +151,7 @@ def test_no_key_means_no_call(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     copy = copywriting.write_copy(CLIPS, ANALYSIS, artist_name="Nova")
     jsonschema.validate(as_status(copy), SCHEMA)
-    assert copy == copywriting.fixed_copy(CLIPS, "Nova", None)
+    assert copy == copywriting.fallback_copy(CLIPS, ANALYSIS, "Nova")
 
 
 def test_long_caption_is_cut():
