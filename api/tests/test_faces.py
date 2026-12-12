@@ -171,7 +171,7 @@ def test_video_keeps_a_moving_face_in_the_picture(tmp_path):
     assert out != src
     upload = faces.scan(out, RedFinder())
     assert (upload.width, upload.height) == (faces.WIDTH, faces.HEIGHT)
-    assert len(upload.shots) == 15
+    assert len(upload.shots) == 16
     for shot in upload.shots:
         [f] = shot.faces
         assert f.w > 0.25  # the whole square, not a slice of it
@@ -193,17 +193,57 @@ def test_no_recognition_model_still_finds_faces(monkeypatch):
 # -- running next to the audio analysis --------------------------------------------
 
 
-def test_failure_timeout_and_off_switch_keep_the_originals(tmp_path, monkeypatch):
+def test_failure_and_off_switch_keep_the_originals(tmp_path, monkeypatch):
     media = [Path("a.jpg")]
 
-    def boom(*_):
+    def boom(*_, **__):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(faces, "frame_media", boom)
     assert faces.start(media, tmp_path).result() == media
 
-    monkeypatch.setattr(faces, "frame_media", lambda *_: time.sleep(0.5))
-    assert faces.start(media, tmp_path).result(wait=0.1) == media
-
     monkeypatch.setenv("OFFBEAT_FACES", "0")
     assert faces.start(media, tmp_path).future is None
+
+
+def test_timeout_keeps_what_is_ready_and_starts_nothing_new(tmp_path, monkeypatch):
+    media = [Path("slow.mp4"), Path("later.mp4"), Path("quick.jpg")]
+    cropped = []
+
+    def crop_video(path, *_):
+        cropped.append(path.name)
+        time.sleep(0.5)
+        return Path("framed.mp4")
+
+    monkeypatch.setattr(faces, "WORKERS", 1)
+    monkeypatch.setattr(faces, "Finder", RedFinder)
+    monkeypatch.setattr(faces, "scan", lambda *_: photo(face(0.9)))
+    monkeypatch.setattr(faces, "crop_photo", lambda *_: Path("framed.jpg"))
+    monkeypatch.setattr(faces, "crop_video", crop_video)
+    framing = faces.start(media, tmp_path)
+    assert framing.result(wait=0.2) == [media[0], media[1], Path("framed.jpg")]
+    framing.future.result()
+    assert cropped == ["slow.mp4"]
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+def test_long_video_is_kept_up_to_the_limit(tmp_path, monkeypatch):
+    src = tmp_path / "long.mp4"
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=gray:s=640x360:r=30:d=5"]
+    cmd += ["-vf", "drawbox=x=560:y=140:w=60:h=60:color=red:t=fill", "-pix_fmt", "yuv420p"]
+    subprocess.run([*cmd, str(src)], check=True)
+
+    for limit, shots in [(60.0, 20), (3.0, 12)]:
+        monkeypatch.setattr(faces, "seconds_each", lambda _, limit=limit: limit)
+        [out] = faces.frame_media([src], tmp_path / f"framed{shots}", RedFinder)
+        upload = faces.scan(out, RedFinder())
+        assert len(upload.shots) == shots
+        assert all(shot.faces for shot in upload.shots)
+
+
+def test_videos_share_the_time_budget():
+    video, photo_file = Path("a.mp4"), Path("b.jpg")
+    assert faces.seconds_each([video, photo_file]) == 60
+    assert faces.seconds_each([video, video]) == 30
+    assert faces.seconds_each([video] * 10) == 20
+    assert faces.seconds_each([photo_file]) == 60

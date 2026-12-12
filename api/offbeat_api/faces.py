@@ -33,7 +33,7 @@ import subprocess
 import threading
 import time
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,18 +51,22 @@ MARGIN_TOP = 0.1
 MARGIN_BOTTOM = 0.25  # render writes its captions there
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 
-DETECT_SIDE = 960  # pictures are shrunk to this before looking for faces
+DETECT_SIDE = 960  # photos are shrunk to this before looking for faces
+VIDEO_SIDE = 640  # the same for video frames, where there are many to check
 MIN_SCORE = 0.8
 MIN_FACE = 0.03  # of the picture's shorter side; smaller ones are passers-by
 SAME_PERSON = 0.363  # SFace's own cosine threshold
 
-VIDEO_SEC = 20.0  # render plays each video from its start, and a clip is at most 20 s
+# Videos that need framing are cut to a length that depends on how many there are, so
+# a job does not wait for footage that 10 short clips cannot use anyway.
+VIDEO_BUDGET_SEC = 60.0  # shared by all the videos of a job
+VIDEO_MIN_SEC = 20.0  # but never less than this each: the longest clip
 VIDEO_FPS = 30
 SAMPLE_SEC = 0.25
 MIN_SEEN = 0.2  # share of sampled frames that must show the artist
 SMOOTH_SEC = 0.6
 WORKERS = 3  # uploads handled at once; the audio analysis needs the CPU too
-WAIT_SEC = 30.0  # how long render waits for framing once the audio is analysed
+WAIT_SEC = 15.0  # how long render waits for framing once the audio is analysed
 
 YUNET = Path(__file__).parent / "models" / "face_detection_yunet_2023mar.onnx"
 SFACE_URL = (
@@ -188,8 +192,8 @@ def read_image(path: Path) -> np.ndarray | None:
     return cv2.imdecode(data, cv2.IMREAD_COLOR) if len(data) else None
 
 
-def scan(path: Path, finder: Finder) -> Upload | None:
-    """Look for faces in a photo or in the part of a video that render uses."""
+def scan(path: Path, finder: Finder, seconds: float = VIDEO_BUDGET_SEC) -> Upload | None:
+    """Look for faces in a photo, or in the first `seconds` of a video."""
     if is_image(path):
         image = read_image(path)
         if image is None:
@@ -197,22 +201,46 @@ def scan(path: Path, finder: Finder) -> Upload | None:
         h, w = image.shape[:2]
         return Upload(w, h, [Shot(0.0, finder.faces(image))])
 
+    size = video_size(path)
+    if size is None:
+        return None
+    frames = sample_frames(path, *size, seconds)
+    return Upload(*size, [Shot(sec, finder.faces(image)) for sec, image in frames])
+
+
+def video_size(path: Path) -> tuple[int, int] | None:
+    """(width, height) as shown, with phone rotation applied."""
     video = cv2.VideoCapture(str(path))
     try:
-        fps = video.get(cv2.CAP_PROP_FPS)
-        fps = fps if 1 <= fps <= 240 else 30.0
-        step = max(1, round(fps * SAMPLE_SEC))
-        size, shots, n = None, [], 0
-        while n / fps < VIDEO_SEC and video.grab():
-            if n % step == 0:
-                ok, image = video.retrieve()
-                if ok:
-                    size = image.shape[:2]
-                    shots.append(Shot(n / fps, finder.faces(image)))
-            n += 1
+        ok, image = video.read()
     finally:
         video.release()
-    return Upload(size[1], size[0], shots) if size else None
+    return (image.shape[1], image.shape[0]) if ok else None
+
+
+def sample_frames(
+    path: Path, width: int, height: int, seconds: float
+) -> Iterator[tuple[float, np.ndarray]]:
+    """(seconds, small frame) every SAMPLE_SEC. ffmpeg shrinks them, which is much
+    faster than copying every full-size frame here."""
+    scale = min(1.0, VIDEO_SIDE / max(width, height))
+    w, h = (max(2, 2 * round(v * scale / 2)) for v in (width, height))
+    cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-nostdin"]
+    cmd += ["-t", str(seconds), "-i", str(path), "-an"]
+    cmd += ["-vf", f"fps={1 / SAMPLE_SEC:g}:round=up,scale={w}:{h}"]
+    cmd += ["-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        n = 0
+        while len(data := proc.stdout.read(w * h * 3)) == w * h * 3:
+            yield n * SAMPLE_SEC, np.frombuffer(data, np.uint8).reshape(h, w, 3)
+            n += 1
+
+
+def ffmpeg_bin() -> str:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg not found on PATH")
+    return ffmpeg
 
 
 # -- choosing the artist ---------------------------------------------------------
@@ -337,108 +365,146 @@ def crop_photo(path: Path, out: Path, left: float, top: float) -> Path:
 
 
 def path_expr(times: np.ndarray, pixels: np.ndarray) -> str:
-    """ffmpeg expression for a straight line between the points, constant outside them."""
-    terms = [f"{pixels[0]:.2f}"]
-    for i in range(1, len(pixels)):
-        delta = pixels[i] - pixels[i - 1]
-        if abs(delta) >= 0.01:
-            span = times[i] - times[i - 1]
-            terms.append(f"({delta:.2f})*clip((t-{times[i - 1]:.3f})/{span:.3f},0,1)")
-    return "+".join(terms)
+    """ffmpeg expression for straight lines between the points, constant outside them.
+
+    The lines are the leaves of a binary search on `t`: ffmpeg refuses one long
+    sum, and a minute of video has hundreds of points.
+    """
+    if np.ptp(pixels) < 0.01:
+        return f"{pixels[0]:.2f}"
+
+    def lines(first: int, last: int) -> str:
+        if last - first == 1:
+            slope = (pixels[last] - pixels[first]) / (times[last] - times[first])
+            since = f"(clip(t,{times[0]:g},{times[-1]:g})-{times[first]:g})"
+            return f"{pixels[first]:.2f}+({slope:.3f})*{since}"
+        middle = (first + last) // 2
+        return f"if(lt(t,{times[middle]:g}),{lines(first, middle)},{lines(middle, last)})"
+
+    return lines(0, len(times) - 1)
 
 
-def crop_video(path: Path, out: Path, plan, width: int, height: int) -> Path:
-    # scale first: the crop then moves in output pixels, which looks smoother
-    scale = HEIGHT / crop_size(width, height)[1]
-    times, left, top = plan[0], plan[1] * scale, plan[2] * scale
-    size_w = max(WIDTH, 2 * round(width * scale / 2))
-    size_h = max(HEIGHT, 2 * round(height * scale / 2))
+def crop_video(path: Path, out: Path, plan, width: int, height: int, seconds: float) -> Path:
+    times, left, top = plan
+    w, h = crop_size(width, height)
+    moves = np.ptp(left) > 0 or np.ptp(top) > 0
+    if moves and h < HEIGHT:
+        # enlarge first, so the crop moves in output pixels and does not jump
+        scale = HEIGHT / h
+        left, top = left * scale, top * scale
+        size_w = max(WIDTH, 2 * round(width * scale / 2))
+        size_h = max(HEIGHT, 2 * round(height * scale / 2))
+        before, w, h = f"scale={size_w}:{size_h},", WIDTH, HEIGHT
+    else:
+        before = ""  # cropping first is much less work
+    x, y = path_expr(times, left), path_expr(times, top)
     filters = (
-        f"fps={VIDEO_FPS},scale={size_w}:{size_h},"
-        f"crop={WIDTH}:{HEIGHT}:x='{path_expr(times, left)}':y='{path_expr(times, top)}',"
-        "setsar=1,format=yuv420p"
+        f"fps={VIDEO_FPS},{before}crop={w}:{h}:x='{x}':y='{y}':exact=1,"
+        f"scale={WIDTH}:{HEIGHT},setsar=1,format=yuv420p"
     )
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        raise RuntimeError("ffmpeg not found on PATH")
     out = out.with_suffix(".mp4")
-    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
-    cmd += ["-t", str(VIDEO_SEC), "-i", str(path), "-vf", filters, "-an"]
-    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(out)]
+    cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+    cmd += ["-t", str(seconds), "-i", str(path), "-vf", filters, "-an"]
+    # a file for render to read, not to publish: speed matters more than size
+    cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", str(out)]
     proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {proc.stderr.strip()[-300:]}")
     return out
 
 
+def seconds_each(media: list[Path]) -> float:
+    """How much of each video to frame."""
+    videos = sum(not is_image(path) for path in media)
+    return max(VIDEO_MIN_SEC, VIDEO_BUDGET_SEC / max(1, videos))
+
+
 # -- all uploads of a job --------------------------------------------------------
 
 
 def frame_media(
-    media: list[Path], out_dir: Path, make_finder: Callable[[], Finder] = Finder
+    media: list[Path],
+    out_dir: Path,
+    make_finder: Callable[[], Finder] | None = None,
+    result: list[Path] | None = None,
+    stop: threading.Event | None = None,
 ) -> list[Path]:
-    """The same list, with each upload replaced by its 9:16 version where needed."""
+    """The same list, with each upload replaced by its 9:16 version where needed.
+
+    `result` is filled in as files get ready, and nothing new starts after `stop`.
+    """
+    result = list(media) if result is None else result
+    stop = stop or threading.Event()
+    seconds = seconds_each(media)
     local = threading.local()  # OpenCV's models are not safe to share between threads
 
     def look(path: Path) -> Upload | None:
+        if stop.is_set():
+            return None
         try:
             if not hasattr(local, "finder"):
-                local.finder = make_finder()
-            return scan(path, local.finder)
+                local.finder = (make_finder or Finder)()
+            return scan(path, local.finder, seconds)
         except Exception as e:
             log.warning("no face search in %s: %s", path.name, e)
             return None
 
-    def crop(path: Path, upload: Upload | None) -> Path:
+    def crop(i: int) -> None:
+        path, upload = media[i], uploads[i]
         track = artist_track(upload, artist) if upload else []
         plan = plan_crop(track, upload.width, upload.height) if track else None
-        if plan is None:
-            return path
+        if plan is None or stop.is_set():
+            return
+        out = out_dir / path.name
         try:
             if is_image(path):
-                return crop_photo(path, out_dir / path.name, plan[1][0], plan[2][0])
-            return crop_video(path, out_dir / path.name, plan, upload.width, upload.height)
+                result[i] = crop_photo(path, out, plan[1][0], plan[2][0])
+            else:
+                result[i] = crop_video(path, out, plan, upload.width, upload.height, seconds)
         except Exception as e:
             log.warning("could not keep the face in frame in %s: %s", path.name, e)
-            return path
 
     out_dir.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="faces") as pool:
         uploads = list(pool.map(look, media))
         artist = find_artist([u for u in uploads if u])
-        return list(pool.map(crop, media, uploads))
+        # photos first: they are quick, so they are ready even if time runs out
+        order = sorted(range(len(media)), key=lambda i: not is_image(media[i]))
+        list(pool.map(crop, order))
+    return result
 
 
 class Framing:
     """Framing that runs in the background until `result` is asked for."""
 
-    def __init__(self, media: list[Path], future: Future | None) -> None:
-        self.media = media
-        self.future = future
+    def __init__(self, media: list[Path], out_dir: Path) -> None:
+        self.ready = list(media)  # originals, replaced one by one as they are framed
+        self.stop = threading.Event()
+        self.future: Future | None = None
+        if os.environ.get("OFFBEAT_FACES", "1") == "0":
+            return
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="framing")
+        self.future = pool.submit(
+            frame_media, list(media), out_dir, result=self.ready, stop=self.stop
+        )
+        pool.shutdown(wait=False)
 
     def result(self, tick: Callable[[], None] = lambda: None, wait: float = WAIT_SEC) -> list[Path]:
-        if self.future is None:
-            return self.media
         deadline = time.monotonic() + wait
-        while not self.future.done():
+        while self.future and not self.future.done():
             if time.monotonic() > deadline:
-                log.warning("framing faces took too long, using the original uploads")
-                return self.media
+                log.warning("framing faces took too long, the rest keeps the centre crop")
+                self.stop.set()
+                break
             tick()
             time.sleep(0.1)
-        if error := self.future.exception():
-            log.warning("framing faces failed, using the original uploads: %s", error)
-            return self.media
-        return self.future.result()
+        if self.future and self.future.done() and (error := self.future.exception()):
+            log.warning("framing faces failed: %s", error)
+        return list(self.ready)
 
 
 def start(media: list[Path], out_dir: Path) -> Framing:
-    if os.environ.get("OFFBEAT_FACES", "1") == "0":
-        return Framing(media, None)
-    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="faces")
-    future = pool.submit(frame_media, media, out_dir)
-    pool.shutdown(wait=False)
-    return Framing(media, future)
+    return Framing(media, out_dir)
 
 
 if __name__ == "__main__":
