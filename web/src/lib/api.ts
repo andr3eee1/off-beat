@@ -4,6 +4,13 @@ import type { JobStatus } from "./types";
 // built-in mock under /api/mock so the UI works before the API is ready.
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "/api/mock").replace(/\/$/, "");
 
+// Clip urls from the API are paths like `/clips/clip_01`; resolve them against
+// the API base so the browser fetches them from the right server.
+export function clipSrc(url: string): string {
+  if (/^https?:\/\//.test(url)) return url;
+  return `${API_BASE}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
 export interface CreateJobInput {
   audio: File;
   media: File[];
