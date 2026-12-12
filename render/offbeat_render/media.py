@@ -22,6 +22,11 @@ its own timeframe while someone sings: outside its timeframe it only fills
 segments no lyric overlaps. Videos of someone else go anywhere. A segment with
 nothing allowed falls back to the old choice.
 
+Footage of a video placed in the song that does not play at the song's own
+moment comes only from the parts of the video that hold a chorus, drop or the
+hook (`Placement.hot`), so a calm verse never shows over a drop. If no such
+part fits, the segment plays the song's own moment instead.
+
 Videos longer than `LONG_VIDEO` are split into their scenes (camera cuts, see
 people.py). A segment that does not have to play in sync takes footage from
 inside one scene, the scene used least so far and never the one the last
@@ -83,6 +88,18 @@ class Placement:
     others: set[Path] = field(default_factory=set)
     vocals: list[tuple[float, float]] = field(default_factory=list)
     people: dict[Path, People] = field(default_factory=dict)
+    hot: list[tuple[float, float]] = field(default_factory=list)  # chorus, drop, hook (song time)
+
+    def hot_parts(self, path: Path, length: float) -> list[tuple[float, float]] | None:
+        """Video-time ranges of a synced `path` that hold a chorus, drop or the hook.
+
+        None when the video is not placed in the song or the song has no such part.
+        """
+        at = self.sync.get(path)
+        if at is None or not self.hot:
+            return None
+        parts = [(max(0.0, h0 - at), min(length, h1 - at)) for h0, h1 in self.hot]
+        return sorted((a, b) for a, b in parts if b > a)
 
     def sung(self, a: float, b: float) -> bool:
         return any(v0 < b and v1 > a for v0, v1 in self.vocals)
@@ -154,17 +171,36 @@ def reframe(shot: Shot, people: People, seconds: float) -> Shot:
     return replace(shot, layout=FIT) if people.wide else shot
 
 
+def overlap(
+    ranges: list[tuple[float, float]], allowed: list[tuple[float, float]]
+) -> list[tuple[float, float]]:
+    """The parts of `ranges` inside `allowed`."""
+    out = []
+    for a, b in ranges:
+        for c, d in allowed:
+            lo, hi = max(a, c), min(b, d)
+            if hi > lo:
+                out.append((lo, hi))
+    return out
+
+
 def scene_offset(
     path: Path,
-    people: People,
-    length: float,
+    ranges: list[tuple[float, float]],
     seconds: float,
     avoid: tuple[float, float] | None,
     used: dict[tuple, int],
     rng: random.Random,
 ) -> float | None:
-    """Start of `seconds` of footage inside one scene, least used scene first, not `avoid`."""
-    scenes = [s for s in people.scenes(length) if s[1] - s[0] >= seconds and s != avoid]
+    """Start of `seconds` of footage inside one of `ranges`, least used first.
+
+    A range inside `avoid` (the scene the last segment showed) is not taken.
+    """
+    scenes = [
+        s
+        for s in ranges
+        if s[1] - s[0] >= seconds and not (avoid and avoid[0] <= s[0] and s[1] <= avoid[1])
+    ]
     if not scenes:
         return None
     least = min(used.get((path, s), 0) for s in scenes)
@@ -273,13 +309,23 @@ def pick_shots(
             if path in in_time:
                 offset = round(a - place.sync[path], 3)
             elif not is_image(path) and length:
+                ranges = [(0.0, length)]
+                split = people is not None and length > LONG_VIDEO
+                if split:
+                    ranges = people.scenes(length)
+                hot = place.hot_parts(path, length)
+                if hot is not None:
+                    ranges = overlap(ranges, hot)
+                avoid = people.scene(prior.offset) if prior and people else None
                 found = None
-                if people is not None and length > LONG_VIDEO:
-                    avoid = people.scene(prior.offset) if prior else None
-                    found = scene_offset(path, people, length, seconds, avoid, scenes_used, rng)
+                if split or hot is not None:
+                    found = scene_offset(path, ranges, seconds, avoid, scenes_used, rng)
+                now = a - place.sync[path] if start is not None and path in place.sync else None
                 room = length - seconds
                 if found is not None:
                     offset = found
+                elif hot is not None and now is not None and 0.0 <= now <= room:
+                    offset = round(now, 3)  # no chorus or drop fits: the song's own moment
                 else:
                     offset = round(rng.uniform(0.0, room), 3) if room > 0 else 0.0
             if people is None:

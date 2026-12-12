@@ -265,3 +265,34 @@ def test_framed_videos_are_swapped_for_the_wide_original(tmp_path):
     assert original(framed / "media_03.mp4") == framed / "media_03.mp4"  # no original
     assert original(framed / "media_04.jpg") == framed / "media_04.jpg"  # photos stay framed
     assert original(job / "input/media_01.mp4") == job / "input/media_01.mp4"
+
+
+def test_out_of_time_footage_comes_only_from_the_chorus_or_drop():
+    from offbeat_render.batch import hot_parts
+    from offbeat_render.media import overlap
+
+    analysis = {
+        "sections": [
+            {"label": "verse", "start": 0.0, "end": 20.0},
+            {"label": "chorus", "start": 20.0, "end": 30.0},
+            {"label": "drop", "start": 40.0, "end": 50.0},
+        ],
+        "hook": {"start": 22.0, "end": 28.0},
+    }
+    assert hot_parts(analysis) == [(20.0, 30.0), (22.0, 28.0), (40.0, 50.0)]
+    assert overlap([(0.0, 25.0), (25.0, 60.0)], [(20.0, 30.0)]) == [(20.0, 25.0), (25.0, 30.0)]
+
+    # the video starts 5 s into the song: its chorus and drop are at 15-25 and 35-45
+    long = People(16 / 9, [], cuts=[18.0, 40.0])
+    place = Placement(sync={V: 5.0}, people={V: long}, hot=hot_parts(analysis))
+    assert place.hot_parts(V, 60.0) == [(15.0, 25.0), (17.0, 23.0), (35.0, 45.0)]
+    shots = pick_shots([("09_base", "base", [60] * 6)], [V], {V: 60.0}, placement=place)
+    for s in shots["09_base"]:
+        assert 15.0 <= s.offset <= 23.0 or 35.0 <= s.offset <= 43.0
+        assert long.steady(s.offset, s.offset + 2.0)  # and never across a camera cut
+
+
+def test_videos_not_placed_in_the_song_use_any_part():
+    place = Placement(hot=[(20.0, 30.0)])
+    shots = pick_shots([("09_base", "base", [60] * 8)], [V], {V: 60.0}, placement=place)
+    assert any(not 20.0 <= s.offset <= 28.0 for s in shots["09_base"])
