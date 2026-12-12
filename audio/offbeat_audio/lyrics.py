@@ -88,6 +88,24 @@ def is_hallucinated_segment(
     )
 
 
+def drop_segment(
+    no_speech_prob: float, compression_ratio: float, logprob: float, text: str
+) -> bool:
+    """Whether a whole Whisper segment is invented: by Whisper's own signals, or by its text.
+
+    The text is checked on the whole segment, before its words are cleaned and split into
+    lines: once low-confidence words are dropped, "Thank you." leaves a bare "you.", and a
+    long gap can split "Să vă mulțumesc pentru / vizionare!" over two lines that no longer
+    match on their own (#120).
+    """
+    text = text.strip()
+    return (
+        is_hallucinated_segment(no_speech_prob, compression_ratio, logprob)
+        or bool(SOUND_TAG.match(text))
+        or bool(HALLUCINATIONS.search(text))
+    )
+
+
 def clean_words(words: list[Word]) -> list[Word]:
     """Drop empty / low-confidence / boilerplate words and cap stretched durations."""
     out: list[Word] = []
@@ -220,11 +238,7 @@ def _transcribe_on(
     words: list[Word] = []
     starts: set[float] = set()
     for seg in segments:
-        if is_hallucinated_segment(seg.no_speech_prob, seg.compression_ratio, seg.avg_logprob):
-            continue
-        # Check the whole segment: once low-confidence words are dropped, "Thank you."
-        # leaves a bare "you." that no longer looks like a stock phrase.
-        if SOUND_TAG.match(seg.text.strip()):
+        if drop_segment(seg.no_speech_prob, seg.compression_ratio, seg.avg_logprob, seg.text):
             continue
         seg_words = seg.words or []
         if seg_words:

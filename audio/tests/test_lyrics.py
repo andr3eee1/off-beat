@@ -368,3 +368,35 @@ def test_sung_muzica_segment_joins_its_line(monkeypatch):
     assert [ln["text"] for ln in group_lines(clean_words(words), starts)] == [
         "Muzica A sune cu luna,"
     ]
+
+
+def test_thanks_for_watching_split_over_two_lines_is_dropped(monkeypatch):
+    # La galop (live): Whisper's segment "Să vă mulțumesc pentru vizionare!" has a long gap
+    # before the last word, so line grouping split it into "Să vă mulțumesc pentru" and
+    # "vizionare!", and neither line matched on its own (#120).
+    def seg(words):
+        return NS(
+            text="".join(w for _, _, w in words),
+            no_speech_prob=0.0,
+            compression_ratio=0.9,
+            avg_logprob=-0.3,
+            words=[NS(start=s, end=e, word=w, probability=0.9) for s, e, w in words],
+        )
+
+    segments = [
+        seg([(20.0, 20.4, " tot"), (20.4, 21.0, " rizit,")]),
+        seg(
+            [
+                (31.9, 32.3, " Să"),
+                (32.3, 32.6, " vă"),
+                (32.6, 33.6, " mulțumesc"),
+                (33.6, 34.6, " pentru"),
+                (59.0, 59.0, " vizionare!"),
+            ]
+        ),
+    ]
+    model = NS(transcribe=lambda audio, **kw: (iter(segments), None))
+    monkeypatch.setattr(lyrics, "_gpu_available", lambda: False)
+    monkeypatch.setattr(lyrics, "_load_model", lambda name, device: model)
+    words, starts = lyrics.transcribe_words(np.zeros(16000, dtype=np.float32), 16000)
+    assert [ln["text"] for ln in group_lines(clean_words(words), starts)] == ["tot rizit,"]
