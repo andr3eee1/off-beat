@@ -13,7 +13,13 @@ from pathlib import Path
 
 from offbeat_render.batch import render_batch
 from offbeat_render.pipeline import plan_cuts, render_clip
-from offbeat_render.templates import drop_transition, karaoke, photo_dump, pov_lyrics
+from offbeat_render.templates import (
+    behind_the_scenes,
+    drop_transition,
+    karaoke,
+    photo_dump,
+    pov_lyrics,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,7 +41,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bars-per-cut", type=int, default=1, help="downbeats per segment")
     parser.add_argument(
         "--template",
-        choices=["base", "pov_lyrics", "photo_dump", "drop_transition", "karaoke"],
+        choices=[
+            "base",
+            "pov_lyrics",
+            "photo_dump",
+            "drop_transition",
+            "karaoke",
+            "behind_the_scenes",
+        ],
         default="base",
         help="clip template",
     )
@@ -45,6 +58,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--build", type=float, help="seconds of build-up before the drop (drop_transition)"
+    )
+    parser.add_argument(
+        "--caption",
+        action="append",
+        dest="captions",
+        help="caption for the next shot, repeat for more (behind_the_scenes)",
     )
     parser.add_argument("--fontfile", type=Path, help="TTF/OTF font for on-screen text")
     args = parser.parse_args(argv)
@@ -74,6 +93,16 @@ def main(argv: list[str] | None = None) -> int:
             args.media,
             args.out,
             target_len=args.length,
+            fontfile=args.fontfile,
+        )
+    elif args.template == "behind_the_scenes":
+        result = behind_the_scenes.render(
+            analysis,
+            args.audio,
+            args.media,
+            args.out,
+            target_len=args.length,
+            captions=args.captions,
             fontfile=args.fontfile,
         )
     elif args.template == "photo_dump":

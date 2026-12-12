@@ -33,7 +33,14 @@ def test_default_jobs_gives_ten_distinct_clips():
     jobs = default_jobs(ANALYSIS)
     assert len(jobs) >= 10
     assert len({j.name for j in jobs}) == len(jobs)
-    assert {j.template for j in jobs} >= {"pov_lyrics", "photo_dump", "drop_transition", "base"}
+    assert {j.template for j in jobs} >= {
+        "pov_lyrics",
+        "photo_dump",
+        "drop_transition",
+        "karaoke",
+        "behind_the_scenes",
+        "base",
+    }
     base = [plan_cuts(ANALYSIS["downbeats"], **j.options) for j in jobs if j.template == "base"]
     assert len({p.start for p in base}) == len(base)
     assert all(MIN_LEN <= p.duration <= MAX_LEN for p in base)
