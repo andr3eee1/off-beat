@@ -1,0 +1,153 @@
+{
+  "tracks": [
+    {
+      "id": "track_01",
+      "file": "track_01.mp3",
+      "title": "Salt on My Shoulders",
+      "artist": "Mara Vale",
+      "genres": [
+        "indie pop"
+      ],
+      "vocals": "female",
+      "energy": "high",
+      "tier": "A",
+      "master": "Blue Pier Records",
+      "writers": [
+        {
+          "name": "Mara Vale",
+          "share": 40
+        },
+        {
+          "name": "Ilie Dorin",
+          "share": 20
+        }
+      ],
+      "publishers": [
+        {
+          "name": "Blue Pier Publishing",
+          "share": 40
+        }
+      ],
+      "licences": [
+        {
+          "category": "travel",
+          "exclusive": false,
+          "until": "2027-03-31",
+          "territories": [
+            "RO"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "track_02",
+      "file": "track_02.mp3",
+      "title": "Golden Hour Radio",
+      "artist": "The Night Kiosk",
+      "genres": [
+        "funk",
+        "pop"
+      ],
+      "vocals": "female",
+      "energy": "medium",
+      "tier": "B",
+      "master": "Kiosk Sounds",
+      "writers": [
+        {
+          "name": "Ana Rusu",
+          "share": 50
+        }
+      ],
+      "publishers": [
+        {
+          "name": "Harbour Songs",
+          "share": 50
+        }
+      ],
+      "licences": []
+    },
+    {
+      "id": "track_03",
+      "file": "track_03.mp3",
+      "title": "Run to the Water",
+      "artist": "Sora Lind",
+      "genres": [
+        "indie pop",
+        "electronic"
+      ],
+      "vocals": "female",
+      "energy": "high",
+      "tier": "C",
+      "master": "Sora Lind",
+      "writers": [
+        {
+          "name": "Sora Lind",
+          "share": 100
+        }
+      ],
+      "publishers": [],
+      "licences": []
+    },
+    {
+      "id": "track_04",
+      "file": "track_04.mp3",
+      "title": "Summer Never Sleeps",
+      "artist": "Costa Club",
+      "genres": [
+        "pop"
+      ],
+      "vocals": "mixed",
+      "energy": "high",
+      "tier": "A",
+      "master": "Costa Music",
+      "writers": [
+        {
+          "name": "Radu Costa",
+          "share": 50
+        }
+      ],
+      "publishers": [
+        {
+          "name": "Costa Publishing",
+          "share": 50
+        }
+      ],
+      "licences": [
+        {
+          "category": "beer",
+          "exclusive": true,
+          "until": "2027-06-30",
+          "territories": [
+            "RO"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "track_05",
+      "file": "track_05.mp3",
+      "title": "One More Round",
+      "artist": "Delia Marsh",
+      "genres": [
+        "pop rock"
+      ],
+      "vocals": "female",
+      "energy": "high",
+      "tier": "B",
+      "master": "Marsh Records",
+      "writers": [
+        {
+          "name": "Delia Marsh",
+          "share": 60
+        }
+      ],
+      "publishers": [
+        {
+          "name": "Harbour Songs",
+          "share": 40
+        }
+      ],
+      "licences": []
+    }
+  ]
+}

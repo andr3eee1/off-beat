@@ -43,3 +43,14 @@ an interrupted job continues by itself. This does not apply to `--mock`.
 4. Run one real job with the demo track, so Whisper and the Python caches are warm.
 5. On the fallback machine: same steps, plus `--mock --check` with sample clips in place.
 6. If the live run fails on stage: restart with `--skip-setup --mock`, or play the backup video.
+
+## SyncScout catalogue
+
+The songs offered to brands are in one folder, `storage/catalogue` by default (gitignored):
+
+1. Copy `api/catalogue.example.json` there as `catalogue.json` and replace the invented songs
+   with yours. Every field is explained at the top of `api/offbeat_api/catalogue.py`.
+2. Put the audio files next to it, with the names from `file`. Only songs we may use.
+3. `uv run --directory api --extra vibe python -m offbeat_api.catalogue index` checks the file
+   and indexes the songs. The first run downloads torch and the model (about 600 MB for the
+   model). Run it again after any change; unchanged songs are skipped.
