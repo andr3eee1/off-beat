@@ -124,9 +124,9 @@ def test_job_renders_only_the_good_photos(tmp_path, monkeypatch):
 
     seen = []
 
-    def render(analysis, audio, media, out_dir, tick):
+    def render(analysis, audio, media, out_dir, tick, tags):
         seen.extend(m.name for m in media)
-        return fake_render(analysis, audio, media, out_dir, tick)
+        return fake_render(analysis, audio, media, out_dir, tick, tags)
 
     monkeypatch.setenv("OFFBEAT_FACES", "0")
     monkeypatch.setattr(pipeline, "analyze_track", fake_analyze)

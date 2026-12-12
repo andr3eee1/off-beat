@@ -139,6 +139,39 @@ def test_face_seen_only_for_a_moment_is_ignored():
     assert faces.artist_track(photo(), None) == []
 
 
+# -- what render is told -----------------------------------------------------------
+
+
+def test_one_look_at_the_artist_is_enough():
+    crowd = [face(0.5, size=0.3, person=BOB)]
+    assert faces.subject(video(*[crowd] * 19, [face(0.9, size=0.05, person=ANA)]), ANA) == "artist"
+    assert faces.subject(video(*[crowd] * 20), ANA) == "other"
+
+
+def test_unknown_faces_count_as_the_artist():
+    assert faces.subject(photo(face(0.5)), ANA) == "artist"
+    assert faces.subject(photo(face(0.5, person=BOB)), None) == "artist"
+    assert faces.subject(video([], []), None) == "other"
+
+
+def test_tags_use_the_names_render_gets(tmp_path, monkeypatch):
+    monkeypatch.setenv("OFFBEAT_FACES", "0")
+    media = [Path(n) for n in ("a.mov", "long.mp4", "short.mp4", "long2.mov", "c.jpg", "odd.mp4")]
+    framing = faces.start(media, tmp_path)
+    assert framing.tags(media) == {"media": {}}
+
+    monkeypatch.setattr(faces, "shorter_than", lambda path, _: path.name == "short.mp4")
+    framing.subjects = {0: "artist", 1: "other", 2: "other", 3: "other", 4: "other"}
+    # long2 is cut to the part that was searched; the rest of long may show the artist
+    ready = [Path("framed/a.mp4"), *media[1:3], Path("framed/long2.mp4"), *media[4:]]
+    assert framing.tags(ready)["media"] == {
+        "a.mp4": {"subject": "artist"},
+        "short.mp4": {"subject": "other"},
+        "long2.mp4": {"subject": "other"},
+        "c.jpg": {"subject": "other"},
+    }
+
+
 # -- files ----------------------------------------------------------------------
 
 
@@ -239,6 +272,47 @@ def test_long_video_is_kept_up_to_the_limit(tmp_path, monkeypatch):
         upload = faces.scan(out, RedFinder())
         assert len(upload.shots) == shots
         assert all(shot.faces for shot in upload.shots)
+
+
+def side_video(path, *sound):
+    """2 s with the face at the side; `sound` is ffmpeg arguments for a second input."""
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=gray:s=640x360:r=30:d=2"]
+    cmd += [*sound, "-vf", "drawbox=x=560:y=140:w=60:h=60:color=red:t=fill"]
+    subprocess.run([*cmd, "-pix_fmt", "yuv420p", str(path)], check=True)
+    return path
+
+
+def samples(path):
+    cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", "8000"]
+    out = subprocess.run([*cmd, "-f", "f32le", "-"], capture_output=True).stdout
+    return np.frombuffer(out, np.float32)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+def test_framed_video_keeps_its_sound_in_time(tmp_path):
+    tone = ["-itsoffset", "0.5", "-f", "lavfi", "-i", "sine=440:d=1.5"]
+    late = side_video(tmp_path / "late.mp4", *tone)
+    silent = side_video(tmp_path / "silent.mp4")
+    out = faces.frame_media([late, silent], tmp_path / "framed", RedFinder)
+    assert out[0] != late and out[1] != silent
+    heard = np.abs(samples(out[0])) > 0.02
+    assert np.argmax(heard) / 8000 == pytest.approx(0.5, abs=0.03)
+    assert len(samples(out[1])) == 0
+    assert faces.shorter_than(late, 3) and not faces.shorter_than(late, 1)
+
+
+def test_unreadable_sound_does_not_cost_the_crop(tmp_path, monkeypatch):
+    runs = []
+
+    def run(cmd, **_):
+        runs.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0 if "-an" in cmd else 1, b"", b"no decoder")
+
+    monkeypatch.setattr(faces, "ffmpeg_bin", lambda: "ffmpeg")
+    monkeypatch.setattr(faces.subprocess, "run", run)
+    plan = faces.plan_crop([(0.0, face(0.9))], W, H)
+    out = faces.crop_video(Path("a.mov"), tmp_path / "a.mov", plan, W, H, 20)
+    assert out.name == "a.mp4" and len(runs) == 2
 
 
 def test_videos_share_the_time_budget():

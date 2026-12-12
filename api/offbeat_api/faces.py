@@ -15,6 +15,10 @@ Uploads where the middle crop already shows the whole face are left alone.
 Nothing here can fail a job: with no face, an unreadable file or a timeout the
 original upload is used, so render falls back to its centre crop.
 
+Render also plays videos in sync with the song, which it finds from their sound.
+So framed videos keep their sound, and `Framing.tags` says which uploads show the
+artist: only those must not be seen singing at the wrong moment.
+
 YuNet is in `models/`. SFace (37 MB) is downloaded on the first upload that needs
 it; to fetch it ahead of a demo: `uv run python -m offbeat_api.faces`.
 
@@ -290,6 +294,20 @@ def artist_track(upload: Upload, artist: np.ndarray | None) -> list[tuple[float,
     return biggest
 
 
+def subject(upload: Upload, artist: np.ndarray | None) -> str:
+    """Who an upload shows, for render: "artist" or "other".
+
+    "other" lets render show a video anywhere in the song, so one look at the artist,
+    or a face that cannot be told apart, is enough to be "artist".
+    """
+    found = [face for shot in upload.shots for face in shot.faces]
+    if not found:
+        return "other"
+    if artist is None or any(face.print is None for face in found):
+        return "artist"
+    return "artist" if any(float(f.print @ artist) >= SAME_PERSON for f in found) else "other"
+
+
 # -- cropping --------------------------------------------------------------------
 
 
@@ -404,13 +422,17 @@ def crop_video(path: Path, out: Path, plan, width: int, height: int, seconds: fl
     )
     out = out.with_suffix(".mp4")
     cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
-    cmd += ["-t", str(seconds), "-i", str(path), "-vf", filters, "-an"]
+    cmd += ["-t", str(seconds), "-i", str(path), "-map", "0:v:0"]
     # a file for render to read, not to publish: speed matters more than size
-    cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", str(out)]
-    proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
-    if proc.returncode != 0:
-        raise RuntimeError(f"ffmpeg failed: {proc.stderr.strip()[-300:]}")
-    return out
+    cmd += ["-vf", filters, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18"]
+    # render finds the video's place in the song from its sound, so the sound has to
+    # start with the picture: a late start is filled with silence
+    sound = ["-map", "0:a:0?", "-af", "aresample=async=1:first_pts=0", "-c:a", "aac"]
+    for extra in (sound, ["-an"]):  # a sound ffmpeg cannot read must not cost the crop
+        proc = subprocess.run([*cmd, *extra, str(out)], capture_output=True)
+        if proc.returncode == 0:
+            return out
+    raise RuntimeError(f"ffmpeg failed: {proc.stderr.decode(errors='replace').strip()[-300:]}")
 
 
 def seconds_each(media: list[Path]) -> float:
@@ -428,12 +450,15 @@ def frame_media(
     make_finder: Callable[[], Finder] | None = None,
     result: list[Path] | None = None,
     stop: threading.Event | None = None,
+    subjects: dict[int, str] | None = None,
 ) -> list[Path]:
     """The same list, with each upload replaced by its 9:16 version where needed.
 
     `result` is filled in as files get ready, and nothing new starts after `stop`.
+    `subjects` gets who each upload shows, by its place in `media`.
     """
     result = list(media) if result is None else result
+    subjects = {} if subjects is None else subjects
     stop = stop or threading.Event()
     seconds = seconds_each(media)
     local = threading.local()  # OpenCV's models are not safe to share between threads
@@ -468,6 +493,7 @@ def frame_media(
     with ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="faces") as pool:
         uploads = list(pool.map(look, media))
         artist = find_artist([u for u in uploads if u])
+        subjects.update({i: subject(u, artist) for i, u in enumerate(uploads) if u})
         # photos first: they are quick, so they are ready even if time runs out
         order = sorted(range(len(media)), key=lambda i: not is_image(media[i]))
         list(pool.map(crop, order))
@@ -478,14 +504,21 @@ class Framing:
     """Framing that runs in the background until `result` is asked for."""
 
     def __init__(self, media: list[Path], out_dir: Path) -> None:
+        self.media = list(media)
         self.ready = list(media)  # originals, replaced one by one as they are framed
+        self.subjects: dict[int, str] = {}
         self.stop = threading.Event()
         self.future: Future | None = None
         if os.environ.get("OFFBEAT_FACES", "1") == "0":
             return
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="framing")
         self.future = pool.submit(
-            frame_media, list(media), out_dir, result=self.ready, stop=self.stop
+            frame_media,
+            list(media),
+            out_dir,
+            result=self.ready,
+            stop=self.stop,
+            subjects=self.subjects,
         )
         pool.shutdown(wait=False)
 
@@ -501,6 +534,26 @@ class Framing:
         if self.future and self.future.done() and (error := self.future.exception()):
             log.warning("framing faces failed: %s", error)
         return list(self.ready)
+
+    def tags(self, media: list[Path]) -> dict:
+        """contracts/media_tags.schema.json for `media`, the list `result` gave."""
+        seconds = seconds_each(self.media)
+        tags = {}
+        for i, who in sorted(dict(self.subjects).items()):
+            original = media[i] == self.media[i] and not is_image(media[i])
+            if who == "other" and original and not shorter_than(media[i], seconds):
+                continue  # the artist may come in after the part that was searched
+            tags[media[i].name] = {"subject": who}
+        return {"media": tags}
+
+
+def shorter_than(video: Path, seconds: float) -> bool:
+    capture = cv2.VideoCapture(str(video))
+    try:
+        fps, frames = capture.get(cv2.CAP_PROP_FPS), capture.get(cv2.CAP_PROP_FRAME_COUNT)
+    finally:
+        capture.release()
+    return fps > 0 and 0 < frames / fps <= seconds
 
 
 def start(media: list[Path], out_dir: Path) -> Framing:
