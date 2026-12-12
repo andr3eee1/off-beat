@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from offbeat_render.pipeline import HEIGHT, WIDTH, _ffmpeg, is_image, plan_cuts, render_clip
-from offbeat_render.templates import drop_transition, photo_dump, pov_lyrics
+from offbeat_render.templates import drop_transition, karaoke, photo_dump, pov_lyrics
 
 MIN_CLIPS = 10
 POVS = [
@@ -57,6 +57,7 @@ def default_jobs(analysis: dict, count: int = MIN_CLIPS) -> list[ClipJob]:
         ClipJob("04_pov_lyrics", "pov_lyrics", {"target_len": 16.0, "pov": POVS[1]}),
         ClipJob("05_photo_dump", "photo_dump", {"target_len": 15.0, "beats_per_photo": 2}),
         ClipJob("06_drop_transition", "drop_transition", {"target_len": 16.0, "build": 10.0}),
+        ClipJob("07_karaoke", "karaoke", {"target_len": 12.0}),
     ]
     # fill up with base clips cut on downbeats, each starting on a different bar
     seen: set[float] = set()
@@ -92,6 +93,8 @@ def render_job(
         return photo_dump.render(analysis, audio, media, out, threads=threads, **o)
     if job.template == "drop_transition":
         return drop_transition.render(analysis, audio, media, out, threads=threads, **o)
+    if job.template == "karaoke":
+        return karaoke.render(analysis, audio, media, out, threads=threads, **o)
     if job.template == "base":
         plan = plan_cuts(analysis["downbeats"], **o)
         result = render_clip(plan, audio, media, out, threads=threads)
