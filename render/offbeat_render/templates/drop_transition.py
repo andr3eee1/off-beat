@@ -77,15 +77,22 @@ def plan(
     target_len: float = 12.0,
     build: float | None = None,
     fps: int = FPS,
+    drop: float | None = None,
 ) -> DropPlan:
-    """Cuts on every downbeat before the drop, on the drop, and on every beat after it."""
+    """Cuts on every downbeat before the drop, on the drop, and on every beat after it.
+
+    `drop`, if given, is tried before the drops found in the analysis.
+    """
     bars = sorted(set(analysis["downbeats"]))
     if build is None:
         build = target_len / 2
     build = max(build, MIN_BUILD)
 
+    candidates = drop_candidates(analysis)
+    if drop is not None:
+        candidates = [float(drop), *candidates]
     frame, drop = None, None
-    for d in drop_candidates(analysis):
+    for d in candidates:
         frame = _frame_around(bars, d, target_len, build, fps)
         if frame is not None:
             drop = d
@@ -141,9 +148,10 @@ def render(
     target_len: float = 12.0,
     build: float | None = None,
     threads: int | None = None,
+    drop: float | None = None,
 ) -> dict:
     """Render one drop_transition clip and return the render summary."""
-    dp = plan(analysis, target_len=target_len, build=build)
+    dp = plan(analysis, target_len=target_len, build=build, drop=drop)
     result = render_clip(dp.clip, audio, media, out, overlay=overlay(dp), threads=threads)
     result["template"] = NAME
     result["drop"] = dp.drop

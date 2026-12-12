@@ -29,12 +29,17 @@ def plan(
     target_len: float = 12.0,
     beats_per_photo: int = 1,
     fps: int = FPS,
+    start: float | None = None,
 ) -> ClipPlan:
-    """Downbeat-bounded clip with a cut on every downbeat and every `beats_per_photo` beats."""
+    """Downbeat-bounded clip with a cut on every downbeat and every `beats_per_photo` beats.
+
+    It starts on the downbeat at or before `start` (default `clip_start`).
+    """
     if beats_per_photo < 1:
         raise ValueError("beats_per_photo must be >= 1")
     bars = sorted(set(analysis["downbeats"]))
-    i = max(0, bisect_right(bars, clip_start(analysis) + 1e-6) - 1)
+    t = clip_start(analysis) if start is None else start
+    i = max(0, bisect_right(bars, t + 1e-6) - 1)
     try:
         frame = plan_cuts(bars, start=bars[i], target_len=target_len, fps=fps)
     except ValueError:
@@ -65,9 +70,10 @@ def render(
     target_len: float = 12.0,
     beats_per_photo: int = 1,
     threads: int | None = None,
+    start: float | None = None,
 ) -> dict:
     """Render one photo_dump clip and return the render summary."""
-    clip = plan(analysis, target_len=target_len, beats_per_photo=beats_per_photo)
+    clip = plan(analysis, target_len=target_len, beats_per_photo=beats_per_photo, start=start)
     result = render_clip(clip, audio, media, out, threads=threads)
     result["template"] = NAME
     return result

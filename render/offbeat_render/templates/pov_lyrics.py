@@ -32,10 +32,15 @@ def clip_start(analysis: dict) -> float:
     return 0.0
 
 
-def plan(analysis: dict, target_len: float = 12.0, bars_per_cut: int = 1) -> ClipPlan:
-    """Cuts starting on the downbeat at or before `clip_start` so the first line is not cut off."""
+def plan(
+    analysis: dict,
+    target_len: float = 12.0,
+    bars_per_cut: int = 1,
+    start: float | None = None,
+) -> ClipPlan:
+    """Cuts from the downbeat at or before `start` (default `clip_start`), so no line is cut off."""
     bars = sorted(set(analysis["downbeats"]))
-    t = clip_start(analysis)
+    t = clip_start(analysis) if start is None else start
     i = max(0, bisect_right(bars, t + 1e-6) - 1)
     try:
         return plan_cuts(bars, start=bars[i], target_len=target_len, bars_per_cut=bars_per_cut)
@@ -75,9 +80,10 @@ def render(
     pov: str = DEFAULT_POV,
     fontfile: Path | None = None,
     threads: int | None = None,
+    start: float | None = None,
 ) -> dict:
     """Render one pov_lyrics clip and return the render summary."""
-    clip = plan(analysis, target_len=target_len)
+    clip = plan(analysis, target_len=target_len, start=start)
     with tempfile.TemporaryDirectory(prefix="offbeat_text_") as tmp:
         chain = overlay(analysis, clip, Path(tmp), pov=pov, fontfile=fontfile)
         result = render_clip(clip, audio, media, out, overlay=chain, threads=threads)

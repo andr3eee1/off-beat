@@ -6,8 +6,9 @@ from pathlib import Path
 import pytest
 from offbeat_render import batch
 from offbeat_render.__main__ import main
-from offbeat_render.batch import ClipJob, default_jobs, render_batch
+from offbeat_render.batch import HOOK_CLIPS, ClipJob, default_jobs, plan_job, render_batch
 from offbeat_render.pipeline import MAX_LEN, MIN_LEN, ClipPlan, build_command, plan_cuts
+from offbeat_render.templates import pov_lyrics
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
 
@@ -44,6 +45,78 @@ def test_default_jobs_gives_ten_distinct_clips():
     base = [plan_cuts(ANALYSIS["downbeats"], **j.options) for j in jobs if j.template == "base"]
     assert len({p.start for p in base}) == len(base)
     assert all(MIN_LEN <= p.duration <= MAX_LEN for p in base)
+
+
+# the 64s track from issue #67: 80 bpm, six sections, no drops, hook on the second chorus
+SONG = {
+    "duration_sec": 64.0,
+    "bpm": 80.0,
+    "beats": [round(1.022 + i * 0.75, 3) for i in range(81)],
+    "downbeats": [round(1.022 + i * 3.0, 3) for i in range(21)],
+    "sections": [
+        {"label": "verse", "start": 0.0, "end": 16.0},
+        {"label": "pre_chorus", "start": 16.0, "end": 25.0},
+        {"label": "chorus", "start": 25.0, "end": 34.0},
+        {"label": "verse", "start": 34.0, "end": 46.0},
+        {"label": "chorus", "start": 46.0, "end": 61.0},
+        {"label": "outro", "start": 61.0, "end": 64.0},
+    ],
+    "hook": {"start": 49.022, "end": 61.022, "confidence": 0.9},
+    "drops": [],
+    "lyrics": [
+        {"start": t, "end": t + 2.0, "text": "line"}
+        for t in (2.0, 9.0, 17.0, 26.0, 30.0, 35.0, 40.0, 49.5, 55.0)
+    ],
+    "energy_per_sec": [],
+}
+
+
+def _hook_share(plan: ClipPlan, hook: dict) -> float:
+    overlap = min(plan.end, hook["end"]) - max(plan.start, hook["start"])
+    return max(0.0, overlap) / (plan.end - plan.start)
+
+
+def test_default_jobs_spread_over_the_song():
+    jobs = default_jobs(SONG)
+    plans = {j.name: plan_job(j, SONG) for j in jobs}
+    starts = [p.start for p in plans.values()]
+    assert len(jobs) >= 10
+    assert len(set(starts)) == len(starts), "two clips start on the same downbeat"
+    on_hook = [n for n, p in plans.items() if _hook_share(p, SONG["hook"]) > 0.5]
+    assert 1 <= len(on_hook) <= HOOK_CLIPS
+    bars = set(SONG["downbeats"])
+    for name, p in plans.items():
+        assert p.start in bars and p.end in bars, name
+        assert MIN_LEN <= p.duration <= MAX_LEN, name
+    # every section except the 3s outro has a clip starting in it
+    for s in SONG["sections"][:-1]:
+        assert any(s["start"] - 3.0 < t < s["end"] for t in starts), s["label"]
+
+
+def test_default_jobs_two_drop_clips_build_into_different_drops():
+    analysis = {**SONG, "drops": [25.022, 46.022]}
+    drops = [j.options["drop"] for j in default_jobs(analysis) if j.template == "drop_transition"]
+    assert len(drops) == 2 and drops[0] != drops[1]
+
+
+def test_default_jobs_short_track_still_gives_every_template():
+    short = {**SONG, "downbeats": [round(1.022 + i * 3.0, 3) for i in range(7)]}
+    short["sections"] = SONG["sections"][:2]
+    jobs = default_jobs(short)
+    assert {j.template for j in jobs} >= {
+        "pov_lyrics",
+        "photo_dump",
+        "drop_transition",
+        "karaoke",
+        "behind_the_scenes",
+    }
+    for j in jobs:
+        plan_job(j, short)
+
+
+def test_template_start_overrides_the_hook():
+    clip = pov_lyrics.plan(SONG, target_len=12.0, start=35.0)
+    assert clip.start == 34.022
 
 
 def test_build_command_caps_threads():
