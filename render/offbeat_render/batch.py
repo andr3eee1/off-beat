@@ -22,10 +22,12 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from offbeat_render.media import pick_shots, probe_duration
 from offbeat_render.pipeline import (
     HEIGHT,
     WIDTH,
     ClipPlan,
+    Shot,
     _ffmpeg,
     is_image,
     plan_cuts,
@@ -294,6 +296,27 @@ def prepare_media(media: list[Path], workdir: Path, pool: ThreadPoolExecutor) ->
     return list(pool.map(one, enumerate(media)))
 
 
+def plan_shots(
+    jobs: list[ClipJob],
+    analysis: dict,
+    media: list[Path],
+    pool: ThreadPoolExecutor,
+) -> dict[str, list[Shot]]:
+    """Each job's shot for every segment (see `media.pick_shots`), by job name.
+
+    A job whose plan fails is left out; it renders with `media` and reports its error.
+    """
+    videos = [m for m in media if not is_image(m)]
+    durations = dict(zip(videos, pool.map(probe_duration, videos), strict=True))
+    clips = []
+    for job in jobs:
+        try:
+            clips.append((job.name, job.template, plan_job(job, analysis).segment_frames))
+        except (ValueError, KeyError):
+            continue
+    return pick_shots(clips, media, durations)
+
+
 def render_batch(
     analysis: dict,
     audio: Path,
@@ -310,7 +333,7 @@ def render_batch(
     workers = max(1, min(workers or default_workers(), len(jobs) or 1))
     threads = max(1, (os.cpu_count() or 1) // workers)
 
-    def run(job: ClipJob, media: list[Path]) -> dict:
+    def run(job: ClipJob, media: list[Path | Shot]) -> dict:
         t0 = time.perf_counter()
         try:
             result = render_job(
@@ -328,7 +351,8 @@ def render_batch(
         ThreadPoolExecutor(max_workers=workers) as pool,
     ):
         media = prepare_media([Path(m) for m in media], Path(tmp), pool)
-        clips = list(pool.map(lambda job: run(job, media), jobs))
+        shots = plan_shots(jobs, analysis, media, pool)
+        clips = list(pool.map(lambda job: run(job, shots.get(job.name) or media), jobs))
     return {
         "clips": clips,
         "rendered": sum("path" in c for c in clips),
