@@ -267,7 +267,8 @@ def test_view_keeps_time_when_the_picture_starts_late(tmp_path):
     framing.frame_media([src], tmp_path / "framed", RedFinder, found=found)
     [(_, file)] = found.views[0]
     widths = stats(file)
-    assert len(widths) == 135  # 0.5 s of the first picture, then the 4 s
+    # 0.5 s of the first picture, then the 4 s; ffmpeg versions round the end differently
+    assert len(widths) in (135, 136)
     assert min(widths) > 0.25
 
 
