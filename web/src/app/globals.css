@@ -522,9 +522,20 @@ body::after {
   transform: scale(1.01);
 }
 
-.drop:focus-within {
+/* The ring shows on the zone when its picker has focus, not when a remove
+   button inside it does (those get their own). */
+.drop:has(.drop-pick input:focus-visible) {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
+}
+
+/* The part of a zone that opens the picker. */
+.drop-pick {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: inherit;
+  cursor: pointer;
 }
 
 .drop-filled {
@@ -562,10 +573,81 @@ body::after {
   white-space: nowrap;
 }
 
+.drop-picked {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: default;
+}
+
 .drop-thumbs {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drop-thumb {
+  position: relative;
+}
+
+/* Remove one file: a small round button on the thumbnail's corner. */
+.drop-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--bg);
+  cursor: pointer;
+  transition: transform 0.15s var(--ease);
+}
+
+.drop-remove:hover {
+  background: var(--danger);
+  transform: scale(1.1);
+}
+
+.drop-remove svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.drop-count {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.drop-clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.drop-clear:hover {
+  color: var(--danger);
 }
 
 .drop-thumbs img,
@@ -875,11 +957,11 @@ body::after {
   border-radius: 8px;
 }
 
-.desk .drop-thumbs img:nth-child(odd) {
+.desk .drop-thumb:nth-child(odd) img {
   rotate: -3deg;
 }
 
-.desk .drop-thumbs img:nth-child(even) {
+.desk .drop-thumb:nth-child(even) img {
   rotate: 2deg;
 }
 

@@ -37,6 +37,11 @@ const WAVE = Array.from({ length: 56 }, (_, i) =>
   Math.round(18 + 82 * Math.abs(Math.sin(i * 0.71) * Math.cos(i * 0.19 + 0.4))),
 );
 
+// Same file picked twice (from two rounds of picking) counts once.
+function fileKey(f: File): string {
+  return `${f.name}:${f.size}:${f.lastModified}`;
+}
+
 function formatSize(bytes: number): string {
   if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1000))} KB`;
@@ -59,7 +64,7 @@ export default function DropZone({
   // Thumbnails for images; object URLs are released when the files change.
   const previews = useMemo(
     () =>
-      files.slice(0, 8).map((f) => ({
+      files.map((f) => ({
         file: f,
         url: f.type.startsWith("image/") ? URL.createObjectURL(f) : null,
       })),
@@ -77,10 +82,26 @@ export default function DropZone({
     const ok = all.filter((f) => accepts(f, accept));
     setRejected(all.length - ok.length);
     if (ok.length === 0) return;
-    onFiles(multiple ? ok : ok.slice(0, 1));
+    if (!multiple) {
+      onFiles(ok.slice(0, 1));
+      return;
+    }
+    // Photos and clips add up over several rounds instead of replacing.
+    const seen = new Set(files.map(fileKey));
+    const added = ok.filter((f) => {
+      const k = fileKey(f);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    if (added.length) onFiles([...files, ...added]);
   }
 
-  function onDrop(e: DragEvent<HTMLLabelElement>) {
+  function remove(key: string) {
+    onFiles(files.filter((f) => fileKey(f) !== key));
+  }
+
+  function onDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();
     setOver(false);
     take(e.dataTransfer.files);
@@ -92,7 +113,7 @@ export default function DropZone({
     .join(" ");
 
   return (
-    <label
+    <div
       className={cls}
       onDragOver={(e) => {
         e.preventDefault();
@@ -101,13 +122,20 @@ export default function DropZone({
       onDragLeave={() => setOver(false)}
       onDrop={onDrop}
     >
+      {/* The whole zone takes drops; only this label opens the picker, so the
+          remove buttons below never open it. */}
+      <label className="drop-pick">
       <input
         className="visually-hidden"
         type="file"
         name={name}
         accept={accept}
         multiple={multiple}
-        onChange={(e) => take(e.target.files)}
+        onChange={(e) => {
+          take(e.target.files);
+          // Cleared, so picking the same file again after removing it works.
+          e.target.value = "";
+        }}
       />
       <span className="drop-head">
         <StepMark n={step} />
@@ -138,36 +166,50 @@ export default function DropZone({
         </span>
       )}
 
-      {filled && multiple && (
-        <span className="drop-thumbs">
-          {previews.map(({ file, url }) =>
-            url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={file.name + file.size} src={url} alt="" />
-            ) : (
-              <span key={file.name + file.size} className="drop-thumb-video">
-                Video
-              </span>
-            ),
-          )}
-          {files.length > previews.length && (
-            <span className="drop-thumb-more">+{files.length - previews.length}</span>
-          )}
-        </span>
-      )}
-
       <span className="drop-action">
         {filled
           ? multiple
-            ? `${files.length} file${files.length === 1 ? "" : "s"}. Click or drop to replace`
+            ? "Click or drop to add more"
             : "Click or drop to replace"
           : "Click to browse or drop here"}
       </span>
+      </label>
+
+      {filled && multiple && (
+        <div className="drop-picked">
+          <ul className="drop-thumbs" aria-label={`${title}: ${files.length} file${files.length === 1 ? "" : "s"}`}>
+            {previews.map(({ file, url }) => {
+              const key = fileKey(file);
+              return (
+                <li key={key} className="drop-thumb" title={file.name}>
+                  {url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={url} alt="" />
+                  ) : (
+                    <span className="drop-thumb-video">Video</span>
+                  )}
+                  <button type="button" className="drop-remove" aria-label={`Remove ${file.name}`} onClick={() => remove(key)}>
+                    <svg viewBox="0 0 12 12" aria-hidden="true">
+                      <path d="M3 3l6 6M9 3l-6 6" />
+                    </svg>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="drop-count">
+            {files.length} file{files.length === 1 ? "" : "s"}
+            <button type="button" className="drop-clear" onClick={() => onFiles([])}>
+              Remove all
+            </button>
+          </p>
+        </div>
+      )}
       {rejected > 0 && (
         <span className="drop-error" role="alert">
           {rejected} file{rejected === 1 ? " was" : "s were"} skipped: wrong format.
         </span>
       )}
-    </label>
+    </div>
   );
 }
