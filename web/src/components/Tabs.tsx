@@ -9,6 +9,8 @@ import { LayoutGroup, m } from "motion/react";
 export interface TabItem {
   id: string;
   label: string;
+  // Keeps the sliding pill inside this tab list when a page has several.
+  group?: string;
 }
 
 interface Props {
@@ -16,11 +18,13 @@ interface Props {
   active: string;
   onChange: (id: string) => void;
   label: string;
+  // Keeps the sliding pill inside this tab list when a page has several.
+  group?: string;
 }
 
-export default function Tabs({ tabs, active, onChange, label }: Props) {
+export default function Tabs({ tabs, active, onChange, label, group }: Props) {
   return (
-    <LayoutGroup>
+    <LayoutGroup id={group}>
       <div className="tabs" role="tablist" aria-label={label}>
         {tabs.map((tab) => {
           const selected = tab.id === active;

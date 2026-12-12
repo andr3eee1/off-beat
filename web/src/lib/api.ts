@@ -1,4 +1,4 @@
-import type { JobStatus } from "./types";
+import type { BrandLength, BrandMatchCreated, JobStatus } from "./types";
 
 // Base URL of the FastAPI orchestrator. When unset, the app talks to the
 // built-in mock under /api/mock so the UI works before the API is ready.
@@ -45,4 +45,25 @@ export async function getJob(id: string, signal?: AbortSignal): Promise<JobStatu
     throw new Error(`GET /jobs/${id} failed (${res.status})${detail ? `: ${detail}` : ""}`);
   }
   return (await res.json()) as JobStatus;
+}
+
+export interface CreateBrandMatchInput {
+  brief: string;
+  length: BrandLength;
+  adVideo?: File;
+}
+
+// SyncScout: send a brand brief, get back the id of the match it started.
+export async function createBrandMatch(input: CreateBrandMatchInput): Promise<BrandMatchCreated> {
+  const form = new FormData();
+  form.append("brief", input.brief);
+  form.append("length", String(input.length));
+  if (input.adVideo) form.append("ad_video", input.adVideo);
+
+  const res = await fetch(`${API_BASE}/brand/matches`, { method: "POST", body: form });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`POST /brand/matches failed (${res.status})${detail ? `: ${detail}` : ""}`);
+  }
+  return (await res.json()) as BrandMatchCreated;
 }

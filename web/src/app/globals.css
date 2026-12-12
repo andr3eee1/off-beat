@@ -1450,3 +1450,189 @@ body::after {
     transition: none !important;
   }
 }
+
+/* ---------- Brand match (SyncScout brief) ---------- */
+
+[hidden] {
+  display: none !important;
+}
+
+.studio-head .tabs {
+  margin-top: 22px;
+}
+
+.brief {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 22px 26px;
+  margin-top: 8px;
+}
+
+.brief-main,
+.brief-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.brief-text {
+  min-height: 168px;
+  padding: 16px 18px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 22px 16px 24px 14px;
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.brief-text::placeholder {
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.brief-text:hover {
+  border-color: var(--muted);
+}
+
+.brief-text:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+  outline: none;
+}
+
+.brief-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.brief-examples-label {
+  color: var(--muted);
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  min-height: 40px;
+  padding: 0 16px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.chip:hover {
+  border-color: var(--accent);
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.lengths {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.brief .desk-step {
+  margin: 0;
+}
+
+.lengths legend {
+  padding: 0;
+  margin: 0 0 14px;
+}
+
+.lengths-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.length {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 52px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 18px 14px 20px 12px;
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.length input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.length:hover {
+  border-color: var(--muted);
+}
+
+.length-on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.length:has(input:focus-visible) {
+  box-shadow: 0 0 0 4px var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.brief-submit {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
+
+.brief-submit .error {
+  margin: 0 auto 0 0;
+}
+
+@media (max-width: 860px) {
+  .brief {
+    grid-template-columns: 1fr;
+  }
+
+  .brief-submit .btn {
+    width: 100%;
+  }
+}

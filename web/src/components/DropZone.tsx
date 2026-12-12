@@ -11,6 +11,8 @@ interface Props {
   hint: string;
   accept: string;
   multiple?: boolean;
+  // A single picked file can also be taken out again, for optional uploads.
+  removable?: boolean;
   files: File[];
   onFiles: (files: File[]) => void;
 }
@@ -55,6 +57,7 @@ export default function DropZone({
   hint,
   accept,
   multiple = false,
+  removable = false,
   files,
   onFiles,
 }: Props) {
@@ -175,6 +178,13 @@ export default function DropZone({
       </span>
       </label>
 
+      {filled && !multiple && removable && (
+        <p className="drop-count">
+          <button type="button" className="drop-clear" aria-label={`Remove ${files[0].name}`} onClick={() => onFiles([])}>
+            Remove
+          </button>
+        </p>
+      )}
       {filled && multiple && (
         <div className="drop-picked">
           <ul className="drop-thumbs" aria-label={`${title}: ${files.length} file${files.length === 1 ? "" : "s"}`}>
