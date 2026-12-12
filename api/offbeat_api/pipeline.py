@@ -16,6 +16,7 @@ Settings (env):
 - OFFBEAT_MAX_JOBS: jobs processed at the same time (default 1).
 - OFFBEAT_LYRICS: "0" skips Whisper (faster, but no lyric text in clips).
 - OFFBEAT_FACES: "0" skips keeping the artist's face in frame (see faces.py).
+- OFFBEAT_PHOTOS: "0" keeps blurred, dark and repeated photos (see photos.py).
 - OFFBEAT_UV: path to the uv binary (default: `uv` on PATH).
 """
 
@@ -36,7 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
-from . import copywriting, faces
+from . import copywriting, faces, photos
 
 log = logging.getLogger(__name__)
 
@@ -264,7 +265,7 @@ class Pipeline:
         try:
             job.work.mkdir(parents=True, exist_ok=True)
             # photos and videos are framed while the audio is analysed
-            framing = faces.start(job.media, job.work / "framed")
+            framing = faces.start(photos.pick(job.media), job.work / "framed")
             if job.analysis is None:
                 self.set_stage(job, "analyzing")
                 analyze_track(job.audio, job.work / "analysis.json", self.ticker(job))
