@@ -111,7 +111,12 @@ export default function UploadForm() {
       </form>
       {result?.status === "done" && (
         <>
-          <ClipGrid key={result.id} clips={result.clips} />
+          <ClipGrid
+            key={result.id}
+            clips={result.clips}
+            exportUrl={result.export_zip_url}
+            jobId={result.id}
+          />
           <PostingCalendar calendar={result.calendar ?? []} clips={result.clips} />
         </>
       )}

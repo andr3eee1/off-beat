@@ -206,6 +206,21 @@ body {
   border-color: var(--muted);
 }
 
+.clip-grid-export {
+  padding: 8px 14px;
+  background: var(--accent);
+  color: #fff;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.clip-grid-export:hover {
+  filter: brightness(1.1);
+}
+
 .clip-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
