@@ -9,6 +9,11 @@ dependencies = [
     "soundfile>=0.12",
 ]
 
+[project.optional-dependencies]
+lyrics = [
+    "faster-whisper>=1.1",
+]
+
 [dependency-groups]
 dev = ["pytest>=8", "jsonschema>=4.23"]
 

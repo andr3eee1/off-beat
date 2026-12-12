@@ -83,6 +83,6 @@ def test_cli_writes_json_and_clicks(tmp_path):
     sf.write(wav, synth_track(), SR)
     out = tmp_path / "out" / "analysis.json"
     clicks = tmp_path / "clicks.wav"
-    assert main([str(wav), "-o", str(out), "--clicks", str(clicks)]) == 0
+    assert main([str(wav), "-o", str(out), "--clicks", str(clicks), "--no-lyrics"]) == 0
     jsonschema.validate(json.loads(out.read_text()), SCHEMA)
     assert clicks.stat().st_size > 0
