@@ -89,10 +89,22 @@ def test_one_wrong_detection_does_not_move_the_crop():
 
 
 def test_artist_is_the_person_in_most_uploads():
-    group = photo(face(0.2, size=0.05, person=ANA), face(0.8, size=0.3, person=BOB))
+    group = photo(face(0.2, size=0.2, person=ANA), face(0.8, size=0.3, person=BOB))
     artist = faces.find_artist([photo(face(0.5, person=ANA)), group])
     assert artist == pytest.approx(ANA)
     assert faces.artist_track(group, artist)[0][1].x == 0.2
+
+
+def test_a_small_artist_behind_someone_is_not_followed():
+    shot = photo(face(0.2, size=0.1, person=ANA), face(0.8, size=0.3, person=BOB))
+    assert faces.artist_track(shot, ANA)[0][1].x == 0.8
+
+
+def test_crowds_and_tiny_faces_are_not_followed():
+    assert faces.artist_track(photo(*[face(0.1 * i, size=0.05) for i in range(10)]), None) == []
+    assert faces.artist_track(photo(face(0.8, size=0.02)), None) == []
+    selfie = photo(face(0.8, size=0.2), *[face(0.05 * i, size=0.05) for i in range(10)])
+    assert faces.artist_track(selfie, None)[0][1].x == 0.8
 
 
 def test_crowds_do_not_say_who_the_artist_is():

@@ -28,7 +28,7 @@ from . import faces, views
 log = logging.getLogger(__name__)
 
 WORKERS = 3  # uploads handled at once; the audio analysis needs the CPU too
-WAIT_SEC = 15.0  # how long render waits for framing once the audio is analysed
+WAIT_SEC = 30.0  # how long render waits for framing once the audio is analysed
 
 
 @dataclass
