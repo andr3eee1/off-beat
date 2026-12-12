@@ -66,9 +66,11 @@
   padding: 0.02em 0.32em 0.1em;
   overflow: hidden;
   background: var(--accent-soft);
-  border-radius: 0.4em;
+  /* Uneven corners and a slight tilt: a marker stroke, not a UI pill. */
+  border-radius: 0.55em 0.25em 0.6em 0.3em / 0.35em 0.6em 0.3em 0.55em;
   color: var(--accent-text);
   white-space: nowrap;
+  transform: rotate(-1.2deg);
 }
 
 .kineticWord {
@@ -107,6 +109,46 @@
 /* 3D card stack, built from CSS transforms only. */
 .stageWrap {
   position: relative;
+}
+
+/* Handwritten notes with a drawn arrow, as if scribbled on a print-out. */
+.note {
+  position: absolute;
+  z-index: 20;
+  top: 2%;
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0;
+  color: var(--accent-2-text);
+  font-family: var(--hand);
+  font-size: 1.45rem;
+  line-height: 1;
+  transform: rotate(-5deg);
+}
+
+.noteArrow {
+  flex: none;
+  width: 54px;
+  height: 36px;
+  margin-top: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+}
+
+.sheetWrap {
+  position: relative;
+}
+
+.noteDrop {
+  top: -46px;
+  right: 14%;
+  left: auto;
+  transform: rotate(-3deg);
 }
 
 .stage {
@@ -332,7 +374,7 @@
   padding: clamp(20px, 3vw, 36px);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: 34px 26px 36px 24px / 28px 34px 26px 32px;
 }
 
 /* ---------- Cut sheet ---------- */
@@ -494,29 +536,46 @@
   padding: 28px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: 30px 24px 32px 22px;
 }
 
 .steps li:nth-child(2) {
-  transform: translateY(36px);
+  transform: translateY(36px) rotate(0.6deg);
 }
 
 .steps li:nth-child(3) {
-  transform: translateY(72px);
+  transform: translateY(72px) rotate(-0.5deg);
 }
 
+/* The number with a pen circle drawn round it, open where the pen lifted. */
 .stepNum {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 20px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-family: var(--display);
-  font-size: 1.2rem;
-  font-weight: 700;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 16px;
+  color: var(--accent-text);
+  font-family: var(--hand);
+  font-size: 1.9rem;
+  line-height: 1;
+}
+
+.stepNum svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-width: 2.4;
+}
+
+.steps li:nth-child(2) .stepNum svg {
+  transform: rotate(110deg);
+}
+
+.steps li:nth-child(3) .stepNum svg {
+  transform: rotate(220deg) scaleX(-1);
 }
 
 .steps h3,
@@ -549,6 +608,27 @@
   transform: translateY(40px);
 }
 
+/* Laid down by hand: each phone a little off straight. */
+.templates li:nth-child(1) .phone {
+  rotate: -1.6deg;
+}
+
+.templates li:nth-child(2) .phone {
+  rotate: 1.2deg;
+}
+
+.templates li:nth-child(3) .phone {
+  rotate: -0.6deg;
+}
+
+.templates li:nth-child(4) .phone {
+  rotate: 1.8deg;
+}
+
+.templates li:nth-child(5) .phone {
+  rotate: -1.1deg;
+}
+
 .templates h3 {
   margin-top: 16px;
   font-size: 1.05rem;
@@ -568,7 +648,7 @@
 }
 
 .templates li:hover .phone {
-  transform: translateY(-6px) rotate(-1.5deg);
+  transform: translateY(-6px);
 }
 
 /* ---------- What you take home ---------- */
@@ -718,6 +798,20 @@
 }
 
 @media (max-width: 640px) {
+  .note {
+    font-size: 1.2rem;
+  }
+
+  .noteArrow {
+    width: 40px;
+    height: 27px;
+  }
+
+  .noteDrop {
+    top: -38px;
+    right: 4%;
+  }
+
   .kinetic {
     white-space: normal;
   }
