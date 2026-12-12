@@ -244,3 +244,24 @@ def test_scan_reads_narrow_and_wide_videos(tmp_path):
 def test_scan_can_be_turned_off(monkeypatch, tmp_path):
     monkeypatch.setenv("OFFBEAT_PEOPLE", "0")
     assert people.scan(tmp_path / "any.mp4") is None
+
+
+@needs_ffmpeg
+def test_framed_videos_are_swapped_for_the_wide_original(tmp_path):
+    from offbeat_render.batch import original
+
+    job = tmp_path / "job_1"
+    for d in ("input", "framed", "attempt_2/framed"):
+        (job / d).mkdir(parents=True)
+    _ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=1", str(job / "input/media_01.mp4"))
+    _ffmpeg("-f", "lavfi", "-i", "testsrc2=s=360x640:r=25:d=1", str(job / "input/media_02.mp4"))
+    for d in ("framed", "attempt_2/framed"):
+        for name in ("media_01.mp4", "media_02.mp4", "media_03.mp4", "media_04.jpg"):
+            (job / d / name).write_bytes(b"")
+    framed = job / "framed"
+    assert original(framed / "media_01.mp4") == job / "input/media_01.mp4"
+    assert original(job / "attempt_2/framed/media_01.mp4") == job / "input/media_01.mp4"
+    assert original(framed / "media_02.mp4") == framed / "media_02.mp4"  # not wide
+    assert original(framed / "media_03.mp4") == framed / "media_03.mp4"  # no original
+    assert original(framed / "media_04.jpg") == framed / "media_04.jpg"  # photos stay framed
+    assert original(job / "input/media_01.mp4") == job / "input/media_01.mp4"
