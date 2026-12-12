@@ -102,29 +102,6 @@ def test_only_close_ups_get_more_room():
     assert views.plan(once, None)[0].tight == []
 
 
-def test_close_ups_of_others_are_in_the_lead_view():
-    upload = band(
-        *[[face(0.3, ANA)]] * 40,
-        *[[face(0.7, BOB)]] * 20,
-        *[[face(0.7, BOB, 0.25)]] * 20,
-        cuts=[9.9, 14.9],
-    )
-    lead, other = views.plan(upload, ANA)
-    assert other.seen == [(9.9, 14.9)] and other.tight == []
-    assert lead.seen == [(0.0, 9.9), (14.9, 20.0)] and lead.tight == [(14.9, 20.0)]
-    assert shows(lead, 18, 0.7, 0.25)
-
-
-def test_the_lead_view_goes_back_to_the_middle_when_nobody_is_seen():
-    """In one long scene: one look at a face at the side must not hold the crop there."""
-    nobody = [[]] * 40
-    upload = band(*nobody, *[[face(0.15, ANA)]] * 14, *nobody)
-    [lead] = views.plan(upload, None)
-    middle = (W - CROP_W) / 2
-    assert at(lead, 2) == at(lead, 9) == at(lead, 15) == at(lead, 22) == pytest.approx(middle)
-    assert shows(lead, 10.25, 0.15) and shows(lead, 13, 0.15)
-
-
 def test_faces_that_cannot_be_told_apart_give_one_view():
     upload = band(*[[face(0.2), face(0.8, size=0.3)]] * 40)
     [lead] = views.plan(upload, None)
@@ -145,27 +122,10 @@ def test_an_upright_video_has_one_picture_in_it():
 
 
 def test_seen_leaves_out_the_time_a_member_is_away():
-    here = [face(0.2, ANA, 0.15), face(0.8, BOB)]
-    away = [face(0.2, ANA, 0.15)]
+    here, away = [face(0.2, ANA)], []
     upload = band(*[here] * 20, *[away] * 20, *[here] * 5, *[away] * 2, *[here] * 13)
-    _, other = views.plan(upload, None)
-    assert other.seen == [(0.0, 4.75), (10.0, 15.0)]  # the short miss is filled in
-
-
-def test_the_lead_view_covers_what_nobody_else_does():
-    """No one for 5 s, then BOB alone in his own view, then a stranger for 2 s."""
-    upload = band(
-        *[[face(0.2, ANA)]] * 20,
-        *[[]] * 20,
-        *[[face(0.8, BOB)]] * 20,
-        *[[face(0.7, CAT)]] * 8,
-        cuts=[4.9, 9.9, 14.9],
-    )
-    lead, other = views.plan(upload, ANA)
-    assert other.seen == [(9.9, 14.9)]
-    assert lead.seen == [(0.0, 9.9), (14.9, 17.0)]
-    assert at(lead, 7) == pytest.approx((W - CROP_W) / 2)
-    assert shows(lead, 16, 0.7)
+    [lead] = views.plan(upload, None)
+    assert lead.seen == [(0.0, 4.75), (10.0, 15.0)]  # the short miss is filled in
 
 
 def test_seen_stops_at_the_camera_cut():
@@ -267,8 +227,7 @@ def test_view_keeps_time_when_the_picture_starts_late(tmp_path):
     framing.frame_media([src], tmp_path / "framed", RedFinder, found=found)
     [(_, file)] = found.views[0]
     widths = stats(file)
-    # 0.5 s of the first picture, then the 4 s; ffmpeg versions round the end differently
-    assert len(widths) in (135, 136)
+    assert len(widths) == 135  # 0.5 s of the first picture, then the 4 s
     assert min(widths) > 0.25
 
 

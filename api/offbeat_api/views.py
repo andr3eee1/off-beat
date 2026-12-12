@@ -18,10 +18,7 @@ Render also cuts closer, by zooming CLOSE_UP times into the middle of a view. So
 face is kept in the middle, and where the video itself is so close that the zoom would
 cut the face, the view shows more of the sides, over a blurred copy.
 
-`seen` lists when the member is in their view; the crop means nothing elsewhere. The
-lead's view also covers the scenes that no member's view does: it follows the largest
-face in front, or shows the middle. Without it, a segment that touches such a scene
-falls back to the middle of the whole video, with the singer cut off at the side.
+`seen` lists when the member is in their view; the crop means nothing elsewhere.
 A video the middle crop already suits gets no views.
 """
 
@@ -65,8 +62,6 @@ MIN_MEMBER_SEC = 3.0  # members seen for less are not worth a view
 MIN_MEMBER_SHARE = 0.03  # the same, as a share of the video
 GAP_SEC = 1.0  # a face missed for this long (a turned head) is still there
 MIN_RANGE_SEC = 0.5
-AWAY_SEC = 2.0  # the lead view goes back to the middle when nobody is seen for this long
-RETURN_SEC = 0.7
 MAX_STEP = 1.5  # how far a face moves between two looks, in face sizes
 FPS = 30
 MIN_SIDE = 1080  # smaller videos are enlarged before a moving crop, so it does not jump
@@ -252,20 +247,6 @@ def seen_ranges(
     return [(round(a, 3), round(b, 3)) for a, b in ranges if b - a >= MIN_RANGE_SEC]
 
 
-def without(
-    ranges: list[tuple[float, float]], others: list[tuple[float, float]]
-) -> list[tuple[float, float]]:
-    """The parts of `ranges` outside `others`."""
-    for a, b in others:
-        ranges = [
-            part
-            for x, y in ranges
-            for part in ((x, min(y, a)), (max(x, b), y))
-            if part[1] - part[0] > 1e-6
-        ]
-    return ranges
-
-
 def thin(times: np.ndarray, left: np.ndarray, top: np.ndarray) -> list[int]:
     """Points to keep so straight lines between them stay within a pixel of the path."""
     keep = {0, len(times) - 1}
@@ -285,16 +266,6 @@ def thin(times: np.ndarray, left: np.ndarray, top: np.ndarray) -> list[int]:
     return sorted(keep)
 
 
-def runs(points: list[tuple[float, Face]]) -> list[list[tuple[float, Face]]]:
-    """`points` split where the face is away for long."""
-    out: list[list[tuple[float, Face]]] = []
-    for p in points:
-        if not out or p[0] - out[-1][-1][0] > AWAY_SEC:
-            out.append([])
-        out[-1].append(p)
-    return out
-
-
 def follow(points: list[tuple[float, Face]], width: int, height: int):
     """(times, left, top) of a crop that keeps the face near its middle."""
     w, h = crop_size(width, height)
@@ -310,83 +281,46 @@ def follow(points: list[tuple[float, Face]], width: int, height: int):
     return times, left, offsets(times, ys, hard_ys, (height - h) / 2)
 
 
-def plan_view(
-    name: str, member: Member, upload: Upload, fill: dict[int, Track] | None = None
-) -> tuple[View, bool] | None:
-    """The view of `member`, and whether it differs from the plain middle crop.
-
-    `fill`: whom to follow in the scenes without them; the middle where nobody is.
-    """
+def plan_view(name: str, member: Member, upload: Upload) -> tuple[View, bool] | None:
+    """The view of `member`, and whether it differs from the plain middle crop."""
     width, height = upload.width, upload.height
     w, h = crop_size(width, height)
     scenes = member.scenes()
-    seen = seen_ranges(scenes, upload.cuts, len(upload.shots) * SAMPLE_SEC)
+    length = len(upload.shots) * SAMPLE_SEC
+    seen = seen_ranges(scenes, upload.cuts, length)
     if not seen:
         return None
-    if fill is not None:
-        for scene in range(len(upload.cuts) + 1):
-            scenes.setdefault(scene, fill[scene].points if scene in fill else [])
-        scenes = dict(sorted(scenes.items()))
     path: list[tuple[float, float, float]] = []
     moved = False
     tight: list[tuple[float, float]] = []
-    bounds = [0.0, *upload.cuts, len(upload.shots) * SAMPLE_SEC]
-    centre = ((width - w) / 2, (height - h) / 2)
+    bounds = [0.0, *upload.cuts, length]
     for scene, points in scenes.items():
         start, end = bounds[scene], bounds[scene + 1]
         # for most of the scene: one look into the camera must not frame all of it
         near = sum(f.w * width > TIGHT * w for _, f in points) * SAMPLE_SEC
         if width / height >= WIDE and near >= max(SAMPLE_SEC, (end - start) / 3):
             tight.append((start, end))
-        part: list[tuple[float, float, float]] = []
-        for run in runs(points) if fill is not None else [points]:
-            times, left, top = follow(run, width, height)
-            # back to the middle while nobody is there to follow
-            if fill is not None and times[0] - (part[-1][0] if part else start) > AWAY_SEC:
-                part.append((part[-1][0] + RETURN_SEC if part else start, *centre))
-                part.append((times[0] - RETURN_SEC, *centre))
-            part += [(times[i], left[i], top[i]) for i in thin(times, left, top)]
-        if not part:
-            part = [(start, *centre)]
-        elif fill is not None and end - part[-1][0] > AWAY_SEC:
-            part.append((part[-1][0] + RETURN_SEC, *centre))
-        moved |= any(abs(x - centre[0]) + abs(y - centre[1]) >= 2 for _, x, y in part)
+        times, left, top = follow(points, width, height)
+        moved |= np.abs(left - (width - w) / 2).max() + np.abs(top - (height - h) / 2).max() >= 2
         if path:
             # jump between the last old frame and the first new one
             held = path[-1][1:]
             while path and path[-1][0] >= start - 0.008:
                 path.pop()
             path.append((start - 0.008, *held))
-            path.append((start - 0.004, *part[0][1:]))
-        path += part
+            path.append((start - 0.004, left[0], top[0]))
+        path += [(times[i], left[i], top[i]) for i in thin(times, left, top)]
     t, x, y = (np.array(v, dtype=float) for v in zip(*path, strict=True))
     return View(name, seen, t, x, y, tight), bool(moved or tight)
 
 
 def plan(upload: Upload, artist: np.ndarray | None) -> list[View]:
     """The views of a video, the lead first; none if the middle crop is fine."""
-    people = cast(upload, artist)
-    if not people:
+    views = [plan_view(name, m, upload) for name, m in cast(upload, artist)]
+    views = [v for v in views if v is not None]
+    if len(views) == 1 and not views[0][1]:
         return []
-    fill = largest_by_scene(in_front(upload)) if upload.width / upload.height >= WIDE else None
-    planned = [
-        plan_view(name, m, upload, fill if i == 0 else None) for i, (name, m) in enumerate(people)
-    ]
-    if planned[0] is None or (len(people) == 1 and not planned[0][1]):
-        return []
-    views = [p[0] for p in planned if p is not None]
-    if fill is not None:
-        lead, *others = views
-        for v in others:
-            # more room takes long to write, so only the lead has it and shows these scenes
-            v.seen, v.tight = without(v.seen, v.tight), []
-        others = [v for v in others if v.seen]
-        theirs = without([r for v in others for r in v.seen], lead.seen)
-        theirs = [(a, b) for a, b in theirs if b - a >= GAP_SEC]
-        end = len(upload.shots) * SAMPLE_SEC
-        lead.seen = [(round(a, 3), round(b, 3)) for a, b in without([(0.0, end)], theirs)]
-        views = [lead, *others]
-    return views
+    return [view for view, _ in views]
 
 
 # -- writing them ------------------------------------------------------------------
@@ -427,12 +361,12 @@ def graph(views: list[View], width: int, height: int) -> str:
     before = f"scale={full_w}:{full_h}," if scale > 1 else ""
     after = f",scale=-2:{HEIGHT}" if h > HEIGHT else ""
     names = "".join(f"[s{i}]" for i in range(len(views)))
-    # rounded up, so no frame comes out before the camera cut it follows
-    parts = [f"[0:v:0]fps={FPS}:start_time=0:round=up,{before}split={len(views)}{names}"]
+    parts = [f"[0:v:0]{before}split={len(views)}{names}"]
     for i, v in enumerate(views):
         x, y = (path_expr(v.times, pixels * scale) for pixels in (v.left, v.top))
         crop = f"crop={w}:{h}:x='{x}':y='{y}':exact=1"
-        end = f"setsar=1,format=yuv420p[v{i}]"
+        # crop before fps: the cuts are in the video's own times
+        end = f"fps={FPS}:start_time=0,setsar=1,format=yuv420p[v{i}]"
         if not v.tight:
             parts.append(f"[s{i}]{crop}{after},{end}")
             continue
