@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from offbeat_render.pipeline import plan_cuts, render_clip
+from offbeat_render.templates import pov_lyrics
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,6 +23,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--start", type=float, help="clip start in seconds (snaps to a downbeat)")
     parser.add_argument("--length", type=float, default=12.0, help="target length in seconds")
     parser.add_argument("--bars-per-cut", type=int, default=1, help="downbeats per segment")
+    parser.add_argument(
+        "--template", choices=["base", "pov_lyrics"], default="base", help="clip template"
+    )
+    parser.add_argument("--pov", default=pov_lyrics.DEFAULT_POV, help="POV caption (pov_lyrics)")
+    parser.add_argument("--fontfile", type=Path, help="TTF/OTF font for on-screen text")
     args = parser.parse_args(argv)
 
     for p in [args.analysis, args.audio, *args.media]:
@@ -30,13 +36,24 @@ def main(argv: list[str] | None = None) -> int:
 
     analysis = json.loads(args.analysis.read_text())
     t0 = time.perf_counter()
-    plan = plan_cuts(
-        analysis["downbeats"],
-        start=args.start,
-        target_len=args.length,
-        bars_per_cut=args.bars_per_cut,
-    )
-    result = render_clip(plan, args.audio, args.media, args.out)
+    if args.template == "pov_lyrics":
+        result = pov_lyrics.render(
+            analysis,
+            args.audio,
+            args.media,
+            args.out,
+            target_len=args.length,
+            pov=args.pov,
+            fontfile=args.fontfile,
+        )
+    else:
+        plan = plan_cuts(
+            analysis["downbeats"],
+            start=args.start,
+            target_len=args.length,
+            bars_per_cut=args.bars_per_cut,
+        )
+        result = render_clip(plan, args.audio, args.media, args.out)
     result["render_sec"] = round(time.perf_counter() - t0, 2)
     sys.stdout.write(json.dumps(result, indent=2) + "\n")
     return 0

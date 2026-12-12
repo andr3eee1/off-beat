@@ -118,8 +118,13 @@ def build_command(
     media: list[Path],
     out: Path,
     preset: str = "veryfast",
+    overlay: str | None = None,
 ) -> list[str]:
-    """ffmpeg command that renders `plan` with `media` cycled over its segments."""
+    """ffmpeg command that renders `plan` with `media` cycled over its segments.
+
+    `overlay` is an optional filter chain (e.g. drawtext) applied to the
+    concatenated video. Its frame counter `n` and time `t` start at the clip start.
+    """
     if not media:
         raise ValueError("need at least one photo or video")
 
@@ -142,7 +147,8 @@ def build_command(
     cmd += ["-ss", f"{plan.start:.3f}", "-t", f"{plan.duration:.3f}", "-i", str(audio)]
 
     concat_in = "".join(f"[v{i}]" for i in range(a))
-    filters.append(f"{concat_in}concat=n={a}:v=1:a=0,format=yuv420p[v]")
+    post = f"{overlay}," if overlay else ""
+    filters.append(f"{concat_in}concat=n={a}:v=1:a=0,{post}format=yuv420p[v]")
 
     cmd += [
         "-filter_complex",
@@ -180,10 +186,12 @@ def render_clip(
     media: list[Path],
     out: Path,
     preset: str = "veryfast",
+    overlay: str | None = None,
 ) -> dict:
     """Render one clip and return a summary of what was written."""
+    out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    cmd = build_command(plan, Path(audio), [Path(m) for m in media], Path(out), preset)
+    cmd = build_command(plan, Path(audio), [Path(m) for m in media], out, preset, overlay)
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {proc.stderr.strip()}")
