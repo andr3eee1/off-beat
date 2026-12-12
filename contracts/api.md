@@ -33,7 +33,7 @@ Base URL (local): `http://localhost:8000`
   - `length`: `30` | `15` | `6` (seconds)
   - `ad_video` (optional): the brand's ad (`.mp4`, `.mov`)
 - **Response (`202 Accepted`):** `{"match_id": "..."}`
-- **Errors:** `422` when the brief is missing, empty or too long, the length is not one of the three, or the ad video has another type.
+- **Errors:** `422` when the brief is missing, empty or too long, the length is not one of the three, or the ad video has another type, is empty or is over 200 MB.
 
 ## 6. Get a Match
 `GET /brand/matches/{match_id}`
@@ -49,4 +49,4 @@ Use the URLs from the result (`cuts`, `synced_video_url`), do not build them by 
 - `GET /brand/matches/{match_id}/tracks/{track_id}/video`: `video/mp4`
 - Both support HTTP Range requests. **Errors:** `404` when there is no such file.
 
-Until the real matching is wired in, 5-7 only work with `OFFBEAT_PIPELINE=mock`; otherwise they answer `501`. The mock serves a short tone for every cut. The match `match_mock_001` always exists and is done.
+With `OFFBEAT_PIPELINE=mock` every match ends on the result in `contracts/mocks/brand_match.mock.json` and the cuts are a tone. There, the match `match_mock_001` always exists and is done.

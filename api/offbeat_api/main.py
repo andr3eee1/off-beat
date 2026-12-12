@@ -17,6 +17,7 @@ import os
 import re
 import threading
 import zipfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -24,14 +25,23 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from . import mock, mock_brand, pipeline
+from . import brand, matching, mock, mock_brand, pipeline
 
 AUDIO_EXTS = {".mp3", ".wav"}
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".mp4", ".mov"}
 AD_EXTS = {".mp4", ".mov"}
 MAX_BRIEF = 2000  # characters
+MAX_AD_MB = 200
 
-app = FastAPI(title="Off Beat API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if not use_mock():
+        threading.Thread(target=matching.warm_up, name="warm-up", daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Off Beat API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -48,7 +58,8 @@ app.add_middleware(
 )
 
 store = mock.MockStore()
-matches = mock_brand.MockMatches()
+mock_matches = mock_brand.MockMatches()
+_matches: brand.Matches | None = None
 _runner: pipeline.Pipeline | None = None
 _runner_lock = threading.Lock()
 
@@ -64,6 +75,15 @@ def runner() -> pipeline.Pipeline:
         if _runner is None:
             _runner = pipeline.Pipeline()
         return _runner
+
+
+def matches() -> brand.Matches:
+    """The real SyncScout matches, created on first use like `runner`."""
+    global _matches
+    with _runner_lock:
+        if _matches is None:
+            _matches = brand.Matches()
+        return _matches
 
 
 def clips_dir() -> Path:
@@ -227,14 +247,8 @@ def export_job(job_id: str) -> Response:
 # -- brand matches (SyncScout) -------------------------------------------------
 
 
-def mock_matches() -> mock_brand.MockMatches:
-    if not use_mock():
-        raise HTTPException(501, "brand matching is not ready yet: set OFFBEAT_PIPELINE=mock")
-    return matches
-
-
-def match_or_404(match_id: str) -> mock_brand.MockMatch:
-    match = mock_matches().get(match_id)
+def match_or_404(match_id: str) -> mock_brand.MockMatch | brand.Match:
+    match = mock_matches.get(match_id) if use_mock() else matches().get(match_id)
     if match is None:
         raise HTTPException(404, "match not found")
     return match
@@ -256,17 +270,29 @@ def create_match(
     has_ad = ad_video is not None and bool(ad_video.filename)
     if has_ad and ext(ad_video) not in AD_EXTS:
         raise HTTPException(422, f"ad_video must be one of {sorted(AD_EXTS)}")
-    return {"match_id": mock_matches().create(int(length), has_ad).id}
+    if has_ad and not 0 < (ad_video.size or 0) <= MAX_AD_MB * 1024 * 1024:
+        raise HTTPException(422, f"ad_video must be a file of at most {MAX_AD_MB} MB")
+    if use_mock():
+        return {"match_id": mock_matches.create(int(length), has_ad).id}
+    ad = (ad_video.filename, ad_video.file) if has_ad else None
+    return {"match_id": matches().create(brief, int(length), ad).id}
 
 
 @app.get("/brand/matches/{match_id}")
 def get_match(match_id: str) -> dict:
-    return mock_brand.match_status(match_or_404(match_id))
+    match = match_or_404(match_id)
+    return mock_brand.match_status(match) if use_mock() else matches().status(match)
 
 
 @app.api_route("/brand/matches/{match_id}/tracks/{track_id}/cuts/{length}", methods=["GET", "HEAD"])
 def get_cut(match_id: str, track_id: str, length: str) -> Response:
-    track = mock_brand.find_track(match_or_404(match_id), track_id)
+    match = match_or_404(match_id)
+    if not use_mock():
+        path = matches().cut_path(match, track_id, length)
+        if path is None or not path.is_file():
+            raise HTTPException(404, "cut not found")
+        return FileResponse(path, media_type="audio/mpeg")
+    track = mock_brand.find_track(match, track_id)
     if track is None or length not in track["cuts"]:
         raise HTTPException(404, "cut not found")
     return FileResponse(mock_brand.tone(int(length)), media_type="audio/wav")
@@ -274,7 +300,13 @@ def get_cut(match_id: str, track_id: str, length: str) -> Response:
 
 @app.api_route("/brand/matches/{match_id}/tracks/{track_id}/video", methods=["GET", "HEAD"])
 def get_synced_video(match_id: str, track_id: str, request: Request) -> Response:
-    track = mock_brand.find_track(match_or_404(match_id), track_id)
+    match = match_or_404(match_id)
+    if not use_mock():
+        path = matches().video_path(match, track_id)
+        if path is None or not path.is_file():
+            raise HTTPException(404, "synced video not found")
+        return stream_mp4(request, path)
+    track = mock_brand.find_track(match, track_id)
     if track is None or not track["synced_video_url"]:
         raise HTTPException(404, "synced video not found")
     samples = sample_files()

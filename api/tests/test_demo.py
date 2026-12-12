@@ -72,6 +72,15 @@ def test_check_tools_lists_everything_missing():
     assert tools == {"uv": ["/bin/uv"], "pnpm": ["/bin/pnpm"]}
 
 
+def test_setup_installs_the_vibe_model_only_with_a_catalogue(tmp_path):
+    tools = {"uv": ["uv"], "pnpm": ["pnpm"]}
+    env = {"STORAGE_DIR": str(tmp_path)}
+    assert demo.setup_steps(tools, env, dev=True)[0][1] == ["uv", "sync"]
+    (tmp_path / "catalogue").mkdir()
+    (tmp_path / "catalogue" / "catalogue.json").write_text("{}")
+    assert demo.setup_steps(tools, env, dev=True)[0][1] == ["uv", "sync", "--extra", "vibe"]
+
+
 def test_setup_steps():
     tools = {"uv": ["uv"], "pnpm": ["pnpm"]}
     steps = demo.setup_steps(tools, {}, dev=False)

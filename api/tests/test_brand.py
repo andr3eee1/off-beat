@@ -79,6 +79,7 @@ def test_every_url_in_a_result_plays(client, clock):
         ({"brief": "beach"}, None),
         ({"brief": "beach", "length": "20"}, None),
         (BRIEF, {"ad_video": ("ad.gif", b"x", "image/gif")}),
+        (BRIEF, {"ad_video": ("ad.mp4", b"", "video/mp4")}),
     ],
 )
 def test_bad_requests_are_422(client, data, files):
@@ -115,8 +116,3 @@ def test_schema_keeps_blocked_tracks_apart():
     bad["results"][0]["flags"] = [{"kind": "genre", "severity": "block", "detail": "EDM"}]
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(bad, SCHEMA)
-
-
-def test_real_mode_says_not_ready(client, monkeypatch):
-    monkeypatch.setenv("OFFBEAT_PIPELINE", "real")
-    assert client.post("/brand/matches", data=BRIEF).status_code == 501
