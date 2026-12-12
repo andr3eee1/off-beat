@@ -64,9 +64,10 @@ def render(
     out: Path,
     target_len: float = 12.0,
     beats_per_photo: int = 1,
+    threads: int | None = None,
 ) -> dict:
     """Render one photo_dump clip and return the render summary."""
     clip = plan(analysis, target_len=target_len, beats_per_photo=beats_per_photo)
-    result = render_clip(clip, audio, media, out)
+    result = render_clip(clip, audio, media, out, threads=threads)
     result["template"] = NAME
     return result
