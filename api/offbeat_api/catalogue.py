@@ -7,8 +7,10 @@ folder is STORAGE_DIR/catalogue, which git ignores: audio is never committed.
     uv run python -m offbeat_api.catalogue check [folder]
     uv run --extra vibe python -m offbeat_api.catalogue index [folder]
 
-`check` validates the file, `index` also listens to every song and saves the
-vectors the vibe search uses (vibe.py) in STORAGE_DIR/vibe/catalogue.npz.
+`check` validates the file. `index` also listens to every song, once, and saves what a
+match needs: the vectors for the vibe search (vibe.py) in STORAGE_DIR/vibe/catalogue.npz,
+and the audio analysis with the lyrics in STORAGE_DIR/vibe/analysis/<id>.json. The analysis
+takes up to a few minutes per song. Unchanged songs are skipped the next time.
 
 One entry of `tracks` in catalogue.json:
 - id: short name used in urls; letters, digits, - and _.
@@ -40,7 +42,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from . import vibe
-from .pipeline import storage_dir
+from .pipeline import analyze_track, lyrics_enabled, storage_dir
 
 FILE = "catalogue.json"
 
@@ -118,6 +120,10 @@ def index_path() -> Path:
     return storage_dir() / "vibe" / "catalogue.npz"
 
 
+def analysis_path(track: Track) -> Path:
+    return storage_dir() / "vibe" / "analysis" / f"{track.id}.json"
+
+
 def load(path: Path | None = None) -> Catalogue:
     """Read and check a catalogue: a folder, or a JSON file. Reports every bad entry.
 
@@ -172,10 +178,51 @@ def build_index(catalogue: Catalogue, embedder: vibe.Embedder) -> tuple[vibe.Ind
     return index, errors + unreadable
 
 
-def main(argv: list[str] | None = None, make_embedder=vibe.ClapEmbedder) -> int:
+def analysis_stamp(catalogue: Catalogue, track: Track, lyrics: bool) -> str:
+    return f"{vibe.stamp(catalogue.audio(track))}-{'lyrics' if lyrics else 'no-lyrics'}"
+
+
+def analyse(catalogue: Catalogue, analyze=analyze_track) -> list[str]:
+    """Analyse every song that is new or changed. Returns the errors."""
+    errors = []
+    for track in catalogue.tracks:
+        audio, out = catalogue.audio(track), analysis_path(track)
+        if not audio.is_file():
+            continue  # build_index reports it
+        stamp, known = analysis_stamp(catalogue, track, lyrics_enabled()), out.with_suffix(".stamp")
+        if out.is_file() and known.is_file() and known.read_text() == stamp:
+            continue
+        print(f"analysing {track.id}", file=sys.stderr)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        known.unlink(missing_ok=True)
+        try:
+            analyze(audio, out, lambda: None)
+        except (RuntimeError, OSError, ValueError) as e:  # a failed stage, no uv, bad JSON
+            errors.append(f"cannot analyse {track.file}: {e}")
+        else:
+            known.write_text(stamp)
+    return errors
+
+
+def analysis(catalogue: Catalogue, track: Track) -> dict | None:
+    """The saved analysis; None if there is none or the song has changed since."""
+    out = analysis_path(track)
+    try:
+        # made with or without lyrics: one without them just has an empty list
+        stamps = [analysis_stamp(catalogue, track, lyrics) for lyrics in (True, False)]
+        if out.with_suffix(".stamp").read_text() in stamps:
+            return json.loads(out.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def main(
+    argv: list[str] | None = None, make_embedder=vibe.ClapEmbedder, analyze=analyze_track
+) -> int:
     parser = argparse.ArgumentParser(prog="offbeat_api.catalogue", description="SyncScout songs")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name, text in [("check", "validate catalogue.json"), ("index", "embed every song")]:
+    for name, text in [("check", "validate catalogue.json"), ("index", "listen to every song")]:
         command = sub.add_parser(name, help=text)
         command.add_argument("folder", type=Path, nargs="?", help=f"default: {default_folder()}")
     args = parser.parse_args(argv)
@@ -187,6 +234,7 @@ def main(argv: list[str] | None = None, make_embedder=vibe.ClapEmbedder) -> int:
             errors = [f"missing audio: {name}" for name in missing(catalogue)]
         else:
             index, errors = build_index(catalogue, make_embedder(vibe.model_name()))
+            errors += analyse(catalogue, analyze)
             result |= {"indexed": len(index.paths), "index": str(index_path())}
     except (CatalogueError, vibe.VibeError) as e:
         print(f"error: {e}", file=sys.stderr)
