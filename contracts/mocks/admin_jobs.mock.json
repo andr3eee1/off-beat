@@ -1,0 +1,105 @@
+{
+  "items": [
+    {
+      "id": "job_mock_001",
+      "kind": "clips",
+      "artist_name": "Nova",
+      "track_title": "Midnight Drive",
+      "status": "done",
+      "progress": 100,
+      "error": null,
+      "attempt": 1,
+      "created_at": "2026-12-13T11:40:00Z",
+      "started_at": "2026-12-13T11:40:02Z",
+      "finished_at": "2026-12-13T11:41:53Z",
+      "duration_sec": 111.0,
+      "stage_sec": {
+        "analysis": 38.2,
+        "render": 66.1,
+        "copy": 6.7
+      },
+      "clip_count": 10
+    },
+    {
+      "id": "match_mock_001",
+      "kind": "brand_match",
+      "artist_name": null,
+      "track_title": null,
+      "status": "done",
+      "progress": 100,
+      "error": null,
+      "attempt": 1,
+      "created_at": "2026-12-13T11:20:00Z",
+      "started_at": "2026-12-13T11:20:00Z",
+      "finished_at": "2026-12-13T11:20:24Z",
+      "duration_sec": 24.0,
+      "stage_sec": {
+        "analysis": null,
+        "render": null,
+        "copy": null
+      },
+      "clip_count": 0
+    },
+    {
+      "id": "job_mock_002",
+      "kind": "clips",
+      "artist_name": "Harbour",
+      "track_title": "Low Tide",
+      "status": "failed",
+      "progress": 30,
+      "error": "The track could not be analyzed: the file has no sound.",
+      "attempt": 1,
+      "created_at": "2026-12-13T10:05:00Z",
+      "started_at": "2026-12-13T10:05:01Z",
+      "finished_at": "2026-12-13T10:05:40Z",
+      "duration_sec": 39.0,
+      "stage_sec": {
+        "analysis": 39.0,
+        "render": null,
+        "copy": null
+      },
+      "clip_count": 0
+    },
+    {
+      "id": "job_mock_003",
+      "kind": "clips",
+      "artist_name": "Mara Vale",
+      "track_title": "Paper Boats",
+      "status": "done",
+      "progress": 100,
+      "error": null,
+      "attempt": 2,
+      "created_at": "2026-12-13T09:30:00Z",
+      "started_at": "2026-12-13T09:32:10Z",
+      "finished_at": "2026-12-13T09:34:06Z",
+      "duration_sec": 116.0,
+      "stage_sec": {
+        "analysis": 35.5,
+        "render": 74.0,
+        "copy": 6.5
+      },
+      "clip_count": 10
+    },
+    {
+      "id": "job_mock_004",
+      "kind": "clips",
+      "artist_name": "Kiosk",
+      "track_title": "Neon Rain",
+      "status": "failed",
+      "progress": 55,
+      "error": "Cancelled by an admin.",
+      "attempt": 1,
+      "created_at": "2026-12-12T20:15:00Z",
+      "started_at": "2026-12-12T20:15:02Z",
+      "finished_at": "2026-12-12T20:16:00Z",
+      "duration_sec": 58.0,
+      "stage_sec": {
+        "analysis": 33.0,
+        "render": 25.0,
+        "copy": null
+      },
+      "clip_count": 0
+    }
+  ],
+  "next_cursor": null
+}

@@ -1,0 +1,610 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Admin",
+  "description": "Answers of the /auth/* and /admin/* endpoints in api.md. Each one is in $defs. Times are ISO 8601 in UTC.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/queue"
+    },
+    {
+      "$ref": "#/$defs/job_detail"
+    },
+    {
+      "$ref": "#/$defs/jobs_page"
+    },
+    {
+      "$ref": "#/$defs/stats"
+    },
+    {
+      "$ref": "#/$defs/user_answer"
+    },
+    {
+      "$ref": "#/$defs/users"
+    },
+    {
+      "$ref": "#/$defs/invites"
+    },
+    {
+      "$ref": "#/$defs/invite"
+    },
+    {
+      "$ref": "#/$defs/audit_page"
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "user": {
+      "type": "object",
+      "required": [
+        "id",
+        "email",
+        "name",
+        "role",
+        "created_at",
+        "last_login_at",
+        "disabled"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "admin"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_login_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "disabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "user_answer": {
+      "type": "object",
+      "description": "Answer of /auth/register, /auth/login, /auth/me and PATCH /admin/users/{id}.",
+      "required": [
+        "user"
+      ],
+      "properties": {
+        "user": {
+          "$ref": "#/$defs/user"
+        }
+      }
+    },
+    "users": {
+      "type": "object",
+      "description": "Answer of GET /admin/users, oldest first.",
+      "required": [
+        "users"
+      ],
+      "properties": {
+        "users": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/user"
+          }
+        }
+      }
+    },
+    "job": {
+      "type": "object",
+      "description": "A clip job or a brand match.",
+      "required": [
+        "id",
+        "kind",
+        "artist_name",
+        "track_title",
+        "status",
+        "progress",
+        "error",
+        "attempt",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "duration_sec",
+        "stage_sec",
+        "clip_count"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "clips",
+            "brand_match"
+          ]
+        },
+        "artist_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "track_title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "description": "The same values as the public endpoints. A cancelled job is `failed`, with the reason in `error`.",
+          "enum": [
+            "queued",
+            "analyzing",
+            "rendering",
+            "generating_copy",
+            "parsing_brief",
+            "ranking",
+            "cutting",
+            "syncing",
+            "quoting",
+            "done",
+            "failed"
+          ]
+        },
+        "progress": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "duration_sec": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "From started_at to finished_at, or until now while it runs. Null before it starts."
+        },
+        "stage_sec": {
+          "type": "object",
+          "required": [
+            "analysis",
+            "render",
+            "copy"
+          ],
+          "properties": {
+            "analysis": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "render": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "copy": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
+          },
+          "description": "Time spent in each stage so far. Null for a stage that has not started, and for brand matches."
+        },
+        "clip_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "queue": {
+      "type": "object",
+      "description": "Answer of GET /admin/queue.",
+      "required": [
+        "max_jobs",
+        "running",
+        "queued"
+      ],
+      "properties": {
+        "max_jobs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "running": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/job"
+          }
+        },
+        "queued": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/job"
+          },
+          "description": "The next one to run comes first."
+        }
+      }
+    },
+    "jobs_page": {
+      "type": "object",
+      "description": "Answer of GET /admin/jobs, newest first.",
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/job"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "clip": {
+      "type": "object",
+      "description": "As in job_status.schema.json.",
+      "required": [
+        "id",
+        "template",
+        "url",
+        "duration_sec",
+        "caption",
+        "hashtags"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "duration_sec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "caption": {
+          "type": "string"
+        },
+        "hashtags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "job_detail": {
+      "description": "Answer of GET /admin/jobs/{id}.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/job"
+        },
+        {
+          "type": "object",
+          "required": [
+            "clips",
+            "log_tail"
+          ],
+          "properties": {
+            "clips": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/clip"
+              }
+            },
+            "log_tail": {
+              "type": "object",
+              "description": "The last 200 lines of each log, oldest first. Empty when there is no log.",
+              "required": [
+                "audio",
+                "render"
+              ],
+              "properties": {
+                "audio": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 200
+                },
+                "render": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 200
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "stats": {
+      "type": "object",
+      "description": "Answer of GET /admin/stats.",
+      "required": [
+        "jobs_total",
+        "jobs_24h",
+        "failed_24h",
+        "avg_job_sec_24h",
+        "queue_length",
+        "storage_used_bytes",
+        "disk_free_bytes",
+        "gpu",
+        "uptime_sec",
+        "version"
+      ],
+      "properties": {
+        "jobs_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "jobs_24h": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed_24h": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "avg_job_sec_24h": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "queue_length": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "storage_used_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "disk_free_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gpu": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uptime_sec": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "version": {
+          "type": "string",
+          "description": "The git commit that is running."
+        }
+      }
+    },
+    "invite": {
+      "type": "object",
+      "description": "Answer of POST /admin/invites.",
+      "required": [
+        "code",
+        "email",
+        "created_by",
+        "created_at",
+        "expires_at"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "When set, only this email can use the code."
+        },
+        "created_by": {
+          "type": "string",
+          "description": "Email of the admin who made it."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "invites": {
+      "type": "object",
+      "description": "Answer of GET /admin/invites: the ones that still work, newest first.",
+      "required": [
+        "invites"
+      ],
+      "properties": {
+        "invites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/invite"
+          }
+        }
+      }
+    },
+    "audit_entry": {
+      "type": "object",
+      "required": [
+        "at",
+        "user_email",
+        "action",
+        "target",
+        "ip"
+      ],
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "user_email": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For a failed login, the email that was tried."
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "login",
+            "login_failed",
+            "logout",
+            "register",
+            "invite_created",
+            "invite_revoked",
+            "user_disabled",
+            "user_enabled",
+            "job_cancelled",
+            "job_retried",
+            "job_deleted"
+          ]
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The job id, user email or invite code it was about."
+        },
+        "ip": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "audit_page": {
+      "type": "object",
+      "description": "Answer of GET /admin/audit, newest first.",
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/audit_entry"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "description": "Every error of /auth/* and /admin/*.",
+      "required": [
+        "error",
+        "code"
+      ],
+      "properties": {
+        "error": {
+          "type": "string",
+          "description": "A sentence that can be shown to the user."
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "invalid_input",
+            "wrong_login",
+            "no_session",
+            "account_disabled",
+            "invalid_invite",
+            "bad_origin",
+            "not_found",
+            "email_taken",
+            "wrong_state",
+            "own_account",
+            "too_many_tries",
+            "not_ready"
+          ]
+        }
+      }
+    }
+  }
+}

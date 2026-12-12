@@ -1,0 +1,61 @@
+{
+  "items": [
+    {
+      "at": "2026-12-13T11:55:00Z",
+      "user_email": "admin@offbeat.test",
+      "action": "login",
+      "target": null,
+      "ip": "192.0.2.10"
+    },
+    {
+      "at": "2026-12-13T11:54:41Z",
+      "user_email": "admin@offbeat.test",
+      "action": "login_failed",
+      "target": null,
+      "ip": "192.0.2.10"
+    },
+    {
+      "at": "2026-12-13T10:00:00Z",
+      "user_email": "admin@offbeat.test",
+      "action": "invite_created",
+      "target": "MOCK-INVITE",
+      "ip": "192.0.2.10"
+    },
+    {
+      "at": "2026-12-13T09:32:00Z",
+      "user_email": "admin@offbeat.test",
+      "action": "job_retried",
+      "target": "job_mock_003",
+      "ip": "192.0.2.10"
+    },
+    {
+      "at": "2026-12-12T20:16:00Z",
+      "user_email": "vera@offbeat.test",
+      "action": "job_cancelled",
+      "target": "job_mock_004",
+      "ip": "192.0.2.10"
+    },
+    {
+      "at": "2026-12-12T18:05:00Z",
+      "user_email": "vera@offbeat.test",
+      "action": "invite_created",
+      "target": "MOCK-INVITE-KAI",
+      "ip": "192.0.2.10"
+    },
+    {
+      "at": "2026-12-11T16:00:00Z",
+      "user_email": "admin@offbeat.test",
+      "action": "user_disabled",
+      "target": "old@offbeat.test",
+      "ip": "192.0.2.10"
+    },
+    {
+      "at": "2026-12-11T14:20:00Z",
+      "user_email": "vera@offbeat.test",
+      "action": "register",
+      "target": null,
+      "ip": "192.0.2.10"
+    }
+  ],
+  "next_cursor": null
+}

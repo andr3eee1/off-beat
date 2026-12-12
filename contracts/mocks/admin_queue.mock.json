@@ -1,0 +1,67 @@
+{
+  "max_jobs": 1,
+  "running": [
+    {
+      "id": "job_mock_101",
+      "kind": "clips",
+      "artist_name": "Nova",
+      "track_title": "Late Trains",
+      "status": "rendering",
+      "progress": 58,
+      "error": null,
+      "attempt": 1,
+      "created_at": "2026-12-13T11:59:10Z",
+      "started_at": "2026-12-13T11:59:12Z",
+      "finished_at": null,
+      "duration_sec": 48.0,
+      "stage_sec": {
+        "analysis": 21.4,
+        "render": 26.6,
+        "copy": null
+      },
+      "clip_count": 0
+    }
+  ],
+  "queued": [
+    {
+      "id": "job_mock_102",
+      "kind": "clips",
+      "artist_name": "Ilie Dorin",
+      "track_title": "Salt",
+      "status": "queued",
+      "progress": 0,
+      "error": null,
+      "attempt": 1,
+      "created_at": "2026-12-13T11:59:30Z",
+      "started_at": null,
+      "finished_at": null,
+      "duration_sec": null,
+      "stage_sec": {
+        "analysis": null,
+        "render": null,
+        "copy": null
+      },
+      "clip_count": 0
+    },
+    {
+      "id": "job_mock_103",
+      "kind": "clips",
+      "artist_name": null,
+      "track_title": null,
+      "status": "queued",
+      "progress": 0,
+      "error": null,
+      "attempt": 1,
+      "created_at": "2026-12-13T11:59:51Z",
+      "started_at": null,
+      "finished_at": null,
+      "duration_sec": null,
+      "stage_sec": {
+        "analysis": null,
+        "render": null,
+        "copy": null
+      },
+      "clip_count": 0
+    }
+  ]
+}
