@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 
@@ -31,9 +31,15 @@ app = FastAPI(title="Off Beat API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",")],
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "HEAD", "POST", "OPTIONS"],
     allow_headers=["*"],
-    expose_headers=["Content-Range", "Content-Length", "Accept-Ranges", "Content-Disposition"],
+    expose_headers=[
+        "Content-Range",
+        "Content-Length",
+        "Accept-Ranges",
+        "Content-Disposition",
+        "ETag",
+    ],
 )
 
 store = mock.MockStore()
@@ -104,19 +110,35 @@ def get_job(job_id: str) -> dict:
     return mock.job_status(get_or_404(job_id))
 
 
-@app.get("/clips/{clip_id}")
-def get_clip(clip_id: str) -> Response:
+def stream_mp4(request: Request, path: Path) -> Response:
+    """Serve an mp4 so a grid of videos can play and loop without stalling.
+
+    FileResponse answers Range (206, multi-range, 416) and If-Range. On top of
+    that the browser may keep the bytes: "no-cache" lets it reuse them after a
+    cheap revalidation, which If-None-Match answers here with 304.
+    """
+    res = FileResponse(
+        path,
+        media_type="video/mp4",
+        stat_result=path.stat(),
+        headers={"Cache-Control": "no-cache"},
+    )
+    etag = res.headers["etag"]
+    wanted = [t.strip() for t in request.headers.get("if-none-match", "").split(",")]
+    if etag in wanted or "*" in wanted:
+        keep = ("etag", "last-modified", "cache-control", "accept-ranges")
+        return Response(status_code=304, headers={k: res.headers[k] for k in keep})
+    return res
+
+
+@app.api_route("/clips/{clip_id}", methods=["GET", "HEAD"])
+def get_clip(clip_id: str, request: Request) -> Response:
     samples = sample_files()
     if not samples:
         return JSONResponse(
             {"detail": f"no sample clips: add .mp4 files to {clips_dir()}"}, status_code=404
         )
-    # FileResponse answers Range requests with 206, so the grid can seek.
-    return FileResponse(
-        sample_for(clip_id, samples),
-        media_type="video/mp4",
-        headers={"Cache-Control": "no-store"},
-    )
+    return stream_mp4(request, sample_for(clip_id, samples))
 
 
 @app.get("/jobs/{job_id}/export")
