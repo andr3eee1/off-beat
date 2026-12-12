@@ -77,8 +77,13 @@ def karaoke_lines(analysis: dict, clip: ClipPlan) -> list[KaraokeLine]:
     return [karaoke_line(c, clip) for c in lyric_cues(analysis.get("lyrics") or [], clip)]
 
 
-def plan(analysis: dict, target_len: float = 12.0, bars_per_cut: int = 1) -> ClipPlan:
-    return pov_lyrics.plan(analysis, target_len=target_len, bars_per_cut=bars_per_cut)
+def plan(
+    analysis: dict,
+    target_len: float = 12.0,
+    bars_per_cut: int = 1,
+    start: float | None = None,
+) -> ClipPlan:
+    return pov_lyrics.plan(analysis, target_len=target_len, bars_per_cut=bars_per_cut, start=start)
 
 
 def overlay(
@@ -131,9 +136,10 @@ def render(
     target_len: float = 12.0,
     fontfile: Path | None = None,
     threads: int | None = None,
+    start: float | None = None,
 ) -> dict:
     """Render one karaoke clip and return the render summary."""
-    clip = plan(analysis, target_len=target_len)
+    clip = plan(analysis, target_len=target_len, start=start)
     with tempfile.TemporaryDirectory(prefix="offbeat_text_") as tmp:
         chain = overlay(analysis, clip, Path(tmp), fontfile=fontfile)
         result = render_clip(clip, audio, media, out, overlay=chain, threads=threads)

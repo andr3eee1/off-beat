@@ -13,6 +13,7 @@ One clip failing does not stop the others: its entry in the result has an
 
 from __future__ import annotations
 
+import inspect
 import os
 import subprocess
 import tempfile
@@ -21,7 +22,15 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from offbeat_render.pipeline import HEIGHT, WIDTH, _ffmpeg, is_image, plan_cuts, render_clip
+from offbeat_render.pipeline import (
+    HEIGHT,
+    WIDTH,
+    ClipPlan,
+    _ffmpeg,
+    is_image,
+    plan_cuts,
+    render_clip,
+)
 from offbeat_render.templates import (
     behind_the_scenes,
     drop_transition,
@@ -31,10 +40,20 @@ from offbeat_render.templates import (
 )
 
 MIN_CLIPS = 10
+HOOK_CLIPS = 2
 POVS = [
     pov_lyrics.DEFAULT_POV,
     "POV: you finally found your summer song",
 ]
+
+
+TEMPLATES = {
+    "pov_lyrics": pov_lyrics,
+    "photo_dump": photo_dump,
+    "drop_transition": drop_transition,
+    "karaoke": karaoke,
+    "behind_the_scenes": behind_the_scenes,
+}
 
 
 @dataclass(frozen=True)
@@ -46,41 +65,172 @@ class ClipJob:
     options: dict = field(default_factory=dict)
 
 
-def _base_starts(analysis: dict) -> list[float]:
-    """Start points for base clips: section starts, then evenly spread downbeats."""
-    starts = [float(s["start"]) for s in analysis.get("sections") or []]
-    bars = sorted(set(analysis["downbeats"]))
-    starts += bars[:: max(1, len(bars) // MIN_CLIPS)]
-    return starts
+def plan_job(job: ClipJob, analysis: dict) -> ClipPlan:
+    """The cuts `job` will render with, without rendering it."""
+    if job.template == "base":
+        return plan_cuts(analysis["downbeats"], **job.options)
+    module = TEMPLATES[job.template]
+    params = inspect.signature(module.plan).parameters
+    opts = {k: v for k, v in job.options.items() if k in params}
+    planned = module.plan(analysis, **opts)
+    return planned.clip if job.template == "drop_transition" else planned
+
+
+def _hook_share(plan: ClipPlan, hook: dict | None) -> float:
+    """Fraction of the clip that lies inside the hook."""
+    if not hook:
+        return 0.0
+    overlap = min(plan.end, float(hook["end"])) - max(plan.start, float(hook["start"]))
+    return max(0.0, overlap) / max(plan.end - plan.start, 1e-6)
+
+
+def _anchors(analysis: dict) -> dict[str, list[float]]:
+    """Candidate start times per kind of material, from the sections, lyrics and drops."""
+    hook = analysis.get("hook") or None
+    sections = sorted(analysis.get("sections") or [], key=lambda s: s["start"])
+    lyrics = sorted(ly["start"] for ly in analysis.get("lyrics") or [])
+
+    def on_hook(s: dict) -> bool:
+        return bool(hook) and s["start"] < hook["end"] and s["end"] > hook["start"]
+
+    def lyric(s: dict) -> float:
+        """First lyric sung in the section, else the section start."""
+        inside = [t for t in lyrics if s["start"] <= t < s["end"]]
+        return float(inside[0] if inside else s["start"])
+
+    def label(*names: str) -> list[dict]:
+        return [s for s in sections if s.get("label") in names]
+
+    choruses = [s for s in label("chorus", "drop") if not on_hook(s)]
+    verses = label("verse")
+    middle = label("pre_chorus", "bridge")
+    edges = label("intro", "outro")
+    drops = [float(t) for t in analysis.get("drops") or []]
+    drops += [float(s["start"]) for s in label("drop")]
+    drops += [float(s["start"]) for s in choruses + [s for s in label("chorus") if on_hook(s)]]
+    return {
+        "hook": [pov_lyrics.clip_start(analysis)] if hook or lyrics else [],
+        "chorus": [float(s["start"]) for s in choruses] + ([float(hook["start"])] if hook else []),
+        "chorus_lyric": [lyric(s) for s in choruses],
+        "verse": [float(s["start"]) for s in verses],
+        "verse_lyric": [lyric(s) for s in reversed(verses)],
+        "middle": [float(s["start"]) for s in middle],
+        "middle_lyric": [lyric(s) for s in middle],
+        "edges": [float(s["start"]) for s in edges],
+        "drop": drops,
+        "sections": [float(s["start"]) for s in sections],
+    }
+
+
+# (name, template, fixed options, anchor option, anchor kinds in order of preference),
+# listed in the order they pick: the clips with the most specific needs go first
+SLOTS = [
+    ("01_pov_lyrics", "pov_lyrics", {"target_len": 12.0, "pov": POVS[0]}, "start", ["hook"]),
+    (
+        "07_karaoke",
+        "karaoke",
+        {"target_len": 12.0},
+        "start",
+        ["chorus_lyric", "middle_lyric", "verse_lyric", "hook"],
+    ),
+    ("03_drop_transition", "drop_transition", {"target_len": 12.0}, "drop", ["drop"]),
+    (
+        "06_drop_transition",
+        "drop_transition",
+        {"target_len": 16.0, "build": 10.0},
+        "drop",
+        ["drop"],
+    ),
+    (
+        "08_behind_the_scenes",
+        "behind_the_scenes",
+        {"target_len": 12.0},
+        "start",
+        ["verse", "edges", "middle"],
+    ),
+    (
+        "02_photo_dump",
+        "photo_dump",
+        {"target_len": 10.0, "beats_per_photo": 1},
+        "start",
+        ["chorus", "middle"],
+    ),
+    (
+        "04_pov_lyrics",
+        "pov_lyrics",
+        {"target_len": 16.0, "pov": POVS[1]},
+        "start",
+        ["verse_lyric", "middle_lyric", "chorus_lyric"],
+    ),
+    (
+        "05_photo_dump",
+        "photo_dump",
+        {"target_len": 15.0, "beats_per_photo": 2},
+        "start",
+        ["middle", "edges", "verse", "chorus"],
+    ),
+]
 
 
 def default_jobs(analysis: dict, count: int = MIN_CLIPS) -> list[ClipJob]:
-    """At least `count` distinct clips (if the track has enough downbeats)."""
-    jobs = [
-        ClipJob("01_pov_lyrics", "pov_lyrics", {"target_len": 12.0, "pov": POVS[0]}),
-        ClipJob("02_photo_dump", "photo_dump", {"target_len": 10.0, "beats_per_photo": 1}),
-        ClipJob("03_drop_transition", "drop_transition", {"target_len": 12.0}),
-        ClipJob("04_pov_lyrics", "pov_lyrics", {"target_len": 16.0, "pov": POVS[1]}),
-        ClipJob("05_photo_dump", "photo_dump", {"target_len": 15.0, "beats_per_photo": 2}),
-        ClipJob("06_drop_transition", "drop_transition", {"target_len": 16.0, "build": 10.0}),
-        ClipJob("07_karaoke", "karaoke", {"target_len": 12.0}),
-        ClipJob("08_behind_the_scenes", "behind_the_scenes", {"target_len": 12.0}),
-    ]
-    # fill up with base clips cut on downbeats, each starting on a different bar
-    seen: set[float] = set()
-    for start in _base_starts(analysis):
-        if len(jobs) >= count:
-            break
-        k = len(jobs) + 1
-        opts = {"start": start, "target_len": 8.0 + 4 * (k % 3), "bars_per_cut": 1 + k % 2}
-        try:
-            plan = plan_cuts(analysis["downbeats"], **opts)
-        except ValueError:
-            continue
-        if plan.start in seen:
-            continue
-        seen.add(plan.start)
-        jobs.append(ClipJob(f"{k:02d}_base", "base", opts))
+    """At least `count` clips, each starting on a different downbeat of the song.
+
+    Every clip gets its own part of the track: the hook, the other choruses, the
+    drops, verses, pre-chorus or bridge, then evenly spread downbeats. Each pick is
+    checked against the real plan, so no two clips start on the same downbeat and
+    at most `HOOK_CLIPS` clips spend most of their length on the hook.
+    """
+    anchors = _anchors(analysis)
+    hook = analysis.get("hook") or None
+    bars = sorted(set(analysis["downbeats"]))
+    starts: list[float] = []
+    drops: list[float] = []
+    on_hook = 0
+
+    def spread() -> list[float]:
+        """Downbeats, the ones farthest from every start taken so far first."""
+        if not starts:
+            return bars[:: max(1, len(bars) // count)]
+        return sorted(bars, key=lambda t: -min(abs(t - s) for s in starts))
+
+    def take(job: ClipJob, anchor: str | None, times: list[float]) -> ClipJob | None:
+        nonlocal on_hook
+        for t in [*times, *spread()]:
+            if anchor == "drop" and any(abs(t - d) < 1e-6 for d in drops):
+                continue  # the other drop clip already builds into this one
+            cand = ClipJob(job.name, job.template, {**job.options, anchor: t}) if anchor else job
+            try:
+                plan = plan_job(cand, analysis)
+            except ValueError:
+                continue
+            hooky = _hook_share(plan, hook) > 0.5
+            if any(abs(plan.start - s) < 1e-6 for s in starts) or (hooky and on_hook >= HOOK_CLIPS):
+                continue
+            starts.append(plan.start)
+            on_hook += hooky
+            if anchor == "drop":
+                drops.append(t)
+            return cand
+        return None
+
+    picked: dict[str, ClipJob] = {}
+    for name, template, options, anchor, kinds in SLOTS:
+        times = [t for kind in kinds for t in anchors[kind]]
+        job = take(ClipJob(name, template, options), anchor, times)
+        # a track too short to give every clip its own start still gets the clip
+        picked[name] = job or ClipJob(name, template, options)
+    jobs = sorted(picked.values(), key=lambda j: j.name)
+
+    # fill up with base clips cut on downbeats, each starting on a bar nobody else uses
+    k = len(jobs)
+    tries = 0
+    while len(jobs) < count and tries < count:
+        tries += 1
+        k += 1
+        opts = {"target_len": 8.0 + 4 * (k % 3), "bars_per_cut": 1 + k % 2}
+        job = take(ClipJob(f"{k:02d}_base", "base", opts), "start", anchors["sections"])
+        if job is not None:
+            jobs.append(job)
     return jobs
 
 

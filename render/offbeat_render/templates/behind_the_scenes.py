@@ -47,10 +47,19 @@ def clip_start(analysis: dict) -> float:
     return float(hook.get("start", 0.0))
 
 
-def plan(analysis: dict, target_len: float = 12.0, bars_per_cut: int = 2) -> ClipPlan:
-    """Cuts every `bars_per_cut` downbeats, from the downbeat at or before `clip_start`."""
+def plan(
+    analysis: dict,
+    target_len: float = 12.0,
+    bars_per_cut: int = 2,
+    start: float | None = None,
+) -> ClipPlan:
+    """Cuts every `bars_per_cut` downbeats, from the downbeat at or before `start`.
+
+    `start` defaults to `clip_start`.
+    """
     bars = sorted(set(analysis["downbeats"]))
-    i = max(0, bisect_right(bars, clip_start(analysis) + 1e-6) - 1)
+    t = clip_start(analysis) if start is None else start
+    i = max(0, bisect_right(bars, t + 1e-6) - 1)
     try:
         return plan_cuts(bars, start=bars[i], target_len=target_len, bars_per_cut=bars_per_cut)
     except ValueError:
@@ -110,9 +119,10 @@ def render(
     captions: list[str] | None = None,
     fontfile: Path | None = None,
     threads: int | None = None,
+    start: float | None = None,
 ) -> dict:
     """Render one behind_the_scenes clip and return the render summary."""
-    clip = plan(analysis, target_len=target_len, bars_per_cut=bars_per_cut)
+    clip = plan(analysis, target_len=target_len, bars_per_cut=bars_per_cut, start=start)
     shots = order_media([Path(m) for m in media])
     with tempfile.TemporaryDirectory(prefix="offbeat_text_") as tmp:
         chain = overlay(clip, Path(tmp), captions=captions, fontfile=fontfile)
