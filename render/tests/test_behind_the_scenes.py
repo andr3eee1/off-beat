@@ -49,10 +49,10 @@ def test_plan_from_mock():
     assert 7.0 <= clip.end - clip.start <= 20.0
 
 
-def test_order_media_alternates_video_first():
+def test_order_media_puts_videos_first_and_photos_last():
     media = [Path(p) for p in ["a.jpg", "b.png", "c.mp4", "d.jpg", "e.mov"]]
     assert bts.order_media(media) == [
-        Path(p) for p in ["c.mp4", "a.jpg", "e.mov", "b.png", "d.jpg"]
+        Path(p) for p in ["c.mp4", "e.mov", "a.jpg", "b.png", "d.jpg"]
     ]
     photos = [Path("a.jpg"), Path("b.jpg")]
     assert bts.order_media(photos) == photos
