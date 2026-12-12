@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path, Rect } from "react-native-svg";
 import Button from "../components/Button";
-import { HandNote } from "../components/Hand";
 import TemplateArt from "../components/TemplateArt";
 import TopBar from "../components/TopBar";
 import { font, useTheme } from "../theme";
@@ -42,7 +40,7 @@ export default function Home({ artist, onStart }: { artist?: string; onStart: ()
     Animated.timing(word, { toValue: 1, duration: 550, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [active, word, reduceMotion]);
 
-  const cardW = Math.min(170, width * 0.38);
+  const cardW = Math.min(160, width * 0.36);
 
   return (
     <View style={{ flex: 1 }}>
@@ -72,13 +70,19 @@ export default function Home({ artist, onStart }: { artist?: string; onStart: ()
           </Animated.Text>
         </View>
         <Text style={[styles.lede, { color: t.muted }]}>
-          Add your song and a few photos or phone clips. Off Beat cuts ten 9:16 clips on the downbeats and
-          writes the captions and two weeks of posts.
+          Ten beat-synced clips, captions and a posting plan from one song.
         </Text>
       </View>
 
-      <View style={styles.stage} accessible={false} importantForAccessibility="no-hide-descendants">
-        <HandNote style={styles.note}>all five looks, every run</HandNote>
+      {/* Three cards at a time (front and one each side), still cycling all
+          five. Tapping them pauses the motion. */}
+      <Pressable
+        style={styles.stage}
+        disabled={reduceMotion}
+        onPress={() => setPaused((p) => !p)}
+        accessibilityRole="button"
+        accessibilityLabel={paused ? "Play the template preview" : "Pause the template preview"}
+      >
         {CARDS.map((card, i) => {
           let o = i - active;
           if (o > 2) o -= CARDS.length;
@@ -87,29 +91,10 @@ export default function Home({ artist, onStart }: { artist?: string; onStart: ()
             <FanCard key={card.name} offset={o} width={cardW} still={reduceMotion} name={card.name} template={card.template} />
           );
         })}
-      </View>
+      </Pressable>
 
       <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-        <Button label={artist ? "Back to your studio" : "Make clips"} kind="primary" big onPress={onStart} style={{ flex: 1 }} />
-        {!reduceMotion && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={paused ? "Play motion" : "Pause motion"}
-            onPress={() => setPaused((p) => !p)}
-            style={[styles.pause, { borderColor: t.line, backgroundColor: t.surface }]}
-          >
-            <Svg width={18} height={18} viewBox="0 0 24 24">
-              {paused ? (
-                <Path d="M8 5.5v13l10.5-6.5z" fill={t.muted} />
-              ) : (
-                <>
-                  <Rect x="6" y="5" width="4" height="14" rx="1.5" fill={t.muted} />
-                  <Rect x="14" y="5" width="4" height="14" rx="1.5" fill={t.muted} />
-                </>
-              )}
-            </Svg>
-          </Pressable>
-        )}
+        <Button label={artist ? "Back to your studio" : "Make clips"} kind="primary" big onPress={onStart} />
       </View>
     </View>
   );
@@ -154,9 +139,10 @@ function FanCard({
           elevation: 10 - Math.abs(offset),
           borderColor: front ? t.accent : "rgba(255,255,255,0.12)",
           borderWidth: front ? 2 : 1,
-          opacity: o.interpolate({ inputRange: [-2, 0, 2], outputRange: [0.75, 1, 0.75] }),
+          // Only the front card and its two neighbours show; the outer two fade out.
+          opacity: o.interpolate({ inputRange: [-2, -1, 0, 1, 2], outputRange: [0, 0.85, 1, 0.85, 0] }),
           transform: [
-            { translateX: o.interpolate({ inputRange: [-2, 2], outputRange: [-width * 0.95, width * 0.95] }) },
+            { translateX: o.interpolate({ inputRange: [-2, -1, 0, 1, 2], outputRange: [-width * 1.1, -width * 0.62, 0, width * 0.62, width * 1.1] }) },
             { translateY: o.interpolate({ inputRange: [-2, -1, 0, 1, 2], outputRange: [26, 12, -6, 12, 26] }) },
             { rotate: o.interpolate({ inputRange: [-2, 2], outputRange: ["-9deg", "9deg"] }) },
             { scale: o.interpolate({ inputRange: [-2, -1, 0, 1, 2], outputRange: [0.8, 0.9, 1.04, 0.9, 0.8] }) },
@@ -195,7 +181,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   welcomeText: { fontFamily: font.body, fontSize: 14 },
-  title: { fontFamily: font.display, fontSize: 40, lineHeight: 42, letterSpacing: -1.2 },
+  title: { fontFamily: font.display, fontSize: 34, lineHeight: 37, letterSpacing: -1 },
   marker: {
     alignSelf: "flex-start",
     marginTop: 6,
@@ -209,9 +195,8 @@ const styles = StyleSheet.create({
     transform: [{ rotate: "-1.2deg" }],
   },
   phrase: {},
-  lede: { marginTop: 16, fontFamily: font.body, fontSize: 16, lineHeight: 24 },
+  lede: { marginTop: 14, fontFamily: font.body, fontSize: 16, lineHeight: 23 },
   stage: { flex: 1, minHeight: 260, justifyContent: "center", alignItems: "center" },
-  note: { position: "absolute", top: 4, left: 24, zIndex: 20 },
   card: {
     position: "absolute",
     left: "50%",
@@ -223,13 +208,5 @@ const styles = StyleSheet.create({
   cardName: { color: "#f4f4f7", fontFamily: font.bodyBold, fontSize: 12 },
   beats: { flexDirection: "row", alignItems: "flex-end", gap: 3, height: 12 },
   beat: { flex: 1, height: "40%", borderRadius: 2, backgroundColor: "rgba(255,255,255,0.22)" },
-  bottom: { flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12 },
-  pause: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  bottom: { paddingHorizontal: 20, paddingTop: 12 },
 });
