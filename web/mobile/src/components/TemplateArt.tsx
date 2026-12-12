@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   dump: { flexDirection: "row", flexWrap: "wrap", padding: 3, gap: 3, backgroundColor: "#121218" },
-  dumpCell: { width: "48%", flexGrow: 1, height: "49%", borderRadius: 10 },
+  dumpCell: { width: "46%", flexGrow: 1, height: "47%", borderRadius: 10 },
   btsTag: {
     position: "absolute",
     bottom: "12%",

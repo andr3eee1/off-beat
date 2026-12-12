@@ -5,15 +5,13 @@ import { InstrumentSans_400Regular } from "@expo-google-fonts/instrument-sans/40
 import { InstrumentSans_500Medium } from "@expo-google-fonts/instrument-sans/500Medium";
 import { InstrumentSans_700Bold } from "@expo-google-fonts/instrument-sans/700Bold";
 import { useFonts } from "expo-font";
-import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, BackHandler, Easing, useColorScheme } from "react-native";
+import { AccessibilityInfo, Animated, BackHandler, Easing, View, useColorScheme } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { createJob } from "./src/api";
 import Stars from "./src/components/Stars";
 import { fail } from "./src/haptics";
-import Home from "./src/screens/Home";
 import Progress from "./src/screens/Progress";
 import Results from "./src/screens/Results";
 import Studio, { type StudioInput } from "./src/screens/Studio";
@@ -21,9 +19,12 @@ import { load, save } from "./src/store";
 import { ThemeContext, dark, light } from "./src/theme";
 import type { JobStatus } from "./src/types";
 
-SplashScreen.preventAutoHideAsync().catch(() => {});
+// The app opens straight on the studio: it is a tool, not a landing page.
+type Screen = "studio" | "progress" | "results";
 
-type Screen = "home" | "studio" | "progress" | "results";
+// Fonts get this long before the app opens with system fonts instead, so a
+// slow connection to the laptop never leaves a blank screen.
+const FONT_WAIT_MS = 2500;
 
 const EMPTY: StudioInput = { audio: null, media: [], artist: "", title: "" };
 
@@ -50,7 +51,7 @@ export default function App() {
     return () => sub.remove();
   }, []);
 
-  const [screen, setScreen] = useState<Screen>("home");
+  const [screen, setScreen] = useState<Screen>("studio");
   const [artist, setArtist] = useState(saved.artist);
   const [input, setInput] = useState<StudioInput>(EMPTY);
   const [job, setJob] = useState<JobStatus | null>(null);
@@ -63,12 +64,12 @@ export default function App() {
     setScreen("studio");
   }, []);
 
-  // Android back steps back through the flow before leaving the app.
+  // Android back returns to the studio from progress or results, and leaves
+  // the app from the studio.
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (screen === "home") return false;
-      if (screen === "studio") setScreen("home");
-      else startOver();
+      if (screen === "studio") return false;
+      startOver();
       return true;
     });
     return () => sub.remove();
@@ -107,10 +108,28 @@ export default function App() {
     Animated.timing(enter, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [screen, enter, reduceMotion]);
 
+  const [fontTimeout, setFontTimeout] = useState(false);
   useEffect(() => {
-    if (fontsLoaded || fontError) SplashScreen.hideAsync().catch(() => {});
-  }, [fontsLoaded, fontError]);
-  if (!fontsLoaded && !fontError) return null;
+    const id = setTimeout(() => setFontTimeout(true), FONT_WAIT_MS);
+    return () => clearTimeout(id);
+  }, []);
+
+  // While fonts load: the app's own dark screen with the logo, never white.
+  if (!fontsLoaded && !fontError && !fontTimeout) {
+    return (
+      <View style={{ flex: 1, backgroundColor: t.bg, alignItems: "center", justifyContent: "center" }}>
+        <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, height: 44 }}>
+          {[1, 0.45, 0.45, 0.45].map((h, i) => (
+            <View
+              key={i}
+              style={{ width: 9, height: `${h * 100}%`, borderRadius: 5, backgroundColor: i === 0 ? t.accent : t.muted }}
+            />
+          ))}
+        </View>
+      </View>
+    );
+  }
 
   const ctx = {
     t,
@@ -139,15 +158,14 @@ export default function App() {
               transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
             }}
           >
-            {screen === "home" && <Home artist={artist} onStart={() => setScreen("studio")} />}
             {screen === "studio" && (
               <Studio
                 value={input}
                 onChange={setInput}
                 onSubmit={submit}
-                onBack={() => setScreen("home")}
                 submitting={submitting}
                 error={error}
+                returningArtist={artist}
               />
             )}
             {screen === "progress" && job && (
