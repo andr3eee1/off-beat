@@ -15,6 +15,7 @@ import io
 import json
 import os
 import re
+import threading
 import zipfile
 from pathlib import Path
 from typing import Annotated
@@ -46,6 +47,7 @@ app.add_middleware(
 
 store = mock.MockStore()
 _runner: pipeline.Pipeline | None = None
+_runner_lock = threading.Lock()
 
 
 def use_mock() -> bool:
@@ -55,9 +57,10 @@ def use_mock() -> bool:
 def runner() -> pipeline.Pipeline:
     """The real pipeline, created on first use so mock mode never touches storage."""
     global _runner
-    if _runner is None:
-        _runner = pipeline.Pipeline()
-    return _runner
+    with _runner_lock:  # requests run in threads, and two runners would load jobs twice
+        if _runner is None:
+            _runner = pipeline.Pipeline()
+        return _runner
 
 
 def clips_dir() -> Path:

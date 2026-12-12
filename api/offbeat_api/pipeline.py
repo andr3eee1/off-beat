@@ -7,6 +7,10 @@ as `uv run --directory <area> python -m <package> ...` in a subprocess. Jobs run
 on a small thread pool (OFFBEAT_MAX_JOBS, default 1) so two renders never fight
 over the CPU.
 
+`job.json` in the job's folder keeps its state, so jobs survive a restart: finished
+ones answer as before, and an interrupted one continues when someone asks for it.
+Waiting to be asked keeps a forgotten job from taking the CPU from a new upload.
+
 Settings (env):
 - STORAGE_DIR: where job folders go.
 - OFFBEAT_MAX_JOBS: jobs processed at the same time (default 1).
@@ -18,6 +22,7 @@ Settings (env):
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import secrets
@@ -32,6 +37,8 @@ from pathlib import Path
 from typing import BinaryIO
 
 from . import copywriting, faces
+
+log = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AUDIO_DIR = REPO_ROOT / "audio"
@@ -54,6 +61,8 @@ STAGES = {
     "rendering": (30, 85, 30.0),
     "generating_copy": (85, 99, 5.0),
 }
+
+MAX_ATTEMPTS = 3  # a job that keeps taking the server down is given up
 
 Tick = Callable[[], None]
 
@@ -127,6 +136,15 @@ class Job:
     # clip id -> (start, end) seconds in the track, for the copy prompt
     windows: dict[str, tuple[float, float]] = field(default_factory=dict)
     stage_started: float = 0.0
+    attempt: int = 1
+    analysis: Path | None = None  # set once the audio is analysed
+    interrupted: bool = False  # loaded unfinished, waiting for someone to ask for it
+
+    @property
+    def work(self) -> Path:
+        """Where this attempt writes. A new one after each restart: ffmpeg or Whisper
+        from before may still be running and writing to the old place."""
+        return self.dir if self.attempt == 1 else self.dir / f"attempt_{self.attempt}"
 
 
 def eased(stage: str, elapsed: float) -> int:
@@ -143,6 +161,7 @@ class Pipeline:
         self.lock = threading.Lock()
         workers = max_jobs or int(os.environ.get("OFFBEAT_MAX_JOBS") or 1)
         self.pool = ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="job")
+        self.load_jobs()
 
     # -- creating jobs -------------------------------------------------------
 
@@ -166,8 +185,63 @@ class Pipeline:
         job = Job(job_id, job_dir, audio_path, media_paths, artist_name, track_title)
         with self.lock:
             self.jobs[job_id] = job
+        self.save_job(job)
         self.pool.submit(self.run, job)
         return job
+
+    # -- keeping jobs on disk ------------------------------------------------
+
+    def save_job(self, job: Job) -> None:
+        """Write job.json. A full disk must not fail a job that is otherwise fine."""
+
+        def inside(path: Path) -> str:  # relative, so the storage folder can be moved
+            return path.relative_to(job.dir).as_posix()
+
+        with self.lock:
+            state = {
+                "id": job.id,
+                "audio": inside(job.audio),
+                "media": [inside(m) for m in job.media],
+                "artist_name": job.artist_name,
+                "track_title": job.track_title,
+                "status": job.status,
+                "progress": job.progress,
+                "error": job.error,
+                "attempt": job.attempt,
+                "analysis": inside(job.analysis) if job.analysis else None,
+                "clips": job.clips,
+                "calendar": job.calendar,
+                "windows": job.windows,
+                "files": {c["id"]: inside(self.clip_paths[c["id"]]) for c in job.clips},
+            }
+        try:
+            tmp = job.dir / "job.json.tmp"
+            tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(job.dir / "job.json")
+        except OSError as e:
+            log.warning("%s: could not save its state: %s", job.id, e)
+
+    def load_jobs(self) -> None:
+        for path in sorted(self.root.glob("jobs/*/job.json")):
+            try:
+                job, files = read_job(path)
+            except Exception as e:
+                log.warning("skipping the job in %s: %s", path.parent.name, e)
+                continue
+            self.jobs[job.id] = job
+            self.clip_paths.update(files)
+
+    def resume(self, job: Job) -> None:
+        if job.attempt >= MAX_ATTEMPTS:
+            with self.lock:
+                job.status = "failed"
+                job.error = "the server kept stopping during this job, please upload it again"
+        else:
+            job.attempt += 1
+            log.warning("%s: continuing after a restart, attempt %d", job.id, job.attempt)
+        self.save_job(job)
+        if job.status != "failed":
+            self.pool.submit(self.run, job)
 
     # -- running jobs --------------------------------------------------------
 
@@ -176,6 +250,7 @@ class Pipeline:
             job.status = stage
             job.progress = max(job.progress, STAGES[stage][0])
             job.stage_started = time.monotonic()
+        self.save_job(job)
 
     def ticker(self, job: Job) -> Tick:
         def tick() -> None:
@@ -187,17 +262,24 @@ class Pipeline:
 
     def run(self, job: Job) -> None:
         try:
-            self.set_stage(job, "analyzing")
+            job.work.mkdir(parents=True, exist_ok=True)
             # photos and videos are framed while the audio is analysed
-            framing = faces.start(job.media, job.dir / "framed")
-            analysis_path = job.dir / "analysis.json"
-            analysis = analyze_track(job.audio, analysis_path, self.ticker(job))
+            framing = faces.start(job.media, job.work / "framed")
+            if job.analysis is None:
+                self.set_stage(job, "analyzing")
+                analyze_track(job.audio, job.work / "analysis.json", self.ticker(job))
+                job.analysis = job.work / "analysis.json"
+            analysis = json.loads(job.analysis.read_text(encoding="utf-8"))
+            if lyrics_enabled() and not analysis.get("lyrics"):
+                log.warning("%s: no lyrics found, see audio.log if the song has any", job.id)
 
             self.set_stage(job, "rendering")
             tick = self.ticker(job)
             media = framing.result(tick)
-            clips_dir = job.dir / "clips"
-            result = render_clips(analysis_path, job.audio, media, clips_dir, tick)
+            result = render_clips(job.analysis, job.audio, media, job.work / "clips", tick)
+            for c in result.get("clips", []):
+                if c.get("error"):
+                    log.warning("%s: clip %s failed: %s", job.id, c.get("name"), c["error"][-300:])
             clips = self.collect_clips(job, result)
             if not clips:
                 errors = {c.get("error") for c in result.get("clips", []) if c.get("error")}
@@ -222,6 +304,8 @@ class Pipeline:
             with self.lock:
                 job.status = "failed"
                 job.error = str(e) or type(e).__name__
+            log.warning("%s failed: %s", job.id, job.error)
+        self.save_job(job)
 
     def collect_clips(self, job: Job, result: dict) -> list[dict]:
         """Rendered clips in contract shape (copy still empty), registered for streaming."""
@@ -251,7 +335,13 @@ class Pipeline:
 
     def get(self, job_id: str) -> Job | None:
         with self.lock:
-            return self.jobs.get(job_id)
+            job = self.jobs.get(job_id)
+            resume = job is not None and job.interrupted
+            if resume:
+                job.interrupted = False
+        if resume:
+            self.resume(job)
+        return job
 
     def status(self, job: Job) -> dict:
         with self.lock:
@@ -269,6 +359,35 @@ class Pipeline:
     def clip_path(self, clip_id: str) -> Path | None:
         with self.lock:
             return self.clip_paths.get(clip_id)
+
+
+def read_job(path: Path) -> tuple[Job, dict[str, Path]]:
+    """The job saved in a job.json and the files of its clips."""
+    state = json.loads(path.read_text(encoding="utf-8"))
+    folder = path.parent
+    finished = state["status"] in ("done", "failed")
+    files = {clip_id: folder / name for clip_id, name in state["files"].items()}
+    missing = [f.name for f in files.values() if not f.is_file()]
+    if missing:
+        raise FileNotFoundError(f"clips are gone: {missing}")
+    job = Job(
+        id=state["id"],
+        dir=folder,
+        audio=folder / state["audio"],
+        media=[folder / m for m in state["media"]],
+        artist_name=state["artist_name"],
+        track_title=state["track_title"],
+        status=state["status"] if finished else "queued",
+        progress=state["progress"],
+        error=state["error"],
+        clips=state["clips"],
+        calendar=state["calendar"],
+        windows={k: tuple(v) for k, v in state["windows"].items()},
+        attempt=state["attempt"],
+        analysis=folder / state["analysis"] if state["analysis"] else None,
+        interrupted=not finished,
+    )
+    return job, files
 
 
 def save(src: BinaryIO, dest: Path) -> Path:
