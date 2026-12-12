@@ -24,10 +24,12 @@ from typing import Annotated
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from . import brand, matching, mock, mock_brand, pipeline
+from . import brand, matching, mock, mock_admin, mock_brand, pipeline
 
 AUDIO_EXTS = {".mp3", ".wav"}
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".mp4", ".mov"}
@@ -59,6 +61,9 @@ app.add_middleware(
         "ETag",
     ],
 )
+
+app.include_router(mock_admin.auth)
+app.include_router(mock_admin.dashboard)
 
 store = mock.MockStore()
 mock_matches = mock_brand.MockMatches()
@@ -118,6 +123,22 @@ def is_image(upload: UploadFile) -> bool:
         return len(data) > 0 and cv2.imdecode(data, cv2.IMREAD_REDUCED_GRAYSCALE_8) is not None
     except cv2.error:
         return False
+
+
+@app.exception_handler(mock_admin.AdminError)
+def admin_error(_: Request, e: mock_admin.AdminError) -> Response:
+    return JSONResponse({"error": e.error, "code": e.code}, e.status, e.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, e: RequestValidationError) -> Response:
+    """The admin area has its own error format; everything else keeps FastAPI's."""
+    if not request.url.path.startswith(("/auth/", "/admin/")):
+        return await request_validation_exception_handler(request, e)
+    first = e.errors()[0]
+    field = ".".join(str(p) for p in first["loc"][1:])
+    error = f"{field}: {first['msg']}" if field else first["msg"]
+    return JSONResponse({"error": error, "code": "invalid_input"}, 422)
 
 
 @app.get("/health")

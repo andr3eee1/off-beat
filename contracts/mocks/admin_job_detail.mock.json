@@ -1,0 +1,60 @@
+{
+  "id": "job_mock_001",
+  "kind": "clips",
+  "artist_name": "Nova",
+  "track_title": "Midnight Drive",
+  "status": "done",
+  "progress": 100,
+  "error": null,
+  "attempt": 1,
+  "created_at": "2026-12-13T11:40:00Z",
+  "started_at": "2026-12-13T11:40:02Z",
+  "finished_at": "2026-12-13T11:41:53Z",
+  "duration_sec": 111.0,
+  "stage_sec": {
+    "analysis": 38.2,
+    "render": 66.1,
+    "copy": 6.7
+  },
+  "clip_count": 2,
+  "clips": [
+    {
+      "id": "clip_01",
+      "template": "pov_lyrics",
+      "url": "/clips/clip_01",
+      "duration_sec": 12.4,
+      "caption": "POV: you hear the hook at 2AM and can't sleep.",
+      "hashtags": [
+        "#newmusic",
+        "#indieartist",
+        "#fyp"
+      ]
+    },
+    {
+      "id": "clip_02",
+      "template": "drop_transition",
+      "url": "/clips/clip_02",
+      "duration_sec": 9.6,
+      "caption": "Wait for the drop at 0:04.",
+      "hashtags": [
+        "#beatdrop",
+        "#musicpromo",
+        "#reels"
+      ]
+    }
+  ],
+  "log_tail": {
+    "audio": [
+      "loading the track",
+      "beats: 278, downbeats: 70",
+      "hook at 48.0 s",
+      "done in 38.2 s"
+    ],
+    "render": [
+      "cutting 10 clips with 4 workers",
+      "01_pov_lyrics: 12.4 s",
+      "02_photo_dump: 9.6 s",
+      "10 rendered, 0 failed"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "jobs_total": 42,
+  "jobs_24h": 7,
+  "failed_24h": 2,
+  "avg_job_sec_24h": 108.5,
+  "queue_length": 2,
+  "storage_used_bytes": 3865470566,
+  "disk_free_bytes": 68719476736,
+  "gpu": null,
+  "uptime_sec": 86400,
+  "version": "ab60b4e"
+}
