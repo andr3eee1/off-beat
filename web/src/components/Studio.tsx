@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createJob } from "@/lib/api";
 import type { JobStatus } from "@/lib/types";
@@ -9,6 +8,7 @@ import ClipGrid from "./ClipGrid";
 import DropZone from "./DropZone";
 import JobProgress from "./JobProgress";
 import PostingCalendar from "./PostingCalendar";
+import SiteHeader from "./SiteHeader";
 import Tabs from "./Tabs";
 
 const AUDIO_ACCEPT = ".mp3,.wav,audio/mpeg,audio/wav";
@@ -71,15 +71,16 @@ export default function Studio() {
   }
 
   return (
+    <>
+    <SiteHeader page="studio" />
     <main className="studio">
-      <header className="masthead">
-        <h1 className="wordmark">
-          <Link href="/" className="wordmark-link">
-            Off <span className="wordmark-off">Beat</span>
-          </Link>
+      <div className="studio-head">
+        <p className="label">Studio</p>
+        <h1 className="headline studio-title">
+          Drop a track.
+          <span className="dim">Get ten clips.</span>
         </h1>
-        <p className="tagline">One track in. Ten clips out, every cut on a downbeat.</p>
-      </header>
+      </div>
 
       <BeatRuler state={rulerState} progress={current?.progress} />
 
@@ -175,5 +176,6 @@ export default function Studio() {
         </section>
       )}
     </main>
+    </>
   );
 }

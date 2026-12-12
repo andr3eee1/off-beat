@@ -1,7 +1,8 @@
 import Link from "next/link";
-import type { CalendarEntry, Clip, ClipTemplate } from "@/lib/types";
-import PostingCalendar from "./PostingCalendar";
+import BeatSphere from "./BeatSphere";
+import InView from "./InView";
 import s from "./landing.module.css";
+import SiteHeader from "./SiteHeader";
 
 // The hero is a cut sheet for one example song: its sections, its beats, and
 // the clips Off Beat cuts from it. Every clip starts and ends on a downbeat.
@@ -49,32 +50,9 @@ const TEMPLATES: { name: string; what: string; look: string }[] = [
   { name: "Behind the scenes", what: "Phone clips, cut to the bar.", look: "lookBts" },
 ];
 
-// Example two-week plan, shown with the studio's own calendar component.
-const PLAN: [day: number, template: ClipTemplate, platform: CalendarEntry["platform"], time: string][] = [
-  [1, "pov_lyrics", "tiktok", "19:00"],
-  [2, "photo_dump", "instagram_reels", "18:30"],
-  [4, "karaoke", "tiktok", "20:00"],
-  [6, "drop_transition", "tiktok", "21:00"],
-  [7, "behind_the_scenes", "instagram_reels", "12:00"],
-  [9, "karaoke", "instagram_reels", "18:30"],
-  [11, "pov_lyrics", "tiktok", "19:30"],
-  [13, "drop_transition", "instagram_reels", "20:00"],
-  [14, "photo_dump", "tiktok", "17:00"],
-];
-const EXAMPLE_CLIPS: Clip[] = PLAN.map(([day, template]) => ({
-  id: `example_${day}`,
-  template,
-  url: "",
-  duration_sec: 12,
-  caption: "",
-  hashtags: [],
-}));
-const EXAMPLE_CALENDAR: CalendarEntry[] = PLAN.map(([day, , platform, time]) => ({
-  day,
-  clip_id: `example_${day}`,
-  platform,
-  best_time: time,
-}));
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+// Example plan: which of the 14 days get a post.
+const POST_DAYS = new Set([0, 2, 4, 5, 7, 9, 11, 12, 13]);
 
 const pct = (bar: number) => `${(bar / BARS) * 100}%`;
 
@@ -137,104 +115,187 @@ function CutSheet() {
   );
 }
 
+const MARQUEE = ["POV lyrics", "Beat photo dump", "Drop transition", "Karaoke", "Behind the scenes"];
+
+const STATS: { value: string; label: string }[] = [
+  { value: "10+", label: "Clips per track" },
+  { value: "9:16", label: "TikTok and Reels" },
+  { value: "14", label: "Days planned" },
+];
+
 export default function Landing() {
   return (
-    <main className={s.page}>
-      <header className="masthead">
-        <p className="wordmark">
-          Off <span className="wordmark-off">Beat</span>
-        </p>
-        <p className="tagline">One track in. Ten clips out, every cut on a downbeat.</p>
-      </header>
-
-      <section className={s.hero} aria-labelledby="hero-title">
-        <div className={s.heroTop}>
-          <h1 id="hero-title" className={s.headline}>
-            Your track, cut into clips for TikTok and Reels.
+    <>
+      <SiteHeader page="home" />
+      <main>
+      <div className={s.page}>
+        <section className={s.hero} aria-labelledby="hero-title">
+          <div className={s.sphereWrap}>
+            <BeatSphere />
+          </div>
+          <p className="label">Beat-synced clips for artists</p>
+          <h1 id="hero-title" className={s.wordmark}>
+            Off Beat
           </h1>
-          <div className={s.heroCopy}>
-            <p className={s.sub}>
-              Drop in your track and a few photos or phone clips. Off Beat finds the beats, the
-              hook and the drop, cuts 9:16 clips on the downbeats, and writes the captions and two
-              weeks of posts.
-            </p>
-            <div className={s.actions}>
-              <Link href="/studio" className="btn btn-primary btn-big">
-                Make clips
-              </Link>
-              <a href="#how" className={s.quiet}>
-                How it works
-              </a>
-            </div>
-          </div>
-        </div>
-        <CutSheet />
-      </section>
-
-      <section id="how" className={s.block} aria-labelledby="how-title">
-        <h2 id="how-title" className={s.heading}>
-          How it works
-        </h2>
-        <ol className={s.steps}>
-          {STEPS.map((step) => (
-            <li key={step.title}>
-              <h3>{step.title}</h3>
-              <p>{step.body}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className={s.block} aria-labelledby="templates-title">
-        <h2 id="templates-title" className={s.heading}>
-          Five ways to cut it
-        </h2>
-        <ul className={s.templates}>
-          {TEMPLATES.map((t) => (
-            <li key={t.name}>
-              <div className={`${s.phone} ${s[t.look]}`} aria-hidden>
-                <TemplateLook look={t.look} />
+          <div className={s.heroBottom}>
+            <div>
+              <p className={`headline ${s.tagline}`}>
+                One track in.
+                <span className="dim">Ten clips out.</span>
+              </p>
+              <p className={s.sub}>
+                Drop in your track and a few photos or phone clips. Off Beat finds the beats, the
+                hook and the drop, cuts 9:16 clips for TikTok and Reels, and writes the captions and
+                two weeks of posts.
+              </p>
+              <div className={s.actions}>
+                <Link href="/studio" className="btn btn-primary btn-big">
+                  Make clips
+                </Link>
+                <a href="#how" className="btn btn-big">
+                  How it works
+                </a>
               </div>
-              <h3>{t.name}</h3>
-              <p>{t.what}</p>
-            </li>
+            </div>
+            <dl className={s.stats}>
+              {STATS.map((st) => (
+                <div key={st.label}>
+                  <dt className="label">{st.label}</dt>
+                  <dd>{st.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+      </div>
+
+      <div className={s.marquee} aria-hidden="true">
+        <div className={s.marqueeTrack}>
+          {[0, 1].map((copy) => (
+            <span key={copy} className={s.marqueeGroup}>
+              {MARQUEE.map((name) => (
+                <span key={name}>
+                  {name}
+                  <i>/</i>
+                </span>
+              ))}
+            </span>
           ))}
-        </ul>
+        </div>
+      </div>
+
+      <div className={s.page}>
+        <section className={s.block} aria-labelledby="sheet-title">
+          <p className="label">01 / The cut</p>
+          <h2 id="sheet-title" className={`headline ${s.heading}`}>
+            Every cut
+            <span className="dim">on a downbeat.</span>
+          </h2>
+          <InView className={s.sheetWatch}>
+            <CutSheet />
+          </InView>
+        </section>
+
+        <section id="how" className={`${s.block} ${s.split}`} aria-labelledby="how-title">
+          <div>
+            <p className="label">02 / How it works</p>
+            <h2 id="how-title" className={`headline ${s.heading}`}>
+              Three steps.
+              <span className="dim">One track.</span>
+            </h2>
+          </div>
+          <ol className={s.steps}>
+            {STEPS.map((step, i) => (
+              <li key={step.title}>
+                <span className="label">Step {i + 1}</span>
+                <div>
+                  <h3>{step.title}</h3>
+                  <p>{step.body}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section id="templates" className={s.block} aria-labelledby="templates-title">
+          <p className="label">03 / Templates</p>
+          <h2 id="templates-title" className={`headline ${s.heading}`}>
+            Five templates.
+            <span className="dim">Pick any.</span>
+          </h2>
+          <ul className={s.templates}>
+            {TEMPLATES.map((t) => (
+              <li key={t.name}>
+                <div className={`${s.phone} ${s[t.look]}`} aria-hidden>
+                  <TemplateLook look={t.look} />
+                </div>
+                <h3>{t.name}</h3>
+                <p>{t.what}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <section id="take-home" className={s.light} aria-labelledby="get-title">
+        <div className={`${s.page} ${s.getSplit}`}>
+          <div>
+            <p className="label">04 / What you get</p>
+            <h2 id="get-title" className={`headline ${s.heading}`}>
+              What you
+              <span className="dim">take home.</span>
+            </h2>
+            <dl className={s.gets}>
+              <div>
+                <dt>Clips</dt>
+                <dd>1080 by 1920 MP4s, 7 to 20 seconds, ready to post.</dd>
+              </div>
+              <div>
+                <dt>Captions and hashtags</dt>
+                <dd>Written for each clip, from the song’s lyrics and mood.</dd>
+              </div>
+              <div>
+                <dt>A two-week calendar</dt>
+                <dd>Which clip goes out on which day, so the release keeps moving.</dd>
+              </div>
+            </dl>
+          </div>
+          <figure className={s.calendar}>
+            <div className={s.calGrid} role="img" aria-label="An example two-week plan with nine posting days.">
+              {WEEKDAYS.map((d) => (
+                <span key={d} className={s.calHead} aria-hidden>
+                  {d}
+                </span>
+              ))}
+              {Array.from({ length: 14 }, (_, i) => (
+                <span key={i} className={`${s.calDay} ${POST_DAYS.has(i) ? s.calPost : ""}`} aria-hidden>
+                  {i + 1}
+                </span>
+              ))}
+            </div>
+            <figcaption className={s.sheetCaption}>An example plan. Filled days get a post.</figcaption>
+          </figure>
+        </div>
       </section>
 
-      <section className={s.block} aria-labelledby="get-title">
-        <h2 id="get-title" className={s.heading}>
-          What you take home
-        </h2>
-        <dl className={s.gets}>
-          <div>
-            <dt>Clips</dt>
-            <dd>1080 by 1920 MP4s, 7 to 20 seconds, ready to post.</dd>
-          </div>
-          <div>
-            <dt>Captions and hashtags</dt>
-            <dd>Written for each clip, from the song’s lyrics and mood.</dd>
-          </div>
-          <div>
-            <dt>A two-week calendar</dt>
-            <dd>Which clip goes out where and when, so the release keeps moving.</dd>
-          </div>
-        </dl>
-        <figure className={s.planFigure}>
-          <PostingCalendar calendar={EXAMPLE_CALENDAR} clips={EXAMPLE_CLIPS} />
-          <figcaption className={s.sheetCaption}>An example plan, as the studio shows it.</figcaption>
-        </figure>
-      </section>
-
-      <section className={s.closing} aria-labelledby="closing-title">
-        <h2 id="closing-title" className={s.closingTitle}>
-          Your next release, cut on the beat.
-        </h2>
-        <Link href="/studio" className="btn btn-primary btn-big">
-          Make clips
-        </Link>
-      </section>
-    </main>
+      <div className={s.page}>
+        <section className={s.closing} aria-labelledby="closing-title">
+          <h2 id="closing-title" className={`headline ${s.closingTitle}`}>
+            Your next release,
+            <span className="dim">cut on the beat.</span>
+          </h2>
+          <Link href="/studio" className="btn btn-primary btn-big">
+            Make clips
+          </Link>
+        </section>
+        <footer className={s.footer}>
+          <span>Off Beat</span>
+          <span>Built at HACKSTAGE 2026, Bucharest</span>
+          <Link href="/studio">Open the studio</Link>
+        </footer>
+      </div>
+      </main>
+    </>
   );
 }
 

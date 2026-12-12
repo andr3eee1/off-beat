@@ -1,19 +1,21 @@
-/* Off Beat. Ink indigo, signal yellow for actions, hot pink for "sound on".
-   Big Shoulders for display type, Instrument Sans for the rest. */
+/* Off Beat. Black and white with a grey second tone, yellow used sparingly,
+   after the HACKSTAGE site. Montserrat Black headlines, mono labels. */
 
 :root {
-  --night: #15123b;
-  --deep: #1e1a4f;
-  --deeper: #262163;
-  --line: #3a3577;
-  --paper: #f3efff;
-  --haze: #a9a4dc;
-  --signal: #ffd23f;
-  --hot: #ff5c8a;
+  --night: #050506;
+  --deep: #0e0e10;
+  --deeper: #18181b;
+  --line: #262629;
+  --paper: #ffffff;
+  --haze: #8b8b8d;
+  --dim: #4a4a4c;
+  --signal: #ffd400;
+  --hot: #ff4d6d;
   --tiktok: #5ee6e0;
-  --display: var(--font-display), "Arial Narrow", sans-serif;
-  --body: var(--font-body), system-ui, sans-serif;
-  --gutter: clamp(16px, 4vw, 48px);
+  --display: var(--font-display), "Helvetica Neue", sans-serif;
+  --body: var(--font-body), "Helvetica Neue", system-ui, sans-serif;
+  --mono: var(--font-mono), ui-monospace, monospace;
+  --gutter: clamp(16px, 3.4vw, 48px);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -24,6 +26,7 @@
 html {
   background: var(--night);
   color-scheme: dark;
+  scroll-behavior: smooth;
 }
 
 body {
@@ -36,11 +39,11 @@ body {
 
 ::selection {
   background: var(--signal);
-  color: var(--night);
+  color: #000;
 }
 
 :focus-visible {
-  outline: 3px solid var(--signal);
+  outline: 2px solid var(--signal);
   outline-offset: 3px;
 }
 
@@ -53,41 +56,164 @@ body {
   white-space: nowrap;
 }
 
-.studio {
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: clamp(20px, 3vw, 36px) var(--gutter) 80px;
-}
+/* ---------- Type helpers ---------- */
 
-/* ---------- Masthead + beat ruler ---------- */
-
-.masthead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px 32px;
-}
-
-.wordmark {
+.label {
   margin: 0;
-  font-family: var(--display);
-  font-size: clamp(3.5rem, 8vw, 6.5rem);
-  font-weight: 900;
-  line-height: 0.8;
+  color: var(--haze);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
-/* The second word sits a little off the baseline: literally off beat. */
-.wordmark-off {
-  display: inline-block;
-  transform: translateY(-0.12em);
+/* Two-tone headline: first line white, second line grey. */
+.headline {
+  font-family: var(--display);
+  font-weight: 900;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+  text-transform: uppercase;
 }
 
-.tagline {
+.headline .dim {
+  display: block;
+  color: var(--dim);
+}
+
+/* ---------- Site header ---------- */
+
+.strip {
   margin: 0;
-  color: var(--haze);
-  font-size: 1.1rem;
+  padding: 8px var(--gutter);
+  background: var(--signal);
+  color: #000;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 18px var(--gutter);
+}
+
+.logo {
+  color: var(--paper);
+  font-family: var(--display);
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+.nav-links {
+  display: flex;
+  gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-links a {
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+.nav-links a:hover {
+  color: var(--signal);
+}
+
+.sphere {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 22px;
+  background: transparent;
+  color: var(--paper);
+  border: 1px solid #3a3a3d;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.btn:hover {
+  border-color: var(--paper);
+}
+
+.btn-primary {
+  background: var(--paper);
+  color: #000;
+  border-color: var(--paper);
+}
+
+.btn-primary:hover {
+  background: #dcdcde;
+  border-color: #dcdcde;
+}
+
+.btn:disabled {
+  background: transparent;
+  color: var(--dim);
+  border-color: var(--line);
+  cursor: not-allowed;
+}
+
+.btn-big {
+  height: 58px;
+  padding: 0 34px;
+  font-size: 0.78rem;
+}
+
+.error {
+  margin: 0;
+  color: var(--hot);
+}
+
+/* ---------- Studio ---------- */
+
+.studio {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 56px) var(--gutter) 96px;
+}
+
+.studio-title {
+  margin: 12px 0 0;
+  font-size: clamp(2.2rem, 4.6vw, 4rem);
 }
 
 .ruler {
@@ -95,44 +221,47 @@ body {
   align-items: flex-end;
   gap: clamp(2px, 0.4vw, 6px);
   height: 40px;
-  margin-top: 20px;
+  margin-top: clamp(28px, 4vw, 48px);
   padding-bottom: 2px;
-  border-bottom: 2px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .tick {
   flex: 1;
-  height: 30%;
+  height: 28%;
   background: var(--line);
-  border-radius: 2px 2px 0 0;
   transform-origin: bottom;
   transition: background-color 0.25s ease;
 }
 
 .tick-half {
-  height: 55%;
+  height: 50%;
 }
 
 .tick-down {
   height: 100%;
-  background: var(--haze);
+  background: var(--dim);
 }
 
 .tick-lit {
+  background: var(--paper);
+}
+
+.tick-down.tick-lit {
   background: var(--signal);
 }
 
 .tick-head {
-  background: var(--hot);
+  background: var(--signal);
   animation: pulse 0.5s ease-in-out infinite alternate;
 }
 
 .ruler-failed .tick-lit {
-  background: var(--haze);
-  opacity: 0.5;
+  background: var(--hot);
+  opacity: 0.6;
 }
 
-/* The page's one entrance: the ruler counts in from left to right. */
+/* The studio's one entrance: the ruler counts in from left to right. */
 .ruler-idle .tick {
   animation: rise 0.5s var(--ease) both;
   animation-delay: calc(var(--i) * 8ms);
@@ -150,13 +279,11 @@ body {
   }
 }
 
-/* ---------- Upload form ---------- */
-
 .upload {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  margin-top: 28px;
+  margin-top: 32px;
 }
 
 .drops {
@@ -169,22 +296,25 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-height: 168px;
-  padding: 20px;
+  min-height: 180px;
+  padding: 24px;
   background: var(--deep);
-  border: 2px dashed var(--line);
-  border-radius: 18px;
+  border: 1px dashed #3a3a3d;
+  border-radius: 24px;
   cursor: pointer;
-  transition: border-color 0.15s ease;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 
 .drop:hover,
 .drop-over {
-  border-color: var(--signal);
+  background: var(--deeper);
+  border-color: var(--paper);
 }
 
 .drop:focus-within {
-  outline: 3px solid var(--signal);
+  outline: 2px solid var(--signal);
   outline-offset: 3px;
 }
 
@@ -194,16 +324,26 @@ body {
 
 .drop-title {
   font-family: var(--display);
-  font-size: 1.9rem;
-  font-weight: 800;
+  font-size: 1.5rem;
+  font-weight: 900;
   line-height: 1;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
 }
 
 .drop-hint,
-.drop-file-size,
-.drop-action {
+.drop-file-size {
   color: var(--haze);
   font-size: 0.9rem;
+}
+
+.drop-action {
+  margin-top: auto;
+  color: var(--haze);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .drop-file {
@@ -239,12 +379,8 @@ body {
   place-items: center;
   background: var(--line);
   color: var(--haze);
-  font-size: 0.7rem;
-  font-weight: 600;
-}
-
-.drop-action {
-  margin-top: auto;
+  font-family: var(--mono);
+  font-size: 0.62rem;
 }
 
 .drop-error {
@@ -262,96 +398,47 @@ body {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .field > span {
   color: var(--haze);
-  font-size: 0.9rem;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .field input {
-  height: 52px;
-  padding: 0 16px;
-  background: transparent;
+  height: 58px;
+  padding: 0 20px;
+  background: var(--deep);
   color: var(--paper);
-  border: 2px solid var(--line);
-  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
   font: inherit;
 }
 
 .field input::placeholder {
-  color: var(--haze);
-  opacity: 0.6;
+  color: var(--dim);
+}
+
+.field input:hover {
+  border-color: #3a3a3d;
 }
 
 .field input:focus-visible {
-  border-color: var(--signal);
+  border-color: var(--paper);
   outline: none;
 }
 
-/* ---------- Buttons ---------- */
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 9px 18px;
-  background: transparent;
-  color: var(--paper);
-  border: 2px solid var(--line);
-  border-radius: 999px;
-  font: inherit;
-  font-size: 0.95rem;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.btn:hover {
-  border-color: var(--haze);
-}
-
-.btn-primary {
-  background: var(--signal);
-  color: var(--night);
-  border-color: var(--signal);
-}
-
-.btn-primary:hover {
-  background: #ffdd6b;
-  border-color: #ffdd6b;
-}
-
-.btn:disabled {
-  background: transparent;
-  color: var(--haze);
-  border-color: var(--line);
-  cursor: not-allowed;
-}
-
-.btn-big {
-  height: 52px;
-  padding: 0 36px;
-  font-family: var(--display);
-  font-size: 1.6rem;
-  font-weight: 800;
-}
-
-.error {
-  margin: 0;
-  color: var(--hot);
-}
-
-/* ---------- Job bar (replaces the form while a job runs) ---------- */
-
+/* Job bar: replaces the form while a job runs. */
 .jobbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 32px;
-  margin-top: 24px;
+  gap: 12px 40px;
+  margin-top: 28px;
 }
 
 .jobbar-files {
@@ -361,8 +448,8 @@ body {
   margin: 0;
   overflow: hidden;
   font-weight: 600;
-  white-space: nowrap;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .jobbar-files span {
@@ -379,21 +466,24 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 16px;
+  gap: 6px 20px;
 }
 
 .progress-pct {
   min-width: 3ch;
   font-family: var(--display);
-  font-size: 3rem;
+  font-size: 3.2rem;
   font-weight: 900;
   line-height: 1;
+  letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
 }
 
 .progress-label {
-  font-size: 1.1rem;
-  font-weight: 600;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .progress .error {
@@ -402,31 +492,30 @@ body {
 
 .steps {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--haze);
-  font-size: 0.9rem;
-}
-
-.steps li {
-  opacity: 0.6;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .steps .step-done {
-  opacity: 1;
+  color: var(--haze);
 }
 
 .steps .step-active {
   color: var(--signal);
-  opacity: 1;
 }
 
 /* ---------- Results ---------- */
 
 .results {
-  margin-top: 48px;
+  margin-top: 56px;
   scroll-margin-top: 16px;
 }
 
@@ -442,13 +531,16 @@ body {
 
 .tab {
   position: relative;
-  padding: 10px 22px;
+  height: 40px;
+  padding: 0 22px;
   background: none;
   border: 0;
   border-radius: 999px;
   color: var(--haze);
-  font: inherit;
-  font-weight: 600;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   cursor: pointer;
 }
 
@@ -458,7 +550,7 @@ body {
 
 .tab-active,
 .tab-active:hover {
-  color: var(--night);
+  color: #000;
 }
 
 .tab-pill {
@@ -478,11 +570,11 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 20px 0;
+  margin: 24px 0;
 }
 
 .toolbar-note {
-  margin: 20px 0;
+  margin: 24px 0;
   color: var(--haze);
 }
 
@@ -501,7 +593,7 @@ body {
 .clip-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 28px 16px;
+  gap: 32px 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -515,8 +607,8 @@ body {
   padding: 0;
   overflow: hidden;
   background: var(--deep);
-  border: 0;
-  border-radius: 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
   color: var(--paper);
   font: inherit;
   cursor: pointer;
@@ -528,7 +620,7 @@ body {
 }
 
 .clip-tile-sound .clip-frame {
-  outline: 3px solid var(--hot);
+  outline: 2px solid var(--signal);
 }
 
 .clip-frame video {
@@ -551,9 +643,11 @@ body {
 
 .clip-missing-name {
   font-family: var(--display);
-  font-size: clamp(1.8rem, 2.8vw, 2.6rem);
+  font-size: clamp(1.3rem, 2.1vw, 1.9rem);
   font-weight: 900;
-  line-height: 0.9;
+  line-height: 0.92;
+  letter-spacing: -0.05em;
+  text-transform: uppercase;
 }
 
 .clip-missing-beats {
@@ -571,12 +665,15 @@ body {
 
 .clip-missing-beats i:nth-child(4n + 1) {
   height: 100%;
-  background: var(--haze);
+  background: var(--dim);
 }
 
 .clip-missing-note {
   color: var(--haze);
-  font-size: 0.8rem;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .clip-badge,
@@ -586,12 +683,15 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 9px;
-  background: rgba(21, 18, 59, 0.8);
+  padding: 4px 9px;
+  background: rgba(5, 5, 6, 0.78);
   border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   pointer-events: none;
+  backdrop-filter: blur(6px);
 }
 
 .clip-badge {
@@ -602,7 +702,6 @@ body {
 .clip-duration {
   top: 10px;
   right: 10px;
-  font-variant-numeric: tabular-nums;
 }
 
 .clip-sound {
@@ -612,8 +711,8 @@ body {
 }
 
 .clip-tile-sound .clip-sound {
-  background: var(--hot);
-  color: var(--night);
+  background: var(--signal);
+  color: #000;
 }
 
 .eq {
@@ -649,7 +748,7 @@ body {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding-top: 10px;
+  padding-top: 12px;
 }
 
 .clip-copy-text {
@@ -670,10 +769,11 @@ body {
 .clip-tags {
   margin: 4px 0 0;
   overflow: hidden;
-  color: var(--signal);
-  font-size: 0.8rem;
-  white-space: nowrap;
+  color: var(--haze);
+  font-family: var(--mono);
+  font-size: 0.68rem;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Icon-only copy button (icon swap after Watermelon UI copy-confirm). */
@@ -686,7 +786,7 @@ body {
   padding: 0;
   background: transparent;
   color: var(--haze);
-  border: 2px solid var(--line);
+  border: 1px solid #3a3a3d;
   border-radius: 50%;
   cursor: pointer;
   transition:
@@ -697,14 +797,14 @@ body {
 
 .copy-btn:hover {
   color: var(--paper);
-  border-color: var(--haze);
+  border-color: var(--paper);
 }
 
 .copy-btn-done,
 .copy-btn-done:hover {
-  background: var(--signal);
-  color: var(--night);
-  border-color: var(--signal);
+  background: var(--paper);
+  color: #000;
+  border-color: var(--paper);
 }
 
 /* ---------- Posting calendar ---------- */
@@ -722,28 +822,28 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 116px;
-  padding: 12px;
+  min-height: 120px;
+  padding: 14px;
   background: var(--deep);
-  border: 2px solid transparent;
-  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
 }
 
 .calendar-day-rest {
   background: transparent;
-  border: 2px dashed var(--line);
+  border-style: dashed;
 }
 
 .calendar-day-num {
-  font-family: var(--display);
-  font-size: 1.2rem;
-  font-weight: 800;
-  line-height: 1;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .calendar-day-rest .calendar-day-num,
 .calendar-rest {
-  color: var(--haze);
+  color: var(--dim);
 }
 
 .calendar-rest {
@@ -753,13 +853,16 @@ body {
 .calendar-post {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .calendar-post-clip {
+  font-family: var(--display);
   font-size: 0.9rem;
-  font-weight: 600;
-  line-height: 1.25;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
 }
 
 .calendar-post-meta {
@@ -769,29 +872,34 @@ body {
   justify-content: space-between;
   gap: 6px;
   color: var(--haze);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
+  font-family: var(--mono);
+  font-size: 0.68rem;
 }
 
 .platform {
-  padding: 1px 8px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .platform-tiktok {
-  background: rgba(94, 230, 224, 0.14);
+  background: rgba(94, 230, 224, 0.12);
   color: var(--tiktok);
 }
 
 .platform-instagram_reels {
-  background: rgba(255, 92, 138, 0.16);
+  background: rgba(255, 77, 109, 0.14);
   color: var(--hot);
 }
 
 /* ---------- Responsive ---------- */
 
 @media (max-width: 1000px) {
+  .nav-links {
+    display: none;
+  }
+
   .clip-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -802,13 +910,18 @@ body {
 }
 
 @media (max-width: 640px) {
+  .strip {
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+  }
+
   .drops,
   .upload-row {
     grid-template-columns: 1fr;
   }
 
   .drop {
-    min-height: 140px;
+    min-height: 150px;
   }
 
   .jobbar .btn {
@@ -826,15 +939,14 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   *,
   *::before,
   *::after {
     animation: none !important;
     transition: none !important;
   }
-}
-
-.wordmark-link {
-  color: inherit;
-  text-decoration: none;
 }

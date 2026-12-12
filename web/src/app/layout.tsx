@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Big_Shoulders, Instrument_Sans } from "next/font/google";
+import { Instrument_Sans, JetBrains_Mono, Montserrat } from "next/font/google";
 import "./globals.css";
 
-const display = Big_Shoulders({
+const display = Montserrat({
   subsets: ["latin"],
-  axes: ["opsz"],
+  weight: ["700", "800", "900"],
   variable: "--font-display",
   display: "swap",
 });
@@ -15,18 +15,25 @@ const body = Instrument_Sans({
   display: "swap",
 });
 
+const mono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-mono",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "Off Beat",
-  description: "One track in, beat-synced clips out.",
+  description: "One track in, ten beat-synced vertical clips out.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#15123b",
+  themeColor: "#050506",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`}>
+    <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable}`}>
       <body>{children}</body>
     </html>
   );
