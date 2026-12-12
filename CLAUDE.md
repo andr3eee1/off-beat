@@ -12,6 +12,7 @@ The repo is structured by application component. Each agent owns its directory. 
 - `web/` - **Role 3 (Web):** Next.js frontend. Upload track + media, live job progress, 10-clip simultaneous grid, AI copy/calendar view, `.zip` export.
 - `api/` - **Role 4 (API + AI):** FastAPI orchestrator (`upload -> audio -> render -> LLM copy/hashtags/calendar`), demo deployment, and post-18:00 brand matching bonus.
 - `contracts/` - Shared data schemas, API spec, and mock JSON fixtures.
+- `deploy/` - Server setup scripts (database install). Shared; changes go through an issue and a PR like everything else.
 
 ## Tech Stack & Tooling
 - **Python:** Python 3.11+, `uv` for dependency management, `ruff` for linting/formatting.
