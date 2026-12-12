@@ -1,7 +1,35 @@
 {
   "media": {
-    "media_01.mp4": {"subject": "artist"},
-    "media_02.mp4": {"subject": "other"},
-    "media_03.jpg": {"subject": "artist"}
+    "media_01.mp4": {
+      "subject": "artist",
+      "lead": "singer",
+      "views": {
+        "singer": {
+          "file": "views/media_01.singer.mp4",
+          "seen": [
+            [
+              0.0,
+              92.4
+            ],
+            [
+              95.0,
+              166.6
+            ]
+          ]
+        },
+        "bass": {
+          "file": "views/media_01.bass.mp4"
+        },
+        "drums": {
+          "file": "views/media_01.drums.mp4"
+        }
+      }
+    },
+    "media_02.mp4": {
+      "subject": "other"
+    },
+    "media_03.jpg": {
+      "subject": "artist"
+    }
   }
 }

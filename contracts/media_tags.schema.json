@@ -1,19 +1,58 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Media tags",
-  "description": "Optional file the API passes to render with --media-tags. Says who each upload shows. Keys of `media` are the file names of the media paths passed to render. A missing file, entry or unknown value counts as the artist.",
+  "description": "Optional file the API passes to render with --media-tags. Says who each upload shows and, for videos, where the API's 9:16 crop of each band member is. Keys of `media` are the file names of the media paths passed to render (for videos: the whole upload, uncropped and full length). A missing file, entry or unknown value counts as the artist; a video without `views` is used whole.",
   "type": "object",
-  "required": ["media"],
+  "required": [
+    "media"
+  ],
   "properties": {
     "media": {
       "type": "object",
       "additionalProperties": {
         "type": "object",
-        "required": ["subject"],
+        "required": [
+          "subject"
+        ],
         "properties": {
           "subject": {
             "description": "artist: the framing centres on the artist (singer). other: on someone else, or on no one (crowd, venue).",
-            "enum": ["artist", "other"]
+            "enum": [
+              "artist",
+              "other"
+            ]
+          },
+          "lead": {
+            "description": "Key of the view shown while someone sings. Missing: the first view.",
+            "type": "string"
+          },
+          "views": {
+            "description": "One 9:16 crop per band member, keyed by a short name (singer, bass, drums, ...). Every view starts at second 0 of the whole video and is as long, so one offset shows the same moment in all of them.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "file"
+              ],
+              "properties": {
+                "file": {
+                  "description": "Path of the cropped video, relative to the folder of the tags file.",
+                  "type": "string"
+                },
+                "seen": {
+                  "description": "Seconds of the whole video in which the member is clearly in the crop, as [start, end] pairs. Missing: the whole video.",
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                }
+              }
+            }
           }
         }
       }
