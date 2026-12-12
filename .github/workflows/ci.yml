@@ -28,7 +28,8 @@ jobs:
           for d in audio render api; do
             if [ -f "$d/pyproject.toml" ]; then
               echo "::group::$d"
-              (cd "$d" && uv run --python 3.11 pytest -q) || exit 1
+              rc=0; (cd "$d" && uv run --python 3.11 pytest -q) || rc=$?
+              if [ "$rc" -ne 0 ] && [ "$rc" -ne 5 ]; then exit "$rc"; fi
               echo "::endgroup::"
             fi
           done
