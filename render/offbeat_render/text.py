@@ -7,6 +7,8 @@ Each wrapped line is its own drawtext so every line is centred on its own.
 
 from __future__ import annotations
 
+import os
+import sys
 import textwrap
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -14,6 +16,29 @@ from pathlib import Path
 from offbeat_render.pipeline import HEIGHT, ClipPlan
 
 FONT = "Sans:style=Bold"
+# drawtext looks `FONT` up through fontconfig, which has no config on Windows
+# (and setting FONTCONFIG_FILE crashes some Windows builds), so there we pass a
+# bold font file that ships with the OS instead
+WINDOWS_FONTS = ["arialbd.ttf", "segoeuib.ttf", "verdanab.ttf", "tahomabd.ttf"]
+FONTFILE_ENV = "OFFBEAT_FONTFILE"
+
+
+def default_fontfile(platform: str = sys.platform, env: dict | None = None) -> Path | None:
+    """Font file to use when the caller gives none; None means look `FONT` up by name.
+
+    `OFFBEAT_FONTFILE` wins everywhere. On Windows the first bold system font that
+    exists is used. Elsewhere fontconfig finds `FONT`.
+    """
+    env = os.environ if env is None else env
+    if env.get(FONTFILE_ENV):
+        return Path(env[FONTFILE_ENV])
+    if platform != "win32":
+        return None
+    fonts = Path(env.get("WINDIR") or env.get("SystemRoot") or "C:/Windows") / "Fonts"
+    for name in WINDOWS_FONTS:
+        if (fonts / name).is_file():
+            return fonts / name
+    raise RuntimeError(f"no font for on-screen text in {fonts}; set {FONTFILE_ENV} to a .ttf file")
 
 
 @dataclass(frozen=True)
@@ -88,7 +113,8 @@ def drawtext_line(
 ) -> str:
     """One drawtext filter drawing `text` (written to `path`) at (x, y)."""
     path.write_text(text, encoding="utf-8")
-    font = f"fontfile={_quote(str(fontfile))}" if fontfile else f"font={_quote(FONT)}"
+    fontfile = Path(fontfile) if fontfile else default_fontfile()
+    font = f"fontfile={_quote(fontfile.as_posix())}" if fontfile else f"font={_quote(FONT)}"
     opts = [
         font,
         f"textfile={_quote(str(path))}",

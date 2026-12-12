@@ -241,19 +241,22 @@ def render_job(
     media: list[Path],
     out: Path,
     threads: int | None = None,
+    fontfile: Path | None = None,
 ) -> dict:
     """Render one clip of the batch with its template."""
     o = job.options
+    # only the templates with on-screen text take a font
+    text = {"threads": threads, "fontfile": fontfile}
     if job.template == "pov_lyrics":
-        return pov_lyrics.render(analysis, audio, media, out, threads=threads, **o)
+        return pov_lyrics.render(analysis, audio, media, out, **text, **o)
     if job.template == "photo_dump":
         return photo_dump.render(analysis, audio, media, out, threads=threads, **o)
     if job.template == "drop_transition":
         return drop_transition.render(analysis, audio, media, out, threads=threads, **o)
     if job.template == "karaoke":
-        return karaoke.render(analysis, audio, media, out, threads=threads, **o)
+        return karaoke.render(analysis, audio, media, out, **text, **o)
     if job.template == "behind_the_scenes":
-        return behind_the_scenes.render(analysis, audio, media, out, threads=threads, **o)
+        return behind_the_scenes.render(analysis, audio, media, out, **text, **o)
     if job.template == "base":
         plan = plan_cuts(analysis["downbeats"], **o)
         result = render_clip(plan, audio, media, out, threads=threads)
@@ -298,6 +301,7 @@ def render_batch(
     out_dir: Path,
     jobs: list[ClipJob] | None = None,
     workers: int | None = None,
+    fontfile: Path | None = None,
 ) -> dict:
     """Render every job in parallel into `out_dir` and return per-clip summaries."""
     out_dir = Path(out_dir)
@@ -309,7 +313,9 @@ def render_batch(
     def run(job: ClipJob, media: list[Path]) -> dict:
         t0 = time.perf_counter()
         try:
-            result = render_job(job, analysis, audio, media, out_dir / f"{job.name}.mp4", threads)
+            result = render_job(
+                job, analysis, audio, media, out_dir / f"{job.name}.mp4", threads, fontfile
+            )
         except (ValueError, RuntimeError) as e:
             result = {"template": job.template, "error": str(e)}
         result["name"] = job.name
