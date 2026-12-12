@@ -1,16 +1,22 @@
 import Link from "next/link";
+import ThemeToggle from "./ThemeToggle";
 
 interface Props {
   page: "home" | "studio";
 }
 
-// Yellow event strip and the nav shared by the landing page and the studio.
+// Nav shared by the landing page and the studio.
 export default function SiteHeader({ page }: Props) {
   return (
     <header className="site-header">
-      <p className="strip">Built at HACKSTAGE / 12–13 December 2026 / Bucharest</p>
       <nav className="nav" aria-label="Main">
         <Link href="/" className="logo" aria-label="Off Beat home">
+          <span className="logo-mark" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
           Off Beat
         </Link>
         <ul className="nav-links">
@@ -24,15 +30,18 @@ export default function SiteHeader({ page }: Props) {
             <Link href="/#take-home">What you get</Link>
           </li>
         </ul>
-        {page === "home" ? (
-          <Link href="/studio" className="btn btn-primary">
-            Make clips
-          </Link>
-        ) : (
-          <Link href="/" className="btn">
-            Home
-          </Link>
-        )}
+        <div className="nav-actions">
+          <ThemeToggle />
+          {page === "home" ? (
+            <Link href="/studio" className="btn btn-primary">
+              Make clips
+            </Link>
+          ) : (
+            <Link href="/" className="btn">
+              Home
+            </Link>
+          )}
+        </div>
       </nav>
     </header>
   );
