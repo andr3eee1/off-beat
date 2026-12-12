@@ -126,12 +126,22 @@ def port_free(port: int, host: str = "127.0.0.1") -> bool:
 # -- commands ----------------------------------------------------------------
 
 
+def has_catalogue(env: Mapping[str, str]) -> bool:
+    """Whether SyncScout has songs here. Only then its model is worth the download."""
+    storage = Path(env.get("STORAGE_DIR") or REPO_ROOT / "storage")
+    return (storage / "catalogue" / "catalogue.json").is_file()
+
+
 def setup_steps(tools: dict[str, list[str]], env: Mapping[str, str], dev: bool):
     """(label, cmd, cwd) for every install / build step."""
     uv, pnpm = tools["uv"], tools["pnpm"]
     lyrics = env.get("OFFBEAT_LYRICS", "1") not in ("0", "false", "no")
     steps = [
-        ("api: uv sync", [*uv, "sync"], REPO_ROOT / "api"),
+        (
+            "api: uv sync",
+            [*uv, "sync", *(["--extra", "vibe"] if has_catalogue(env) else [])],
+            REPO_ROOT / "api",
+        ),
         (
             "audio: uv sync",
             [*uv, "sync", *(["--extra", "lyrics"] if lyrics else [])],

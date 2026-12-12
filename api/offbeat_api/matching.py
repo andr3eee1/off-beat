@@ -63,6 +63,16 @@ def embedder(name: str) -> vibe.Embedder:
         return _embedder
 
 
+def warm_up() -> None:
+    """Load the model before the first brief needs it, if this server has a catalogue."""
+    if not catalogues.index_path().is_file():
+        return
+    try:
+        embedder(vibe.Index.load(catalogues.index_path()).model).text("music")
+    except Exception as e:
+        log.warning("the vibe search will not be used: %s", e)
+
+
 def vibe_query(brief: dict) -> str:
     """A description of the song, the way CLAP's training captions are written."""
     moods = ", ".join(brief["moods"])
@@ -94,10 +104,10 @@ def vibe_scores(catalogue: Catalogue, brief: dict, make_embedder=embedder) -> di
 
 
 @cache
-def lyricscan():
-    """Audio's lyrics scan. Loaded by file: importing its package would need librosa."""
-    path = AUDIO_DIR / "offbeat_audio" / "lyricscan.py"
-    spec = importlib.util.spec_from_file_location("offbeat_lyricscan", path)
+def audio_module(name: str):
+    """One of audio's plain Python files. Loaded by file: its package would need librosa."""
+    path = AUDIO_DIR / "offbeat_audio" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"offbeat_audio_{name}", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -151,7 +161,7 @@ def lyrics_flags(track: Track, brief: dict, analysis: dict | None) -> list[dict]
         if track.vocals == "instrumental":
             return []
         return [flag("lyrics", "warn", "The lyrics could not be checked: listen before using it.")]
-    scan = lyricscan()
+    scan = audio_module("lyricscan")
     categories, words = scan.split_exclusions(excluded)
     hits = scan.scan_lyrics(lines, words=words, categories=categories)
     flags = []
