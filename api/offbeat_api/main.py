@@ -1,8 +1,10 @@
 """HTTP endpoints from contracts/api.md.
 
-For now every job runs on the mock pipeline (see mock.py). Clip files come
-from a folder of sample .mp4 files, since media is never committed: drop a
-few into `api/mock-clips/` or point MOCK_CLIPS_DIR at a folder.
+Jobs run on the real pipeline (pipeline.py: audio analysis, render, copy).
+With OFFBEAT_PIPELINE=mock they run on the mock pipeline instead (mock.py),
+which needs no ffmpeg or models. Mock clip files come from a folder of sample
+.mp4 files, since media is never committed: drop a few into `api/mock-clips/`
+or point MOCK_CLIPS_DIR at a folder.
 
 Run: `uv run uvicorn offbeat_api.main:app --reload --port 8000` inside `api/`.
 """
@@ -21,7 +23,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from . import mock
+from . import mock, pipeline
 
 AUDIO_EXTS = {".mp3", ".wav"}
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".mp4", ".mov"}
@@ -43,6 +45,19 @@ app.add_middleware(
 )
 
 store = mock.MockStore()
+_runner: pipeline.Pipeline | None = None
+
+
+def use_mock() -> bool:
+    return os.environ.get("OFFBEAT_PIPELINE", "real").lower() == "mock"
+
+
+def runner() -> pipeline.Pipeline:
+    """The real pipeline, created on first use so mock mode never touches storage."""
+    global _runner
+    if _runner is None:
+        _runner = pipeline.Pipeline()
+    return _runner
 
 
 def clips_dir() -> Path:
@@ -90,6 +105,15 @@ def create_job(
     if bad:
         raise HTTPException(422, f"unsupported media files: {bad}")
 
+    if not use_mock():
+        job = runner().create(
+            (audio.filename, audio.file),
+            [(m.filename, m.file) for m in media],
+            artist_name=artist_name,
+            track_title=track_title,
+        )
+        return runner().status(job)
+
     job = store.create(
         artist_name=artist_name,
         track_title=track_title,
@@ -98,16 +122,28 @@ def create_job(
     return mock.job_status(job)
 
 
-def get_or_404(job_id: str) -> mock.MockJob:
+def status_or_404(job_id: str) -> dict:
+    if not use_mock():
+        job = runner().get(job_id)
+        if job is None:
+            raise HTTPException(404, "job not found")
+        return runner().status(job)
     job = store.get(job_id)
     if job is None:
         raise HTTPException(404, "job not found")
-    return job
+    return mock.job_status(job)
 
 
 @app.get("/jobs/{job_id}")
 def get_job(job_id: str) -> dict:
-    return mock.job_status(get_or_404(job_id))
+    return status_or_404(job_id)
+
+
+def clip_file(clip_id: str) -> Path | None:
+    if not use_mock():
+        return runner().clip_path(clip_id)
+    samples = sample_files()
+    return sample_for(clip_id, samples) if samples else None
 
 
 def stream_mp4(request: Request, path: Path) -> Response:
@@ -133,33 +169,34 @@ def stream_mp4(request: Request, path: Path) -> Response:
 
 @app.api_route("/clips/{clip_id}", methods=["GET", "HEAD"])
 def get_clip(clip_id: str, request: Request) -> Response:
-    samples = sample_files()
-    if not samples:
-        return JSONResponse(
-            {"detail": f"no sample clips: add .mp4 files to {clips_dir()}"}, status_code=404
-        )
-    return stream_mp4(request, sample_for(clip_id, samples))
+    path = clip_file(clip_id)
+    if path is None or not path.is_file():
+        detail = "clip not found"
+        if use_mock():
+            detail = f"no sample clips: add .mp4 files to {clips_dir()}"
+        return JSONResponse({"detail": detail}, status_code=404)
+    return stream_mp4(request, path)
 
 
 @app.get("/jobs/{job_id}/export")
 def export_job(job_id: str) -> Response:
-    status = mock.job_status(get_or_404(job_id))
+    status = status_or_404(job_id)
     if status["status"] != "done":
         raise HTTPException(409, "job is not done yet")
 
-    samples = sample_files()
+    files = {c["id"]: clip_file(c["id"]) for c in status["clips"]}
     buf = io.BytesIO()
     # Stored, not deflated: mp4 does not shrink and this keeps export fast.
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
-        for clip in status["clips"]:
-            if samples:
-                zf.write(sample_for(clip["id"], samples), f"{clip['id']}.mp4")
+        for clip_id, path in files.items():
+            if path is not None:
+                zf.write(path, f"{clip_id}.mp4")
         copy = {
             "job_id": status["id"],
             "clips": [
                 {
                     "id": c["id"],
-                    "file": f"{c['id']}.mp4" if samples else None,
+                    "file": f"{c['id']}.mp4" if files[c["id"]] else None,
                     "template": c["template"],
                     "duration_sec": c["duration_sec"],
                     "caption": c["caption"],
