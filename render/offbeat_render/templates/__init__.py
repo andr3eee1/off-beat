@@ -36,8 +36,12 @@ class Clip:
 
 
 def with_poster(clip: Clip, analysis: dict) -> Clip:
-    """`clip` ending on a poster that starts on a downbeat (see `timeline.with_poster`)."""
+    """`clip` ending on a poster that starts on a downbeat (see `timeline.with_poster`).
+
+    A clip that would be nothing but the poster keeps no poster."""
     plan = poster_plan(clip.plan, downbeats(analysis))
+    if len(plan.cuts) < 3:
+        return clip
     info = {**clip.info, "poster_start": plan.cuts[-2]}
     return replace(clip, plan=plan, poster=True, info=info)
 

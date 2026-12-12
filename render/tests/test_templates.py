@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from conftest import ANALYSIS, frame_rgb, needs_ffmpeg, probe
-from offbeat_render.templates import make, registry, render
+from offbeat_render.templates import make, registry, render, with_poster
 from offbeat_render.templates.behind_the_scenes import DEFAULT_CAPTIONS
 from offbeat_render.timeline import MIN_SHOT
 
@@ -74,3 +74,11 @@ def test_drop_flash_lands_on_the_drop_frame(assets, tmp_path):
     before, flash = frame_rgb(out, f - 2, 0.5, 0.9), frame_rgb(out, f, 0.5, 0.9)
     assert max(before) - min(before) < 30  # gray build-up
     assert min(flash) > 200  # white
+
+
+def test_a_clip_never_becomes_only_the_poster():
+    clip = make("base", ANALYSIS, target_len=8.0)
+    assert with_poster(clip, ANALYSIS).poster
+    lone = make("base", {**ANALYSIS, "downbeats": [0.0, 8.0]}, target_len=8.0)
+    assert len(lone.plan.cuts) == 2
+    assert not with_poster(lone, {"downbeats": []}).poster
