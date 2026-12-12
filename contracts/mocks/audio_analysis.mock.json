@@ -1,0 +1,23 @@
+{
+  "duration_sec": 182.4,
+  "bpm": 124.0,
+  "beats": [0.48, 0.96, 1.45, 1.93, 2.41, 2.90, 3.38, 3.87],
+  "downbeats": [0.48, 2.41, 4.35, 6.29, 8.22, 10.16, 12.09, 14.03],
+  "sections": [
+    { "label": "intro", "start": 0.0, "end": 16.0 },
+    { "label": "verse", "start": 16.0, "end": 48.0 },
+    { "label": "chorus", "start": 48.0, "end": 78.0 },
+    { "label": "drop", "start": 78.0, "end": 94.0 }
+  ],
+  "hook": { "start": 48.0, "end": 63.5, "confidence": 0.94 },
+  "drops": [78.0, 142.0],
+  "lyrics": [
+    { "start": 48.0, "end": 51.2, "text": "Lights go down when the bass hits hard" },
+    { "start": 51.2, "end": 54.8, "text": "Running off beat in the boulevard" }
+  ],
+  "energy_per_sec": [
+    { "sec": 0, "energy": 0.22, "mood": "chill" },
+    { "sec": 48, "energy": 0.89, "mood": "hype" },
+    { "sec": 78, "energy": 0.97, "mood": "explosive" }
+  ]
+}

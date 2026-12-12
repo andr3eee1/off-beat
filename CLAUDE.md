@@ -1,0 +1,92 @@
+# Off Beat - HACKSTAGE
+
+AI application that analyzes music (beats, downbeats, hook/chorus, drops, timestamped lyrics, mood) and turns it into content:
+1. **Auto-Clips for Artists (Core / Live Demo):** 10+ beat-synced 9:16 clips + AI captions, hashtags, and a 2-week posting calendar.
+2. **Brand Track Matching (Bonus / After 18:00):** Match catalog tracks to a brand brief, 30/15/6s cuts, lyrics/rights check, license offer.
+
+## Repository Structure & Ownership
+The repo is structured by application component. Each agent owns its directory. **Do not modify another component's directory without coordinating in team chat first.**
+
+- `audio/` - **Role 1 (Audio):** Track analysis (`librosa` + Whisper). Input: audio file. Output: `contracts/audio_analysis.schema.json`.
+- `render/` - **Role 2 (Render):** Video generation (`ffmpeg` / Python). Input: audio analysis JSON + artist photos/clips. Output: 10+ MP4 clips (9:16, 1080x1920, 7-20s, cuts strictly on downbeats, 5 templates: POV lyrics, beat photo dump, drop transition, karaoke, behind the scenes). Target: 10 clips rendered in <60s.
+- `web/` - **Role 3 (Web):** Next.js frontend. Upload track + media, live job progress, 10-clip simultaneous grid, AI copy/calendar view, `.zip` export.
+- `api/` - **Role 4 (API + AI):** FastAPI orchestrator (`upload -> audio -> render -> LLM copy/hashtags/calendar`), demo deployment, and post-18:00 brand matching bonus.
+- `contracts/` - Shared data schemas, API spec, and mock JSON fixtures.
+
+## Tech Stack & Tooling
+- **Python:** Python 3.11+, `uv` for dependency management, `ruff` for linting/formatting.
+- **Web:** Node 20+, `pnpm`, Next.js.
+- **Secrets:** Never commit keys. Use `.env` locally (gitignored) and GitHub Secrets in CI/deploy.
+- **License:** None (All rights reserved).
+
+## Workflow Rules
+1. **Work against mocks first:** Until upstream/downstream components are ready, develop and test against `contracts/mocks/`.
+2. **Contracts are law:** Any schema or endpoint change must be updated in `contracts/` and announced to the team first.
+3. **Git discipline:** One feature branch per task, small PRs into `main`, merge frequently.
+4. **No plan docs in repo:** Role prompts and hackathon schedules stay outside git.
+5. **No AI attribution:** commits, PRs, issues and code comments never mention AI tools. No `Co-Authored-By` trailers, no "Generated with ..." lines, no session links. Write every message as the human author would.
+
+## Owners
+GitHub usernames, so agents know whom to @mention.
+
+| Area | Folder | Owner |
+|---|---|---|
+| Audio | `audio/` | `@andr3eee1` |
+| Render | `render/` | `@Tibi201` |
+| Web | `web/` | `@spdvla` |
+| API + AI | `api/` | `@GreenBud4623` |
+
+## GitHub Issues and the Project board
+All work is tracked as GitHub Issues on the project board **"Off Beat - HACKSTAGE"**. The board is the single source of truth for who is doing what.
+
+Board column: **Status** (Todo, In progress, Blocked, In review, Done).
+
+Labels carry everything else: area (`area:audio`, `area:render`, `area:web`, `area:api`), priority (`P0` = needed for the live demo, `P1` = nice to have, `P2` = bonus after 18:00), size (`size:S` ~1h, `size:M` ~3h, `size:L` ~6h), plus `contract`, `gemini-review` and `blocked`.
+
+How to change an issue's Status from the terminal is in the section "Moving cards on the board" below (filled in once the board exists).
+
+### Every time you start work
+1. `gh issue list --label contract --state open` - read every open contract change first.
+2. `gh issue list --assignee @me --state open` - pick the highest-priority issue (P0 before P1 before P2) that is not blocked.
+3. Move it to **In progress** on the board and comment `Started`.
+4. Create a branch named `<issue-number>-<short-name>`, e.g. `12-hook-detection`.
+
+### While working
+- Stay inside your area's folder. If you need a change elsewhere, comment on that area's issue and @mention its owner; do not edit their folder.
+- If you are blocked by another area: add the `blocked` label, set Status to **Blocked**, comment what you are waiting for (link the issue), then pick another task.
+- Need a new task? Open an issue with the Task template, the right `area:` and priority labels, and add it to the board.
+
+### Breaking work down
+The starting issues are the big milestones for each area. Break them down yourself as you go:
+- **Small steps (under ~1h):** keep them as a checklist in the issue body (`- [ ] step`) and tick them off as you finish. Edit with `gh issue edit <n> --body-file <file>`.
+- **Real sub-tasks (~1h or more, or work someone else might pick up):** create a sub-issue under the milestone, with the same `area:` label and a priority label:
+  ```
+  NEW=$(gh issue create --title "<Area>: <task>" --body "<goal + done when>" --label "area:<area>,P0,size:S" --assignee @me | grep -o '[0-9]*$')
+  ID=$(gh api repos/andr3eee1/off-beat/issues/$NEW -q .id)
+  gh api repos/andr3eee1/off-beat/issues/<parent>/sub_issues -F sub_issue_id=$ID
+  ```
+- **Bugs and follow-ups** you find in your own area: open them right away as issues instead of keeping them in your head, so the board stays the truth.
+- Never create issues in another area for someone else; comment on their issue and @mention the owner instead.
+
+### Finishing
+1. Open a small PR into `main` using the PR template; its description starts with `Closes #<issue>`.
+2. Say in the PR what is now ready for other areas and how to call it.
+3. Move the issue to **In review**. It moves to **Done** when the PR is merged.
+4. CI must pass before merging. Merge often; do not sit on a branch for hours.
+
+## Talking to the other agents
+The four agents run on four different machines and only meet through GitHub:
+- **Contract changes:** never change a file in `contracts/` silently. Open an issue with the Contract change template (label `contract`), @mention every affected owner, update the mock in the same PR, and wait for an OK in the issue or in team chat.
+- **Questions or requests for another area:** comment on that area's issue and @mention the owner.
+- **Handoffs:** the PR description is the handoff note. Read the merged PRs of the areas you depend on before integrating.
+- Anything urgent goes through the humans in team chat; agents only see GitHub when they next check.
+
+## Gemini review
+Add the label `gemini-review` to PRs that change a contract or integrate two areas. The team lead runs a Gemini review on them and posts the result as a PR comment. Address it before merging.
+
+## Commands
+- Python lint and format: `uvx ruff check .` and `uvx ruff format .`
+- Python tests: `uv run pytest`
+- Contracts check: `uvx check-jsonschema --schemafile contracts/<name>.schema.json contracts/mocks/<name>.mock.json`
+- Web (once created): `pnpm install`, `pnpm dev`, `pnpm lint`, `pnpm build` inside `web/`
+- Never commit `.env`, media files (`*.mp3`, `*.wav`, `*.mp4`) or generated output.

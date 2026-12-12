@@ -1,0 +1,20 @@
+[project]
+name = "off-beat"
+version = "0.1.0"
+description = "Off Beat - HACKSTAGE 2026"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["ruff>=0.8", "pytest>=8"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["web"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["audio", "render", "api"]

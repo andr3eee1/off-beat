@@ -1,0 +1,29 @@
+{
+  "id": "job_mock_001",
+  "status": "done",
+  "progress": 100,
+  "error": null,
+  "clips": [
+    {
+      "id": "clip_01",
+      "template": "pov_lyrics",
+      "url": "/clips/clip_01",
+      "duration_sec": 12.4,
+      "caption": "POV: you hear the hook at 2AM and can't sleep.",
+      "hashtags": ["#newmusic", "#indieartist", "#fyp"]
+    },
+    {
+      "id": "clip_02",
+      "template": "drop_transition",
+      "url": "/clips/clip_02",
+      "duration_sec": 9.6,
+      "caption": "Wait for the drop at 0:04.",
+      "hashtags": ["#beatdrop", "#musicpromo", "#reels"]
+    }
+  ],
+  "calendar": [
+    { "day": 1, "clip_id": "clip_01", "platform": "tiktok", "best_time": "19:00" },
+    { "day": 2, "clip_id": "clip_02", "platform": "instagram_reels", "best_time": "18:30" }
+  ],
+  "export_zip_url": "/jobs/job_mock_001/export"
+}

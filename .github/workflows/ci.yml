@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Lint
+        run: uvx ruff check .
+      - name: Format
+        run: uvx ruff format --check .
+
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Mocks match their schemas
+        run: |
+          uvx check-jsonschema --schemafile contracts/audio_analysis.schema.json contracts/mocks/audio_analysis.mock.json
+          uvx check-jsonschema --schemafile contracts/job_status.schema.json contracts/mocks/job_status.mock.json
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip until the web app exists
+        if: hashFiles('web/package.json') == ''
+        working-directory: .
+        run: echo "web/package.json not found, skipping"
+      - uses: pnpm/action-setup@v4
+        if: hashFiles('web/package.json') != ''
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        if: hashFiles('web/package.json') != ''
+        with:
+          node-version-file: .nvmrc
+      - if: hashFiles('web/package.json') != ''
+        run: pnpm install
+      - if: hashFiles('web/package.json') != ''
+        run: pnpm lint
+      - if: hashFiles('web/package.json') != ''
+        run: pnpm build

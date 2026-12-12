@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AudioAnalysis",
+  "type": "object",
+  "required": ["duration_sec", "bpm", "beats", "downbeats", "sections", "hook", "drops", "lyrics", "energy_per_sec"],
+  "properties": {
+    "duration_sec": { "type": "number" },
+    "bpm": { "type": "number" },
+    "beats": { "type": "array", "items": { "type": "number" } },
+    "downbeats": { "type": "array", "items": { "type": "number" } },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["label", "start", "end"],
+        "properties": {
+          "label": { "type": "string", "enum": ["intro", "verse", "pre_chorus", "chorus", "bridge", "drop", "outro"] },
+          "start": { "type": "number" },
+          "end": { "type": "number" }
+        }
+      }
+    },
+    "hook": {
+      "type": "object",
+      "required": ["start", "end", "confidence"],
+      "properties": {
+        "start": { "type": "number" },
+        "end": { "type": "number" },
+        "confidence": { "type": "number" }
+      }
+    },
+    "drops": { "type": "array", "items": { "type": "number" } },
+    "lyrics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start", "end", "text"],
+        "properties": {
+          "start": { "type": "number" },
+          "end": { "type": "number" },
+          "text": { "type": "string" }
+        }
+      }
+    },
+    "energy_per_sec": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["sec", "energy", "mood"],
+        "properties": {
+          "sec": { "type": "integer" },
+          "energy": { "type": "number", "minimum": 0, "maximum": 1 },
+          "mood": { "type": "string" }
+        }
+      }
+    }
+  }
+}

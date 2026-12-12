@@ -1,0 +1,33 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.uv/
+.ruff_cache/
+.pytest_cache/
+
+# Node / Next.js
+node_modules/
+web/.next/
+web/out/
+.pnpm-store/
+
+# Media / Runtime artifacts
+storage/
+uploads/
+outputs/
+*.mp3
+*.wav
+*.mp4
+*.zip
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JobStatus",
+  "type": "object",
+  "required": ["id", "status", "progress", "clips"],
+  "properties": {
+    "id": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": ["queued", "analyzing", "rendering", "generating_copy", "done", "failed"]
+    },
+    "progress": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "error": { "type": ["string", "null"] },
+    "clips": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "template", "url", "duration_sec", "caption", "hashtags"],
+        "properties": {
+          "id": { "type": "string" },
+          "template": {
+            "type": "string",
+            "enum": ["pov_lyrics", "photo_dump", "drop_transition", "karaoke", "behind_the_scenes"]
+          },
+          "url": { "type": "string" },
+          "duration_sec": { "type": "number" },
+          "caption": { "type": "string" },
+          "hashtags": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "calendar": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["day", "clip_id", "platform", "best_time"],
+        "properties": {
+          "day": { "type": "integer", "minimum": 1, "maximum": 14 },
+          "clip_id": { "type": "string" },
+          "platform": { "type": "string", "enum": ["tiktok", "instagram_reels"] },
+          "best_time": { "type": "string" }
+        }
+      }
+    },
+    "export_zip_url": { "type": ["string", "null"] }
+  }
+}
