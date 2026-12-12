@@ -99,6 +99,18 @@ def test_empty_and_odd_lines():
     ]
 
 
+def test_overlapping_custom_word_is_not_a_second_hit():
+    hits = scan_lyrics([line(0, 2, "un pahar  cu  vin")], words=["vin", "pahar"])
+    assert cats(hits) == [("alcohol", "pahar"), ("alcohol", "cu  vin")]
+
+
+def test_wordy_exclusions_map_to_categories():
+    assert split_exclusions(["nothing about alcohol or drugs", "no drug references"]) == (
+        ["alcohol", "drugs"],
+        [],
+    )
+
+
 def test_split_exclusions():
     assert split_exclusions(["Alcohol", "droguri", "sea salt", "Alcool", " ", "Sea  Salt"]) == (
         ["alcohol", "drugs"],

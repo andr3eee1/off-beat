@@ -48,7 +48,7 @@ CATEGORY_WORDS: dict[str, tuple[str, ...]] = {
         r"berea",
         r"berii",
         r"beri",
-        r"(?:cu|de|un|sticla) vin",  # "vin" alone is usually "I come"
+        r"(?:cu|de|un|sticla)\s+vin",  # "vin" alone is usually "I come"
         r"vinul",
         r"vinului",
         r"vinuri(le|lor)?",
@@ -175,6 +175,8 @@ def _word_regex(patterns: Iterable[str]) -> re.Pattern[str] | None:
 def split_exclusions(terms: Iterable[str]) -> tuple[list[str], list[str]]:
     """Split a brief's lyric exclusions into built-in categories and literal words.
 
+    A term that names a category anywhere ("alcohol or drugs", "drug references") maps
+    to those categories; any other term is a literal word or phrase.
     ["alcohol", "droguri", "sea salt"] -> (["alcohol", "drugs"], ["sea salt"])
     """
     cats: list[str] = []
@@ -183,13 +185,17 @@ def split_exclusions(terms: Iterable[str]) -> tuple[list[str], list[str]]:
         key = " ".join(normalize(term).split())
         if not key:
             continue
-        cat = CATEGORY_ALIASES.get(key)
-        if cat:
+        found = [cat for alias, cat in CATEGORY_ALIASES.items() if _has_phrase(key, alias)]
+        for cat in found:
             if cat not in cats:
                 cats.append(cat)
-        elif key not in words:
+        if not found and key not in words:
             words.append(key)
     return cats, words
+
+
+def _has_phrase(text: str, phrase: str) -> bool:
+    return re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text) is not None
 
 
 def scan_lyrics(
@@ -238,12 +244,12 @@ def scan_lyrics(
         norm = normalize(text)
         start = float(line.get("start", 0.0))
         end = max(start, float(line.get("end", start)))
-        seen: set[tuple[int, int]] = set()
+        taken: list[tuple[int, int]] = []
         for cat, rx in checks:
             for m in rx.finditer(norm):
-                if m.span() in seen:
+                if any(m.start() < e and s < m.end() for s, e in taken):
                     continue  # one hit per word, the first category wins
-                seen.add(m.span())
+                taken.append(m.span())
                 word = text[m.start() : m.end()] if len(norm) == len(text) else m.group(0)
                 mid = (m.start() + m.end()) / 2 / max(len(norm), 1)
                 hits.append(
