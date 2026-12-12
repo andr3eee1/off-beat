@@ -59,7 +59,7 @@ def test_no_shot_is_shorter_than_min_shot():
     assert with_cuts(frame, [], [2.0, 4.0, 6.0, 8.0, 10.0]).cuts == [0.0, 4.0, 8.0, 12.0]
 
 
-@pytest.mark.parametrize(("bar", "want"), [(2.0, 2.0), (1.0, 2.0), (0.8, 1.6), (3.0, 3.0)])
+@pytest.mark.parametrize(("bar", "want"), [(2.0, 2.0), (1.0, 2.0), (0.9, 1.8), (3.0, 3.0)])
 def test_the_poster_starts_on_a_downbeat_near_two_seconds_from_the_end(bar, want):
     bars = [i * bar for i in range(40)]
     plan = plan_cuts(bars, 0.0, 12.0)
