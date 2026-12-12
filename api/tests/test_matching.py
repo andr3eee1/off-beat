@@ -67,7 +67,7 @@ def test_example_brief():
         {
             "kind": "licence",
             "severity": "block",
-            "detail": "Exclusive licence for beer in RO until 2027-06-30.",
+            "detail": "Exclusive licence for beer in Romania until 2027-06-30.",
         },
         {
             "kind": "lyrics",
