@@ -30,6 +30,9 @@ Other settings come from the environment or `.env`: `STORAGE_DIR`,
 `OFFBEAT_LYRICS=0` (skip Whisper, faster), `OFFBEAT_FACES=0` (plain centre crop),
 `OFFBEAT_MAX_JOBS`, `OFFBEAT_LLM=0`.
 
+Jobs are saved in `STORAGE_DIR`. After a restart, an open results page keeps working and
+an interrupted job continues by itself. This does not apply to `--mock`.
+
 ## Before the demo
 
 1. On the demo machine: `git pull`, then run with `--check` twice.

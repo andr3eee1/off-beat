@@ -120,6 +120,7 @@ def write_copy(
     """
     fallback = fallback_copy(clips, analysis, artist_name, track_title, windows)
     if not clips or not llm_enabled(client):
+        log.warning("captions are written without the LLM (no ANTHROPIC_API_KEY or OFFBEAT_LLM=0)")
         return fallback
     try:
         answer = ask_llm(clips, analysis, artist_name, track_title, windows or {}, client)
