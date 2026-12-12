@@ -14,7 +14,8 @@ with some build-up before it, high energy, whole 4-bar phrases, starting on a se
 boundary, not ending in the middle of a sung line, and a length close to nominal.
 
 A track too short for a length gets its longest downbeat-to-downbeat span with
-`"short": true`. A track with fewer than two downbeats gets no segments at all.
+`"short": true`. A track with fewer than two downbeats, or a length shorter than one
+bar, gets no segment for that length.
 
     python -m offbeat_audio.adsegments analysis.json
     python -m offbeat_audio.adsegments analysis.json --lengths 30 15
@@ -136,7 +137,8 @@ def _segment(t: _Track, i: int, j: int, contains: list[str], short: bool) -> dic
 
 
 def pick_segment(analysis: dict, length: float) -> dict | None:
-    """Best segment of about `length` seconds, or None with fewer than two downbeats."""
+    """Best segment of about `length` seconds; None with fewer than two downbeats or a
+    length shorter than one bar."""
     t = analysis if isinstance(analysis, _Track) else _Track(analysis)
     db = t.downbeats
     if len(db) < 2:
@@ -158,6 +160,8 @@ def pick_segment(analysis: dict, length: float) -> dict | None:
             for j in range(i + 1, len(db))
             if db[j] - db[i] <= length + END_OVER_SEC
         ]
+        if not spans:  # even one bar is longer than the slot
+            return None
         i, j = max(spans, key=lambda p: (db[p[1]] - db[p[0]], t.mean_energy(db[p[0]], db[p[1]])))
         return _segment(t, i, j, t.holds_key(db[i], db[j]), short=True)
 

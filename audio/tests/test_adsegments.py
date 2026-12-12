@@ -91,6 +91,12 @@ def test_short_track():
     assert not pick_segment(a, 15)["short"]
 
 
+def test_length_shorter_than_a_bar():
+    a = grid(bpm=60.0, hook={"start": 8.0, "end": 24.0, "confidence": 0.9})  # 4 s bars
+    assert pick_segment(a, 1) is None
+    assert list(pick_segments(a, [1, 6])) == ["6"]
+
+
 def test_too_few_downbeats():
     a = grid(duration=1.0)
     assert len(a["downbeats"]) == 1
