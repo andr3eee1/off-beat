@@ -105,17 +105,122 @@ def is_image(path: Path) -> bool:
     return path.suffix.lower() in IMAGE_EXTS
 
 
+FILL, FIT, SPLIT = "fill", "fit", "split"
+STRIP_H = HEIGHT // 3  # one third of the picture per person in a split
+STRIP_ASPECT = WIDTH / STRIP_H
+FACE_ROW = 0.35  # a focused face sits this far down its crop
+FILL_FACE = 0.12  # a face smaller than this share of the picture height is zoomed in on
+STRIP_FACE = 0.3  # the same in a split strip
+MAX_ZOOM = 1.5
+PUNCH = 0.08  # the picture starts this much zoomed in after a cut ...
+PUNCH_FRAMES = 6  # ... and settles back over this many frames
+
+
+@dataclass(frozen=True)
+class Focus:
+    """Where a person is in a video frame: centre and face height as fractions of it."""
+
+    x: float
+    y: float
+    size: float
+
+
 @dataclass(frozen=True)
 class Shot:
-    """One segment's media file; a video starts `offset` seconds into the file."""
+    """One segment's media file; a video starts `offset` seconds into the file.
+
+    `layout` says how a video fills the 9:16 picture:
+    - fill: cropped to 9:16, on `focus[0]` if given, else on the middle.
+    - fit: the whole frame across the middle, on a blurred copy of itself.
+    - split: three strips stacked, one per `focus` (a strip without focus shows the whole frame).
+    """
 
     path: Path
     offset: float = 0.0
+    layout: str = FILL
+    focus: tuple[Focus, ...] = ()
 
 
 def as_shot(item: Path | str | Shot) -> Shot:
     """A plain path is a shot from the start of the file."""
     return item if isinstance(item, Shot) else Shot(Path(item))
+
+
+def _zoom(size: float, target: float) -> float:
+    """Zoom that brings a face of height `size` up to `target`, within 1..MAX_ZOOM."""
+    return round(min(MAX_ZOOM, max(1.0, target / max(size, 1e-3))), 3)
+
+
+def _crop_on(f: Focus | None, aspect: float, target: float) -> str:
+    """crop filter for a window of `aspect` (w/h) around `f`, as tall as the zoom allows.
+
+    The window is as tall as the video (or as wide, if `aspect` is wider than the
+    video) divided by the zoom, and never leaves the frame.
+    """
+    if f is None:
+        h = f"min(ih,iw/{aspect:.4f})"
+        return f"crop=w='{h}*{aspect:.4f}':h='{h}'"
+    z = _zoom(f.size, target)
+    h = f"min(ih,iw/{aspect:.4f})/{z}"
+    x = f"clip({f.x:.4f}*iw-ow/2,0,iw-ow)"
+    y = f"clip({f.y:.4f}*ih-oh*{FACE_ROW},0,ih-oh)"
+    return f"crop=w='{h}*{aspect:.4f}':h='{h}':x='{x}':y='{y}'"
+
+
+def layout_filter(i: int, shot: Shot) -> str:
+    """Filter graph from the trimmed video `[s{i}]` to the 1080x1920 picture `[v{i}]`."""
+    cover = f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,crop={WIDTH}:{HEIGHT}"
+    if shot.layout == FIT:
+        return (
+            f"[s{i}]split[b{i}][f{i}];"
+            # blur a small copy: far cheaper than blurring at full size, looks the same
+            f"[b{i}]scale={WIDTH // 4}:{HEIGHT // 4}:force_original_aspect_ratio=increase,"
+            f"crop={WIDTH // 4}:{HEIGHT // 4},boxblur=10:2,eq=brightness=-0.12,"
+            f"scale={WIDTH}:{HEIGHT}[bg{i}];"
+            f"[f{i}]scale={WIDTH}:-2[fg{i}];"
+            f"[bg{i}][fg{i}]overlay=0:(H-h)/2,setsar=1[v{i}]"
+        )
+    if shot.layout == SPLIT:
+        focus: list[Focus | None] = list(shot.focus[:3])
+        if len(focus) < 3:
+            # lead on top, the whole stage in the middle, the others below
+            focus = [*focus[:1], None, *focus[1:]]
+        focus = (focus + [None] * 3)[:3]
+        names = "".join(f"[p{i}_{k}]" for k in range(3))
+        parts = [f"[s{i}]split=3{names}"]
+        for k, f in enumerate(focus):
+            parts.append(
+                f"[p{i}_{k}]{_crop_on(f, STRIP_ASPECT, STRIP_FACE)},"
+                f"scale={WIDTH}:{STRIP_H}[q{i}_{k}]"
+            )
+        stack = "".join(f"[q{i}_{k}]" for k in range(3))
+        parts.append(f"{stack}vstack=inputs=3,setsar=1[v{i}]")
+        return ";".join(parts)
+    if shot.focus:
+        crop = _crop_on(shot.focus[0], WIDTH / HEIGHT, FILL_FACE)
+        return f"[s{i}]{crop},scale={WIDTH}:{HEIGHT},setsar=1[v{i}]"
+    return f"[s{i}]{cover},setsar=1[v{i}]"
+
+
+def punch_filter(punches: dict[int, float], fps: int = FPS) -> str | None:
+    """zoompan that starts zoomed in by `punches[frame]` at each frame and eases back.
+
+    The zoom only changes the picture, never the timing: one frame in, one frame out.
+    """
+    terms = [
+        f"{p}*between(in,{f},{f + PUNCH_FRAMES - 1})*pow(1-(in-{f})/{PUNCH_FRAMES},2)"
+        for f, p in sorted(punches.items())
+        if p > 0
+    ]
+    if not terms:
+        return None
+    z = "1+" + "+".join(terms)
+    return f"zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={WIDTH}x{HEIGHT}:fps={fps}"
+
+
+def default_punches(plan: ClipPlan) -> dict[int, float]:
+    """A small punch on every cut inside the clip (not on its first frame)."""
+    return dict.fromkeys(plan.frames[1:-1], PUNCH)
 
 
 def _ffmpeg() -> str:
@@ -133,11 +238,14 @@ def build_command(
     preset: str = "veryfast",
     overlay: str | None = None,
     threads: int | None = None,
+    punches: dict[int, float] | None = None,
 ) -> list[str]:
     """ffmpeg command that renders `plan` with `media` cycled over its segments.
 
     `overlay` is an optional filter chain (e.g. drawtext) applied to the
     concatenated video. Its frame counter `n` and time `t` start at the clip start.
+    `punches` (frame -> zoom) are zoom punches on cuts, under the overlay; None
+    means `default_punches`, {} none.
     `threads` caps the filter and encoder threads, so several clips rendering at
     once share the CPU instead of each spawning one thread per core.
     """
@@ -168,13 +276,15 @@ def build_command(
             if shot.offset > 0:
                 cmd += ["-ss", f"{shot.offset:.3f}"]
             cmd += ["-stream_loop", "-1", "-i", str(path)]
-            filters.append(f"{fit}fps={plan.fps},trim=end_frame={n},setpts=PTS-STARTPTS[v{i}]")
+            filters.append(f"[{i}:v]fps={plan.fps},trim=end_frame={n},setpts=PTS-STARTPTS[s{i}]")
+            filters.append(layout_filter(i, shot))
 
     a = len(seg_frames)
     cmd += ["-ss", f"{plan.start:.3f}", "-t", f"{plan.duration:.3f}", "-i", str(audio)]
 
     concat_in = "".join(f"[v{i}]" for i in range(a))
-    post = f"{overlay}," if overlay else ""
+    punch = punch_filter(default_punches(plan) if punches is None else punches, plan.fps)
+    post = "".join(f"{f}," for f in (punch, overlay) if f)
     filters.append(f"{concat_in}concat=n={a}:v=1:a=0,{post}format=yuv420p[v]")
 
     cmd += [
@@ -217,12 +327,13 @@ def render_clip(
     preset: str = "veryfast",
     overlay: str | None = None,
     threads: int | None = None,
+    punches: dict[int, float] | None = None,
 ) -> dict:
     """Render one clip and return a summary of what was written."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     cmd = build_command(
-        plan, Path(audio), [as_shot(m) for m in media], out, preset, overlay, threads
+        plan, Path(audio), [as_shot(m) for m in media], out, preset, overlay, threads, punches
     )
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:

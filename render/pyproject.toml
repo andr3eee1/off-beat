@@ -5,6 +5,7 @@ description = "Off Beat clip rendering: beat-synced 9:16 clips with ffmpeg"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=2.4.6",
+    "opencv-python-headless>=4.10",
 ]
 
 [dependency-groups]

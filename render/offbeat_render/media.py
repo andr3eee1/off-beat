@@ -21,6 +21,13 @@ A video of the artist (every video not tagged `other`) is never shown out of
 its own timeframe while someone sings: outside its timeframe it only fills
 segments no lyric overlaps. Videos of someone else go anywhere. A segment with
 nothing allowed falls back to the old choice.
+
+Wide videos are cut like a multi-camera edit (see people.py for who is where).
+While someone sings, the segment is cropped on the largest face, the lead. In
+between, each template cycles through its own `LAYOUTS`: a crop on another
+person than the last shot showed, the whole frame on a blurred background, or a
+three-way split of the people on stage. A shot with nobody found in it shows
+the whole frame. Videos without people info keep the centre crop.
 """
 
 from __future__ import annotations
@@ -32,10 +39,23 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from offbeat_render.pipeline import FPS, Shot, is_image
+from offbeat_render.people import People
+from offbeat_render.pipeline import FILL, FIT, FPS, SPLIT, Focus, Shot, is_image
 
 PHOTOS_FIRST = {"photo_dump"}
 FIT_SLACK = 0.05  # seconds a synced video may fall short at the end of a segment
+PERSON = "person"  # fill, cropped on someone other than the last shot showed
+# what a template's wide-video segments show when nobody sings, in turn
+LAYOUTS = {
+    "pov_lyrics": [PERSON, FIT],
+    "karaoke": [FIT, PERSON],
+    "drop_transition": [PERSON, SPLIT, PERSON, FIT],
+    "behind_the_scenes": [PERSON, FIT, PERSON, SPLIT],
+    "base": [SPLIT, PERSON, FIT, PERSON],
+}
+DEFAULT_LAYOUTS = [PERSON, FIT]
+SPLIT_ASPECT = 1.69  # a split strip needs a frame about this wide
+OTHER_SPOT = 0.12  # a person this far (share of the width) from the last focus is someone else
 
 
 @dataclass
@@ -50,6 +70,7 @@ class Placement:
     sync: dict[Path, float] = field(default_factory=dict)
     others: set[Path] = field(default_factory=set)
     vocals: list[tuple[float, float]] = field(default_factory=list)
+    people: dict[Path, People] = field(default_factory=dict)
 
     def sung(self, a: float, b: float) -> bool:
         return any(v0 < b and v1 > a for v0, v1 in self.vocals)
@@ -60,6 +81,36 @@ class Placement:
         if at is None or length is None:
             return False
         return a - at >= 0 and b - at <= length + FIT_SLACK
+
+
+def _focus(f) -> Focus:
+    return Focus(f.x, f.y, f.size)
+
+
+def frame_shot(
+    path: Path,
+    offset: float,
+    seconds: float,
+    people: People,
+    want: str,
+    sung: bool,
+    last: Focus | None,
+    rng: random.Random,
+) -> Shot:
+    """Layout and focus for a segment of a wide video, from who is in it at that moment."""
+    faces = people.at(offset + seconds / 2)
+    if not faces:
+        return Shot(path, offset, FIT)
+    if sung:
+        return Shot(path, offset, FILL, (_focus(faces[0]),))
+    if want == SPLIT and len(faces) >= 2 and people.aspect >= SPLIT_ASPECT:
+        return Shot(path, offset, SPLIT, tuple(_focus(f) for f in faces[:3]))
+    if want == FIT:
+        return Shot(path, offset, FIT)
+    # someone else than the last shot showed, the band before the lead
+    others = [f for f in faces if last is None or abs(f.x - last.x) > OTHER_SPOT]
+    pick = rng.choice(others[1:] or others or faces)
+    return Shot(path, offset, FILL, (_focus(pick),))
 
 
 def probe_duration(path: Path) -> float | None:
@@ -119,16 +170,20 @@ def pick_shots(
         rng = random.Random(name)
         shots: list[Shot] = []
         frame = 0
+        styles = LAYOUTS.get(template, DEFAULT_LAYOUTS)
+        free_k = 0  # wide-video segments nobody sings in, so far
         for k, frames in enumerate(seg_frames):
             pool = _pool(template, k, len(seg_frames), photos, videos)
             prev = shots[-1].path if shots else None
             in_time: list[Path] = []
+            sung = False
             if start is not None:
                 a = start + frame / fps
                 b = a + frames / fps
                 in_time = [m for m in pool if place.fits(m, a, b, durations.get(m))]
                 free = pool
-                if place.sung(a, b):
+                sung = place.sung(a, b)
+                if sung:
                     # the artist out of sync while someone sings looks wrong
                     free = [m for m in pool if is_image(m) or m in place.others]
                 if in_time and all(m == prev for m in in_time):
@@ -156,6 +211,13 @@ def pick_shots(
             elif not is_image(path) and length:
                 room = length - frames / fps
                 offset = round(rng.uniform(0.0, room), 3) if room > 0 else 0.0
-            shots.append(Shot(path, offset))
+            people = place.people.get(path)
+            if people is None or is_image(path):
+                shots.append(Shot(path, offset))
+                continue
+            want = PERSON if sung else styles[free_k % len(styles)]
+            free_k += 0 if sung else 1
+            last = shots[-1].focus[0] if shots and shots[-1].focus else None
+            shots.append(frame_shot(path, offset, frames / fps, people, want, sung, last, rng))
         picked[name] = shots
     return picked

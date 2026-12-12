@@ -18,7 +18,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from offbeat_render.pipeline import FPS, MIN_LEN, ClipPlan, plan_cuts, render_clip
+from offbeat_render.pipeline import (
+    FPS,
+    MIN_LEN,
+    ClipPlan,
+    default_punches,
+    plan_cuts,
+    render_clip,
+)
 
 NAME = "drop_transition"
 MIN_GAP_FRAMES = 4
@@ -26,6 +33,7 @@ MIN_BUILD = 4.0
 MIN_AFTER = 3.0
 FLASH_FRAMES = 6
 BUILD_BRIGHTNESS = -1.5
+DROP_PUNCH = 0.18  # the drop cut zooms in harder than the others, under the flash
 
 
 @dataclass(frozen=True)
@@ -140,6 +148,11 @@ def overlay(dp: DropPlan) -> str:
     return ",".join(filters)
 
 
+def punches(dp: DropPlan) -> dict[int, float]:
+    """The usual punch on every cut, and a harder one on the drop."""
+    return {**default_punches(dp.clip), dp.drop_frame: DROP_PUNCH}
+
+
 def render(
     analysis: dict,
     audio: Path,
@@ -152,7 +165,9 @@ def render(
 ) -> dict:
     """Render one drop_transition clip and return the render summary."""
     dp = plan(analysis, target_len=target_len, build=build, drop=drop)
-    result = render_clip(dp.clip, audio, media, out, overlay=overlay(dp), threads=threads)
+    result = render_clip(
+        dp.clip, audio, media, out, overlay=overlay(dp), threads=threads, punches=punches(dp)
+    )
     result["template"] = NAME
     result["drop"] = dp.drop
     result["drop_frame"] = dp.drop_frame
