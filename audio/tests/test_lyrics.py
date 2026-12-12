@@ -1,5 +1,7 @@
 import json
+import sys
 from pathlib import Path
+from types import SimpleNamespace as NS
 
 import jsonschema
 import numpy as np
@@ -116,7 +118,6 @@ def test_stock_phrase_line_dropped(text):
 
 
 def test_stock_phrase_segment_dropped_before_word_cleaning(monkeypatch):
-    from types import SimpleNamespace as NS
 
     def seg(text, words):
         return NS(
@@ -133,7 +134,7 @@ def test_stock_phrase_segment_dropped_before_word_cleaning(monkeypatch):
         seg(" Hold me close", [(3.0, 3.3, " Hold", 0.9), (3.3, 3.6, " me", 0.9)]),
     ]
     model = NS(transcribe=lambda audio, **kw: (iter(segments), None))
-    monkeypatch.setattr(lyrics, "_load_model", lambda name: model)
+    monkeypatch.setattr(lyrics, "_load_model", lambda name, device: model)
     words, starts = lyrics.transcribe_words(np.zeros(16000, dtype=np.float32), 16000)
     assert [w.text for w in words] == [" Hold", " me"]
     assert starts == {3.0}
@@ -203,3 +204,97 @@ def test_analyze_fills_lyrics(monkeypatch):
     jsonschema.validate(out, SCHEMA)
     assert out["lyrics"] == [{"start": 1.0, "end": 1.5, "text": "hello"}]
     assert analyze(y, SR)["lyrics"] == []
+
+
+# ---------- GPU / CPU choice (#75) ----------
+
+
+def _segment(text, start):
+    return NS(
+        text=text,
+        no_speech_prob=0.0,
+        compression_ratio=0.6,
+        avg_logprob=-0.4,
+        words=[NS(start=start, end=start + 0.3, word=text, probability=0.9)],
+    )
+
+
+class FakeWhisper:
+    """Records which devices were loaded; a device in `broken` fails like a GPU without
+    the CUDA libraries: loading works, the error comes while reading the segments."""
+
+    def __init__(self, monkeypatch, cuda_devices: int, broken: tuple[str, ...] = ()):
+        self.loaded: list[str] = []
+        self.broken = broken
+        monkeypatch.setitem(
+            sys.modules, "ctranslate2", NS(get_cuda_device_count=lambda: cuda_devices)
+        )
+        monkeypatch.setattr(lyrics, "_GPU_FAILED", False)
+        monkeypatch.setattr(lyrics, "_load_model", self.load)
+
+    def load(self, name, device):
+        self.loaded.append(device)
+        return NS(transcribe=lambda audio, **kw: (self.segments(device), None))
+
+    def segments(self, device):
+        if device in self.broken:
+            raise RuntimeError("Library cublas64_12.dll is not found or cannot be loaded")
+        yield _segment(f" on-{device}", 1.0)
+
+
+def _words():
+    words, _ = lyrics.transcribe_words(np.zeros(16000, dtype=np.float32), 16000)
+    return [w.text for w in words]
+
+
+def test_no_gpu_runs_on_cpu(monkeypatch, capsys):
+    fake = FakeWhisper(monkeypatch, cuda_devices=0)
+    assert _words() == [" on-cpu"]
+    assert fake.loaded == ["cpu"]
+    assert capsys.readouterr().err == ""
+
+
+def test_gpu_without_cuda_libraries_falls_back_to_cpu(monkeypatch, capsys):
+    fake = FakeWhisper(monkeypatch, cuda_devices=1, broken=("cuda",))
+    assert _words() == [" on-cpu"]
+    assert fake.loaded == ["cuda", "cpu"]
+    err = capsys.readouterr().err
+    assert "GPU failed" in err and "cublas64_12.dll" in err
+    # The next track goes straight to the CPU, without another GPU attempt or warning.
+    assert _words() == [" on-cpu"]
+    assert fake.loaded == ["cuda", "cpu", "cpu"]
+    assert capsys.readouterr().err == ""
+
+
+def test_gpu_load_failure_falls_back_to_cpu(monkeypatch, capsys):
+    fake = FakeWhisper(monkeypatch, cuda_devices=1)
+    load = fake.load
+
+    def load_or_fail(name, device):
+        if device == "cuda":
+            fake.loaded.append(device)
+            raise ValueError("unsupported compute type float16")
+        return load(name, device)
+
+    monkeypatch.setattr(lyrics, "_load_model", load_or_fail)
+    assert _words() == [" on-cpu"]
+    assert fake.loaded == ["cuda", "cpu"]
+    assert "GPU failed" in capsys.readouterr().err
+
+
+def test_working_gpu_is_used(monkeypatch, capsys):
+    fake = FakeWhisper(monkeypatch, cuda_devices=1)
+    assert _words() == [" on-cuda"]
+    assert fake.loaded == ["cuda"]
+    assert capsys.readouterr().err == ""
+
+
+def test_missing_whisper_is_not_retried_on_cpu(monkeypatch):
+    FakeWhisper(monkeypatch, cuda_devices=1)
+
+    def no_whisper(name, device):
+        raise ImportError("no faster_whisper")
+
+    monkeypatch.setattr(lyrics, "_load_model", no_whisper)
+    with pytest.raises(ImportError):
+        _words()
