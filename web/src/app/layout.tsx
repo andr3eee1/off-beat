@@ -1,39 +1,43 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Sans, JetBrains_Mono, Montserrat } from "next/font/google";
+import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
 import "./globals.css";
 
-const display = Montserrat({
+const display = Bricolage_Grotesque({
   subsets: ["latin"],
-  weight: ["700", "800", "900"],
+  axes: ["opsz", "wdth"],
   variable: "--font-display",
   display: "swap",
 });
 
 const body = Instrument_Sans({
   subsets: ["latin"],
+  axes: ["wdth"],
   variable: "--font-body",
-  display: "swap",
-});
-
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
   title: "Off Beat",
-  description: "One track in, ten beat-synced vertical clips out.",
+  description: "Turn one track into ten beat-synced vertical clips, with captions and a posting plan.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#050506",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0f0f13" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f5f8" },
+  ],
 };
+
+// Applies a theme the visitor picked before the first paint, so the page never
+// flashes the other one. Without a saved choice the CSS follows the system.
+const themeScript = `try{var t=localStorage.getItem("offbeat:theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable}`}>
+    <html lang="en" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body>{children}</body>
     </html>
   );

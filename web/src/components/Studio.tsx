@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createJob } from "@/lib/api";
+import { rememberSession } from "@/lib/session";
 import type { JobStatus } from "@/lib/types";
 import BeatRuler, { type RulerState } from "./BeatRuler";
 import ClipGrid from "./ClipGrid";
@@ -58,6 +59,7 @@ export default function Studio() {
       setLatest(null);
       setView("clips");
       setJob(created);
+      rememberSession(artistName.trim());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed. Check the API and try again.");
     } finally {
@@ -75,11 +77,8 @@ export default function Studio() {
     <SiteHeader page="studio" />
     <main className="studio">
       <div className="studio-head">
-        <p className="label">Studio</p>
-        <h1 className="headline studio-title">
-          Drop a track.
-          <span className="dim">Get ten clips.</span>
-        </h1>
+        <h1 className="studio-title">Make your clips</h1>
+        <p className="studio-lede">A track and a few photos or phone clips. Ten beat-synced clips come back.</p>
       </div>
 
       <BeatRuler state={rulerState} progress={current?.progress} />
