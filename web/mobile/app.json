@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#0f0f13",
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -32,7 +32,14 @@
       "expo-video",
       "expo-sharing",
       "expo-font",
-      "expo-splash-screen"
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0f0f13",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160
+        }
+      ]
     ]
   }
 }

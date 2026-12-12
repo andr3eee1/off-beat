@@ -1,7 +1,9 @@
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Animated,
+  Easing,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -15,10 +17,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { PickedFile } from "../api";
 import Button from "../components/Button";
-import { HandNote, StepMark, handCorners } from "../components/Hand";
+import { StepMark, handCorners } from "../components/Hand";
+import TemplateArt from "../components/TemplateArt";
 import TopBar from "../components/TopBar";
 import { fail, tap } from "../haptics";
 import { font, useTheme } from "../theme";
+import type { ClipTemplate } from "../types";
 
 export interface StudioInput {
   audio: PickedFile | null;
@@ -31,13 +35,25 @@ interface Props {
   value: StudioInput;
   onChange: (v: StudioInput) => void;
   onSubmit: () => void;
-  onBack: () => void;
   submitting: boolean;
   error: string | null;
+  returningArtist?: string;
 }
 
+// One bar at 120 BPM: the phrase and the highlighted template change on
+// every bar, until the artist taps a template.
+const BAR_MS = 2000;
+
+const LOOKS: { phrase: string; name: string; template: ClipTemplate }[] = [
+  { phrase: "POV lyric clips", name: "POV", template: "pov_lyrics" },
+  { phrase: "karaoke clips", name: "Karaoke", template: "karaoke" },
+  { phrase: "drop transitions", name: "Drop", template: "drop_transition" },
+  { phrase: "beat photo dumps", name: "Photos", template: "photo_dump" },
+  { phrase: "backstage cuts", name: "Backstage", template: "behind_the_scenes" },
+];
+
 // Bar heights for the track's waveform drawing: fixed, so it never jumps.
-const WAVE = Array.from({ length: 40 }, (_, i) =>
+const WAVE = Array.from({ length: 22 }, (_, i) =>
   Math.round(18 + 82 * Math.abs(Math.sin(i * 0.71) * Math.cos(i * 0.19 + 0.4))),
 );
 
@@ -46,11 +62,28 @@ function formatSize(bytes?: number) {
   return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
 }
 
-export default function Studio({ value, onChange, onSubmit, onBack, submitting, error }: Props) {
-  const { t } = useTheme();
+// The one screen the app opens on: what Off Beat makes (the kinetic title
+// and the five looks) above the three steps to make it.
+export default function Studio({ value, onChange, onSubmit, submitting, error, returningArtist }: Props) {
+  const { t, reduceMotion } = useTheme();
   const insets = useSafeAreaInsets();
   const [pickError, setPickError] = useState<string | null>(null);
+  const [active, setActive] = useState(0);
+  const [picked, setPicked] = useState(false);
+  const word = useRef(new Animated.Value(1)).current;
   const canSubmit = !!value.audio && value.media.length > 0 && !submitting;
+
+  useEffect(() => {
+    if (reduceMotion || picked) return;
+    const id = setInterval(() => setActive((i) => (i + 1) % LOOKS.length), BAR_MS);
+    return () => clearInterval(id);
+  }, [reduceMotion, picked]);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    word.setValue(0);
+    Animated.timing(word, { toValue: 1, duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [active, word, reduceMotion]);
 
   async function pickTrack() {
     tap();
@@ -87,29 +120,81 @@ export default function Studio({ value, onChange, onSubmit, onBack, submitting, 
     }
   }
 
-  const well = [styles.well, handCorners, { backgroundColor: t.bg, borderColor: t.line }];
+  const hasTrack = !!value.audio;
+  const hasMedia = value.media.length > 0;
+  const well = [styles.well, handCorners, { backgroundColor: t.surface, borderColor: t.line }];
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <TopBar onBack={onBack} backLabel="Back to home" />
+      <TopBar />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {returningArtist ? (
+          <Text style={[styles.welcome, { color: t.muted }]}>Welcome back, {returningArtist}.</Text>
+        ) : null}
         <Text style={[styles.title, { color: t.text }]} accessibilityRole="header">
-          Make your clips
+          Turn one track into
         </Text>
-        <Text style={[styles.lede, { color: t.muted }]}>
-          A track and a few photos or phone clips. Ten beat-synced clips come back.
-        </Text>
+        <View style={[styles.marker, { backgroundColor: t.accentSoft }]}>
+          <Animated.Text
+            style={[
+              styles.title,
+              {
+                color: t.accentText,
+                opacity: word,
+                transform: [{ translateY: word.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }],
+              },
+            ]}
+          >
+            {LOOKS[active].phrase}
+          </Animated.Text>
+        </View>
 
-        <View style={[styles.desk, { backgroundColor: t.surface, borderColor: t.line }]}>
-          {/* 1. Track */}
+        {/* The five looks every run makes. Tapping one shows it in the title. */}
+        <View style={styles.strip} accessibilityRole="tablist" accessibilityLabel="The five clip looks">
+          {LOOKS.map((look, i) => {
+            const on = i === active;
+            return (
+              <Pressable
+                key={look.template}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={look.phrase}
+                onPress={() => {
+                  tap();
+                  setPicked(true);
+                  setActive(i);
+                }}
+                style={styles.look}
+              >
+                <View
+                  style={[
+                    styles.lookFrame,
+                    { borderColor: on ? t.accent : "transparent", transform: [{ translateY: on ? -4 : 0 }] },
+                  ]}
+                >
+                  <TemplateArt template={look.template} scale={0.42} />
+                </View>
+                <Text
+                  style={[styles.lookName, { color: on ? t.text : t.muted, fontFamily: on ? font.bodyBold : font.body }]}
+                  numberOfLines={1}
+                >
+                  {look.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* 1 and 2 side by side: the two things only the artist can bring. */}
+        <View style={styles.pair}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={value.audio ? `Track: ${value.audio.name}. Tap to replace` : "Add your track"}
+            accessibilityLabel={hasTrack ? `Track: ${value.audio?.name}. Tap to replace` : "Add your track"}
             onPress={pickTrack}
-            style={({ pressed }) => [well, value.audio && styles.filled, pressed && { borderColor: t.accent }]}
+            style={({ pressed }) => [well, hasTrack && styles.filled, pressed && { borderColor: t.accent }]}
           >
             <View style={styles.head}>
-              <StepMark n={1} />
+              <StepMark n={1} size={34} done={hasTrack} />
               <Text style={[styles.stepTitle, { color: t.text }]}>Track</Text>
             </View>
             <View style={styles.wave}>
@@ -120,57 +205,43 @@ export default function Studio({ value, onChange, onSubmit, onBack, submitting, 
                     flex: 1,
                     height: `${h}%`,
                     borderRadius: 2,
-                    backgroundColor: value.audio ? (i % 4 === 0 ? t.accent2 : t.accent) : t.line,
+                    backgroundColor: hasTrack ? (i % 4 === 0 ? t.accent2 : t.accent) : t.line,
                   }}
                 />
               ))}
             </View>
-            {value.audio ? (
-              <View>
-                <Text style={[styles.fileName, { color: t.text }]} numberOfLines={1}>
-                  {value.audio.name}
-                </Text>
-                <Text style={[styles.hint, { color: t.muted }]}>{formatSize(value.audio.size)}. Tap to replace</Text>
-              </View>
-            ) : (
-              <Text style={[styles.hint, { color: t.muted }]}>MP3 or WAV, the full song. Tap to choose.</Text>
-            )}
+            <Text style={[styles.hint, { color: hasTrack ? t.text : t.muted }]} numberOfLines={1}>
+              {hasTrack ? value.audio?.name : "MP3 or WAV"}
+            </Text>
+            <Text style={[styles.small, { color: t.muted }]} numberOfLines={1}>
+              {hasTrack ? formatSize(value.audio?.size) : "The full song"}
+            </Text>
           </Pressable>
 
-          {/* 2. Photos and clips */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={
-              value.media.length ? `${value.media.length} photos and clips. Tap to replace` : "Add photos and clips"
-            }
+            accessibilityLabel={hasMedia ? `${value.media.length} photos and clips. Tap to replace` : "Add photos and clips"}
             onPress={pickMedia}
-            style={({ pressed }) => [well, value.media.length > 0 && styles.filled, pressed && { borderColor: t.accent }]}
+            style={({ pressed }) => [well, hasMedia && styles.filled, pressed && { borderColor: t.accent }]}
           >
             <View style={styles.head}>
-              <StepMark n={2} />
-              <Text style={[styles.stepTitle, { color: t.text }]}>Photos and clips</Text>
+              <StepMark n={2} size={34} done={hasMedia} />
+              <Text style={[styles.stepTitle, { color: t.text }]}>Photos</Text>
             </View>
-            {value.media.length ? (
+            {hasMedia ? (
               <View style={styles.thumbs}>
-                {value.media.slice(0, 7).map((m, i) =>
+                {value.media.slice(0, 3).map((m, i) =>
                   m.type.startsWith("image/") ? (
                     <Image
                       key={m.uri}
                       source={{ uri: m.uri }}
-                      style={[styles.thumb, { transform: [{ rotate: i % 2 ? "2deg" : "-3deg" }] }]}
+                      style={[styles.thumb, { transform: [{ rotate: i % 2 ? "3deg" : "-4deg" }] }]}
                     />
                   ) : (
                     <View key={m.uri} style={[styles.thumb, styles.thumbVideo, { backgroundColor: t.surface2 }]}>
                       <Text style={{ color: t.muted, fontFamily: font.bodyBold, fontSize: 10 }}>Video</Text>
                     </View>
                   ),
-                )}
-                {value.media.length > 7 && (
-                  <View style={[styles.thumb, styles.thumbVideo, { backgroundColor: t.surface2 }]}>
-                    <Text style={{ color: t.muted, fontFamily: font.bodyBold, fontSize: 12 }}>
-                      +{value.media.length - 7}
-                    </Text>
-                  </View>
                 )}
               </View>
             ) : (
@@ -180,7 +251,7 @@ export default function Studio({ value, onChange, onSubmit, onBack, submitting, 
                     key={i}
                     style={[
                       styles.polaroid,
-                      { left: i * 40, backgroundColor: t.surface, borderColor: t.line, transform: [{ rotate: `${r}deg` }] },
+                      { left: i * 26, backgroundColor: t.surface, borderColor: t.line, transform: [{ rotate: `${r}deg` }] },
                     ]}
                   >
                     <View style={{ flex: 1, borderRadius: 2, backgroundColor: i === 1 ? t.accent2 : t.accent, opacity: 0.75 }} />
@@ -188,19 +259,23 @@ export default function Studio({ value, onChange, onSubmit, onBack, submitting, 
                 ))}
               </View>
             )}
-            <Text style={[styles.hint, { color: t.muted }]}>
-              {value.media.length
-                ? `${value.media.length} file${value.media.length === 1 ? "" : "s"}. Tap to replace`
-                : "From your gallery. Ten or more works best."}
+            <Text style={[styles.hint, { color: hasMedia ? t.text : t.muted }]} numberOfLines={1}>
+              {hasMedia ? `${value.media.length} file${value.media.length === 1 ? "" : "s"}` : "Photos and clips"}
+            </Text>
+            <Text style={[styles.small, { color: t.muted }]} numberOfLines={1}>
+              {hasMedia ? "Tap to replace" : "Ten or more is best"}
             </Text>
           </Pressable>
-          {pickError && <Text style={[styles.error, { color: t.danger }]}>{pickError}</Text>}
+        </View>
+        {pickError && <Text style={[styles.error, { color: t.danger }]}>{pickError}</Text>}
 
-          {/* 3. Details */}
-          <View style={[styles.head, { marginTop: 6 }]}>
-            <StepMark n={3} />
-            <Text style={[styles.stepTitle, { color: t.text }]}>Details</Text>
-          </View>
+        {/* 3. Details, both optional. */}
+        <View style={[styles.head, { marginTop: 18 }]}>
+          <StepMark n={3} size={34} done={!!(value.artist.trim() || value.title.trim())} />
+          <Text style={[styles.stepTitle, { color: t.text }]}>Details</Text>
+          <Text style={[styles.small, { color: t.muted }]}>optional</Text>
+        </View>
+        <View style={styles.fields}>
           <Field label="Artist name" value={value.artist} onChangeText={(artist) => onChange({ ...value, artist })} />
           <Field label="Track title" value={value.title} onChangeText={(title) => onChange({ ...value, title })} />
         </View>
@@ -209,20 +284,23 @@ export default function Studio({ value, onChange, onSubmit, onBack, submitting, 
             {error}
           </Text>
         )}
-        {canSubmit && <HandNote style={styles.note}>ten clips, all on the beat</HandNote>}
       </ScrollView>
 
-      <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 16), backgroundColor: t.bg, borderColor: t.line }]}>
+      <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 14), backgroundColor: t.bg, borderColor: t.line }]}>
         <Button
-          label={submitting ? "Uploading" : "Make clips"}
+          label={submitting ? "Uploading" : canSubmit ? "Make ten clips" : "Make clips"}
           kind="primary"
           big
           disabled={!canSubmit}
           onPress={onSubmit}
         />
-        {!value.audio || !value.media.length ? (
+        {!canSubmit && !submitting ? (
           <Text style={[styles.need, { color: t.muted }]}>
-            {!value.audio ? "Add a track" : "Add some photos or clips"} to start.
+            {!hasTrack && !hasMedia
+              ? "Add a track and some photos to start."
+              : !hasTrack
+                ? "Add a track to start."
+                : "Add some photos or clips to start."}
           </Text>
         ) : null}
       </View>
@@ -234,67 +312,72 @@ function Field({ label, value, onChangeText }: { label: string; value: string; o
   const { t } = useTheme();
   const [focus, setFocus] = useState(false);
   return (
-    <View style={{ gap: 6 }}>
-      <Text style={{ color: t.muted, fontFamily: font.bodyMedium, fontSize: 14 }}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder="Optional"
-        placeholderTextColor={t.muted}
-        accessibilityLabel={label}
-        onFocus={() => setFocus(true)}
-        onBlur={() => setFocus(false)}
-        autoCorrect={false}
-        style={[
-          styles.input,
-          {
-            color: t.text,
-            backgroundColor: t.bg,
-            borderColor: focus ? t.accent : t.line,
-          },
-        ]}
-      />
-    </View>
+    <TextInput
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={label}
+      placeholderTextColor={t.muted}
+      accessibilityLabel={label}
+      onFocus={() => setFocus(true)}
+      onBlur={() => setFocus(false)}
+      autoCorrect={false}
+      style={[styles.input, { color: t.text, backgroundColor: t.surface, borderColor: focus ? t.accent : t.line }]}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { paddingHorizontal: 20, paddingBottom: 32 },
-  title: { fontFamily: font.display, fontSize: 36, letterSpacing: -1, marginTop: 8 },
-  lede: { fontFamily: font.body, fontSize: 16, lineHeight: 23, marginTop: 6 },
-  desk: {
-    marginTop: 22,
-    padding: 14,
-    gap: 14,
-    borderWidth: 1,
-    borderTopLeftRadius: 34,
-    borderTopRightRadius: 26,
-    borderBottomRightRadius: 38,
-    borderBottomLeftRadius: 24,
+  scroll: { paddingHorizontal: 20, paddingBottom: 24 },
+  welcome: { fontFamily: font.body, fontSize: 14, marginBottom: 6 },
+  title: { fontFamily: font.display, fontSize: 30, lineHeight: 33, letterSpacing: -0.9 },
+  marker: {
+    alignSelf: "flex-start",
+    marginTop: 4,
+    paddingHorizontal: 10,
+    paddingBottom: 3,
+    overflow: "hidden",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 8,
+    borderBottomRightRadius: 18,
+    borderBottomLeftRadius: 10,
+    transform: [{ rotate: "-1.2deg" }],
   },
-  well: { padding: 16, gap: 12, borderWidth: 2, borderStyle: "dashed" },
+  strip: { flexDirection: "row", gap: 8, marginTop: 20 },
+  look: { flex: 1, alignItems: "center", gap: 6 },
+  lookFrame: {
+    width: "100%",
+    aspectRatio: 9 / 16,
+    borderRadius: 12,
+    borderWidth: 2,
+    overflow: "hidden",
+    backgroundColor: "#16161c",
+  },
+  lookName: { fontSize: 12 },
+  pair: { flexDirection: "row", gap: 12, marginTop: 22 },
+  well: { flex: 1, padding: 14, gap: 10, borderWidth: 2, borderStyle: "dashed" },
   filled: { borderStyle: "solid" },
-  head: { flexDirection: "row", alignItems: "center", gap: 10 },
-  stepTitle: { fontFamily: font.display, fontSize: 22, letterSpacing: -0.4 },
-  wave: { flexDirection: "row", alignItems: "center", gap: 3, height: 48 },
-  fileName: { fontFamily: font.bodyBold, fontSize: 15 },
-  hint: { fontFamily: font.body, fontSize: 14, lineHeight: 20 },
-  thumbs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  thumb: { width: 44, height: 44, borderRadius: 8 },
+  head: { flexDirection: "row", alignItems: "center", gap: 8 },
+  stepTitle: { fontFamily: font.display, fontSize: 19, letterSpacing: -0.3 },
+  wave: { flexDirection: "row", alignItems: "center", gap: 2, height: 40 },
+  hint: { fontFamily: font.bodyBold, fontSize: 14 },
+  small: { fontFamily: font.body, fontSize: 12 },
+  thumbs: { flexDirection: "row", gap: 4, height: 40, alignItems: "center" },
+  thumb: { width: 38, height: 38, borderRadius: 7 },
   thumbVideo: { alignItems: "center", justifyContent: "center" },
-  polaroids: { height: 64 },
+  polaroids: { height: 40 },
   polaroid: {
     position: "absolute",
-    top: 4,
-    width: 50,
-    height: 58,
-    padding: 4,
-    paddingBottom: 14,
-    borderRadius: 4,
+    top: 0,
+    width: 34,
+    height: 40,
+    padding: 3,
+    paddingBottom: 9,
+    borderRadius: 3,
     borderWidth: 1,
   },
+  fields: { gap: 10, marginTop: 12 },
   input: {
-    minHeight: 52,
+    minHeight: 50,
     paddingHorizontal: 16,
     borderWidth: 1,
     fontFamily: font.body,
@@ -305,7 +388,6 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 12,
   },
   error: { fontFamily: font.body, fontSize: 14, marginTop: 10 },
-  bottom: { paddingHorizontal: 20, paddingTop: 14, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },
-  note: { alignSelf: "flex-end", marginTop: 18, marginRight: 24 },
+  bottom: { paddingHorizontal: 20, paddingTop: 12, gap: 6, borderTopWidth: StyleSheet.hairlineWidth },
   need: { textAlign: "center", fontFamily: font.body, fontSize: 13 },
 });

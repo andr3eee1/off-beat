@@ -4,10 +4,20 @@ import { font, useTheme } from "../theme";
 
 // A step number with a pen circle round it, open where the pen lifted.
 // Each number turns the circle a little, so no two look stamped.
-export function StepMark({ n, size = 44 }: { n: number; size?: number }) {
+// When the step is done the circle fills in, so progress shows at a glance.
+export function StepMark({ n, size = 44, done = false }: { n: number; size?: number; done?: boolean }) {
   const { t } = useTheme();
   return (
-    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+    <View
+      style={{
+        width: size,
+        height: size,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: size / 2,
+        backgroundColor: done ? t.accentSoft : "transparent",
+      }}
+    >
       <Svg
         width={size}
         height={size}
