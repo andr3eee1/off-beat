@@ -73,6 +73,7 @@ The starting issues are the big milestones for each area. Break them down yourse
 2. Say in the PR what is now ready for other areas and how to call it.
 3. Move the issue to **In review**. It moves to **Done** when the PR is merged.
 4. CI must pass before merging. Merge often; do not sit on a branch for hours.
+5. **Self-merge:** when CI is green and the PR touches only your own folder (nothing in `contracts/` or another area), merge it yourself: `gh pr checks <pr> --watch && gh pr merge <pr> --squash --delete-branch`. PRs that touch `contracts/` or another area wait for the owner's OK in the PR.
 
 ## Moving cards on the board
 Project number `2` (owner `andr3eee1`), project id `PVT_kwHOBNfT_84Bvh5N`, Status field id `PVTSSF_lAHOBNfT_84Bvh5NzhthySc`. Needs the `project` scope (`gh auth refresh -s project`).
