@@ -70,6 +70,15 @@ def test_drops_found_on_edm_track(edm):
         assert abs(got - want) < 2 * BEAT, (got, want)
 
 
+def test_downbeats_on_bar_starts_after_kickless_intro(edm):
+    _, _, result = edm
+    downbeats = np.array(result["downbeats"])
+    assert len(downbeats) > 0
+    # Distance to the nearest true bar start (multiples of BAR).
+    off = np.abs(downbeats - np.round(downbeats / BAR) * BAR)
+    assert off.max() < 0.1, downbeats[off >= 0.1]
+
+
 def test_energy_per_sec_covers_track_and_follows_loudness(edm):
     y, expected, result = edm
     energy = result["energy_per_sec"]
