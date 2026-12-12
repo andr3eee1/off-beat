@@ -65,6 +65,8 @@ MIN_MEMBER_SEC = 3.0  # members seen for less are not worth a view
 MIN_MEMBER_SHARE = 0.03  # the same, as a share of the video
 GAP_SEC = 1.0  # a face missed for this long (a turned head) is still there
 MIN_RANGE_SEC = 0.5
+AWAY_SEC = 2.0  # the lead view goes back to the middle when nobody is seen for this long
+RETURN_SEC = 0.7
 MAX_STEP = 1.5  # how far a face moves between two looks, in face sizes
 FPS = 30
 MIN_SIDE = 1080  # smaller videos are enlarged before a moving crop, so it does not jump
@@ -283,6 +285,31 @@ def thin(times: np.ndarray, left: np.ndarray, top: np.ndarray) -> list[int]:
     return sorted(keep)
 
 
+def runs(points: list[tuple[float, Face]]) -> list[list[tuple[float, Face]]]:
+    """`points` split where the face is away for long."""
+    out: list[list[tuple[float, Face]]] = []
+    for p in points:
+        if not out or p[0] - out[-1][-1][0] > AWAY_SEC:
+            out.append([])
+        out[-1].append(p)
+    return out
+
+
+def follow(points: list[tuple[float, Face]], width: int, height: int):
+    """(times, left, top) of a crop that keeps the face near its middle."""
+    w, h = crop_size(width, height)
+    times = np.array([sec for sec, _ in points])
+    found = [f for _, f in points]
+    xs = [allowed(f.x, f.w, w, width, MARGIN_X, MARGIN_X) for f in found]
+    ys = [allowed(f.y, f.h, h, height, MARGIN_TOP, MARGIN_BOTTOM) for f in found]
+    hard_xs = [allowed(f.x, f.w, w, width, MIN_MARGIN, MIN_MARGIN) for f in found]
+    hard_ys = [allowed(f.y, f.h, h, height, 0, 0) for f in found]
+    middle = float(np.median([f.x for f in found])) * width - w / 2
+    middle = min(max(middle, 0.0), float(width - w))
+    left = offsets(times, xs, hard_xs, middle)
+    return times, left, offsets(times, ys, hard_ys, (height - h) / 2)
+
+
 def plan_view(
     name: str, member: Member, upload: Upload, fill: dict[int, Track] | None = None
 ) -> tuple[View, bool] | None:
@@ -304,35 +331,34 @@ def plan_view(
     moved = False
     tight: list[tuple[float, float]] = []
     bounds = [0.0, *upload.cuts, len(upload.shots) * SAMPLE_SEC]
+    centre = ((width - w) / 2, (height - h) / 2)
     for scene, points in scenes.items():
-        if not points:
-            cut = upload.cuts[scene - 1] if scene else 0.0
-            points = [(cut, Face(0.5, 0.5, 0.0, 0.0))]
-        times = np.array([sec for sec, _ in points])
-        found = [f for _, f in points]
-        xs = [allowed(f.x, f.w, w, width, MARGIN_X, MARGIN_X) for f in found]
-        ys = [allowed(f.y, f.h, h, height, MARGIN_TOP, MARGIN_BOTTOM) for f in found]
-        hard_xs = [allowed(f.x, f.w, w, width, MIN_MARGIN, MIN_MARGIN) for f in found]
-        hard_ys = [allowed(f.y, f.h, h, height, 0, 0) for f in found]
-        middle = float(np.median([f.x for f in found])) * width - w / 2
-        middle = min(max(middle, 0.0), float(width - w))
-        left = offsets(times, xs, hard_xs, middle)
-        top = offsets(times, ys, hard_ys, (height - h) / 2)
-        moved |= np.abs(left - (width - w) / 2).max() + np.abs(top - (height - h) / 2).max() >= 2
-        wide = width / height >= WIDE
+        start, end = bounds[scene], bounds[scene + 1]
         # for most of the scene: one look into the camera must not frame all of it
-        near = sum(f.w * width > TIGHT * w for f in found) * SAMPLE_SEC
-        if wide and near >= max(SAMPLE_SEC, (bounds[scene + 1] - bounds[scene]) / 3):
-            tight.append((bounds[scene], bounds[scene + 1]))
+        near = sum(f.w * width > TIGHT * w for _, f in points) * SAMPLE_SEC
+        if width / height >= WIDE and near >= max(SAMPLE_SEC, (end - start) / 3):
+            tight.append((start, end))
+        part: list[tuple[float, float, float]] = []
+        for run in runs(points) if fill is not None else [points]:
+            times, left, top = follow(run, width, height)
+            # back to the middle while nobody is there to follow
+            if fill is not None and times[0] - (part[-1][0] if part else start) > AWAY_SEC:
+                part.append((part[-1][0] + RETURN_SEC if part else start, *centre))
+                part.append((times[0] - RETURN_SEC, *centre))
+            part += [(times[i], left[i], top[i]) for i in thin(times, left, top)]
+        if not part:
+            part = [(start, *centre)]
+        elif fill is not None and end - part[-1][0] > AWAY_SEC:
+            part.append((part[-1][0] + RETURN_SEC, *centre))
+        moved |= any(abs(x - centre[0]) + abs(y - centre[1]) >= 2 for _, x, y in part)
         if path:
             # jump between the last old frame and the first new one
-            cut = upload.cuts[scene - 1]
             held = path[-1][1:]
-            while path and path[-1][0] >= cut - 0.008:
+            while path and path[-1][0] >= start - 0.008:
                 path.pop()
-            path.append((cut - 0.008, *held))
-            path.append((cut - 0.004, left[0], top[0]))
-        path += [(times[i], left[i], top[i]) for i in thin(times, left, top)]
+            path.append((start - 0.008, *held))
+            path.append((start - 0.004, *part[0][1:]))
+        path += part
     t, x, y = (np.array(v, dtype=float) for v in zip(*path, strict=True))
     return View(name, seen, t, x, y, tight), bool(moved or tight)
 

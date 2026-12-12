@@ -115,6 +115,16 @@ def test_close_ups_of_others_are_in_the_lead_view():
     assert shows(lead, 18, 0.7, 0.25)
 
 
+def test_the_lead_view_goes_back_to_the_middle_when_nobody_is_seen():
+    """In one long scene: one look at a face at the side must not hold the crop there."""
+    nobody = [[]] * 40
+    upload = band(*nobody, *[[face(0.15, ANA)]] * 14, *nobody)
+    [lead] = views.plan(upload, None)
+    middle = (W - CROP_W) / 2
+    assert at(lead, 2) == at(lead, 9) == at(lead, 15) == at(lead, 22) == pytest.approx(middle)
+    assert shows(lead, 10.25, 0.15) and shows(lead, 13, 0.15)
+
+
 def test_faces_that_cannot_be_told_apart_give_one_view():
     upload = band(*[[face(0.2), face(0.8, size=0.3)]] * 40)
     [lead] = views.plan(upload, None)
