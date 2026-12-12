@@ -7,6 +7,7 @@ import type { JobStatus } from "@/lib/types";
 import BeatRuler, { type RulerState } from "./BeatRuler";
 import ClipGrid from "./ClipGrid";
 import DropZone from "./DropZone";
+import StepMark from "./StepMark";
 import JobProgress from "./JobProgress";
 import PostingCalendar from "./PostingCalendar";
 import SiteHeader from "./SiteHeader";
@@ -81,6 +82,7 @@ export default function Studio() {
         <p className="studio-lede">A track and a few photos or phone clips. Ten beat-synced clips come back.</p>
       </div>
 
+      <div className="desk">
       <BeatRuler state={rulerState} progress={current?.progress} />
 
       {job ? (
@@ -103,6 +105,8 @@ export default function Studio() {
           <div className="drops">
             <DropZone
               name="audio"
+              step={1}
+              art="wave"
               title="Track"
               hint="MP3 or WAV, the full song"
               accept={AUDIO_ACCEPT}
@@ -111,6 +115,8 @@ export default function Studio() {
             />
             <DropZone
               name="media"
+              step={2}
+              art="photos"
               title="Photos and clips"
               hint="JPG, PNG, MP4 or MOV. Ten or more works best"
               accept={MEDIA_ACCEPT}
@@ -119,6 +125,10 @@ export default function Studio() {
               onFiles={setMedia}
             />
           </div>
+          <p className="desk-step">
+            <StepMark n={3} />
+            <span className="drop-title">Details</span>
+          </p>
           <div className="upload-row">
             <label className="field">
               <span>Artist name</span>
@@ -142,9 +152,18 @@ export default function Studio() {
                 autoComplete="off"
               />
             </label>
-            <button type="submit" className="btn btn-primary btn-big" disabled={!canSubmit}>
-              {submitting ? "Uploading" : "Make clips"}
-            </button>
+            <div className="submit-wrap">
+              <p className="hand-note" aria-hidden="true">
+                ten clips, all on the beat
+                <svg viewBox="0 0 40 34">
+                  <path d="M4 4c12 1 22 8 26 22" />
+                  <path d="M23 21l7 7 5-9" />
+                </svg>
+              </p>
+              <button type="submit" className="btn btn-primary btn-big" disabled={!canSubmit}>
+                {submitting ? "Uploading" : "Make clips"}
+              </button>
+            </div>
           </div>
           {error && (
             <p className="error" role="alert">
@@ -153,6 +172,7 @@ export default function Studio() {
           )}
         </form>
       )}
+      </div>
 
       {done && (
         <section ref={results} className="results">

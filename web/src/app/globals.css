@@ -432,7 +432,7 @@ body::after {
   flex: 1;
   height: 28%;
   border-radius: 3px;
-  background: var(--surface-2);
+  background: var(--line);
   transform-origin: bottom;
   transition: background-color 0.25s ease;
 }
@@ -443,7 +443,7 @@ body::after {
 
 .tick-down {
   height: 100%;
-  background: var(--line);
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
 }
 
 .tick-lit {
@@ -723,6 +723,220 @@ body::after {
   background: var(--accent-soft);
   color: var(--accent-text);
   font-weight: 600;
+}
+
+/* ---------- Studio desk: the form as one hand-made tool ---------- */
+
+.desk {
+  margin-top: clamp(24px, 3vw, 36px);
+  padding: clamp(16px, 2.6vw, 30px);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 42px 30px 46px 28px / 32px 42px 30px 40px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(6px);
+}
+
+.desk .ruler {
+  height: 56px;
+  margin: 0;
+  padding: 10px 16px;
+  background: var(--bg);
+  border-radius: 18px 14px 20px 12px;
+}
+
+.desk .upload {
+  margin-top: 16px;
+}
+
+/* Upload zones are wells cut into the desk, with uneven dashed edges. */
+.desk .drop {
+  gap: 12px;
+  min-height: 250px;
+  padding: 20px 22px;
+  background: var(--bg);
+  border-radius: 30px 22px 34px 20px / 24px 32px 22px 30px;
+}
+
+.desk .drop:hover {
+  border-color: var(--accent);
+}
+
+.desk .drop-over {
+  background: var(--accent-soft);
+}
+
+.drop-head,
+.desk-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.desk-step {
+  margin: 12px 0 0;
+}
+
+.step-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--accent-text);
+  font-family: var(--hand);
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.step-mark svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-width: 2.4;
+}
+
+/* Track zone: a drawn waveform that takes the accent once a song is in. */
+.drop-wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 64px;
+}
+
+.drop-wave i {
+  flex: 1;
+  min-height: 4px;
+  border-radius: 3px;
+  background: var(--line);
+  transition: background-color 0.4s ease;
+}
+
+.drop-filled .drop-wave i {
+  background: var(--accent);
+}
+
+.drop-filled .drop-wave i:nth-child(4n + 1) {
+  background: var(--accent-2);
+}
+
+/* Photos zone: three polaroids dropped on the desk, until real ones arrive. */
+.drop-polaroids {
+  position: relative;
+  height: 64px;
+}
+
+.drop-polaroids i {
+  position: absolute;
+  top: 4px;
+  width: 50px;
+  height: 58px;
+  padding: 4px 4px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.4);
+}
+
+.drop-polaroids i::before {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(160deg, var(--accent), var(--accent-2));
+  opacity: 0.75;
+}
+
+.drop-polaroids i:nth-child(1) {
+  left: 0;
+  transform: rotate(-8deg);
+}
+
+.drop-polaroids i:nth-child(2) {
+  left: 40px;
+  transform: rotate(4deg);
+}
+
+.drop-polaroids i:nth-child(2)::before {
+  background: linear-gradient(200deg, var(--accent-2), var(--surface-2));
+}
+
+.drop-polaroids i:nth-child(3) {
+  left: 82px;
+  transform: rotate(-2deg) translateY(3px);
+}
+
+.desk .drop-thumbs img,
+.desk .drop-thumb-video,
+.desk .drop-thumb-more {
+  border-radius: 8px;
+}
+
+.desk .drop-thumbs img:nth-child(odd) {
+  rotate: -3deg;
+}
+
+.desk .drop-thumbs img:nth-child(even) {
+  rotate: 2deg;
+}
+
+.desk .field input {
+  background: var(--bg);
+  border-radius: 18px 14px 20px 12px;
+}
+
+.submit-wrap {
+  position: relative;
+}
+
+.submit-wrap .btn {
+  width: 100%;
+}
+
+.hand-note {
+  position: absolute;
+  right: 30%;
+  bottom: calc(100% + 4px);
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  margin: 0;
+  color: var(--accent-2-text);
+  font-family: var(--hand);
+  font-size: 1.3rem;
+  line-height: 1;
+  white-space: nowrap;
+  transform: rotate(-4deg);
+}
+
+.hand-note svg {
+  width: 36px;
+  height: 30px;
+  margin-top: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+}
+
+.desk .jobbar {
+  margin-top: 16px;
+  background: var(--bg);
+  border-radius: 30px 22px 34px 20px / 24px 32px 22px 30px;
+}
+
+@media (max-width: 640px) {
+  .hand-note {
+    display: none;
+  }
+
+  .desk {
+    border-radius: 30px 24px 32px 22px;
+  }
 }
 
 /* ---------- Results ---------- */
