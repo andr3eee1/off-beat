@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState, type DragEvent } from "react";
+import StepMark from "./StepMark";
 
 interface Props {
   name: string;
+  step: number;
+  art: "wave" | "photos";
   title: string;
   hint: string;
   accept: string;
@@ -28,6 +31,12 @@ function accepts(file: File, accept: string): boolean {
     );
 }
 
+// Bar heights for the track zone's waveform drawing: fixed, so it never
+// changes between renders.
+const WAVE = Array.from({ length: 56 }, (_, i) =>
+  Math.round(18 + 82 * Math.abs(Math.sin(i * 0.71) * Math.cos(i * 0.19 + 0.4))),
+);
+
 function formatSize(bytes: number): string {
   if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1000))} KB`;
@@ -35,6 +44,8 @@ function formatSize(bytes: number): string {
 
 export default function DropZone({
   name,
+  step,
+  art,
   title,
   hint,
   accept,
@@ -98,7 +109,26 @@ export default function DropZone({
         multiple={multiple}
         onChange={(e) => take(e.target.files)}
       />
-      <span className="drop-title">{title}</span>
+      <span className="drop-head">
+        <StepMark n={step} />
+        <span className="drop-title">{title}</span>
+      </span>
+
+      {art === "wave" && (
+        <span className="drop-wave" aria-hidden="true">
+          {WAVE.map((h, i) => (
+            <i key={i} style={{ height: `${h}%` }} />
+          ))}
+        </span>
+      )}
+      {art === "photos" && !filled && (
+        <span className="drop-polaroids" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+      )}
+
       {!filled && <span className="drop-hint">{hint}</span>}
 
       {filled && !multiple && (
