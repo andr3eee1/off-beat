@@ -46,7 +46,7 @@ Labels carry everything else: area (`area:audio`, `area:render`, `area:web`, `ar
 To change an issue's Status from the terminal, see "Moving cards on the board" below.
 
 ### Every time you start work
-0. `gh pr list --author @me --state open` - finish your own open PRs first: rebase on `main` if needed, and merge each one whose CI is green (see Finishing). Only then pick new work.
+0. `gh pr list --author @me --state open` - finish your own open PRs first: rebase on `main` if needed, and merge each one only when CI is green **and** its `Review` comment is posted (Finishing step 4). If the review is missing, do it now: re-read the diff, tick "Done when", test on real input, post the comment, then merge. Only then pick new work.
 1. `gh issue list --label contract --state open` - read every open contract change first.
 2. `gh issue list --state open --search "no:assignee"` - an open issue must never be left unassigned. Assign any that are in your area to yourself (`gh issue edit <n> --add-assignee @me`). For one in another area, assign that area's owner from the Owners table and @mention them in a comment.
 3. `gh issue list --assignee @me --state open` - pick the highest-priority issue (P0 before P1 before P2) that is not blocked.
