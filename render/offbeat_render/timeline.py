@@ -19,7 +19,7 @@ FPS = 30
 MIN_LEN = 7.0
 MAX_LEN = 20.0
 MIN_GAP_FRAMES = 4  # cuts closer than this would flash a single picture
-MIN_SHOT = 3.5  # seconds: no shot is shorter, so a cut never comes too soon after the last
+MIN_SHOT = 2.5  # seconds: no shot is shorter, so a cut never comes too soon after the last
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
 

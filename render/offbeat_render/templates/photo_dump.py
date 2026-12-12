@@ -15,7 +15,7 @@ NAME = "photo_dump"
 def plan(
     analysis: dict,
     target_len: float = 12.0,
-    beats_per_photo: int = 2,
+    beats_per_photo: int = 1,
     start: float | None = None,
 ) -> Clip:
     """By default from the hook (the part people know), else the track start."""

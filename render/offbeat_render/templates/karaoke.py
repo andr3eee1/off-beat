@@ -76,7 +76,7 @@ def karaoke_line(cue: Cue, clip: ClipPlan) -> KaraokeLine:
 def plan(
     analysis: dict,
     target_len: float = 12.0,
-    bars_per_cut: int = 2,
+    bars_per_cut: int = 1,
     start: float | None = None,
 ) -> Clip:
     cuts = plan_from(

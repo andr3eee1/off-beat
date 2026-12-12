@@ -32,7 +32,7 @@ def hook_start(analysis: dict) -> float:
 def plan(
     analysis: dict,
     target_len: float = 12.0,
-    bars_per_cut: int = 2,
+    bars_per_cut: int = 1,
     start: float | None = None,
     pov: str = DEFAULT_POV,
 ) -> Clip:
