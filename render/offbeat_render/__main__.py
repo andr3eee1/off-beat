@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--length", type=float, default=12.0, help="target length in seconds")
     p.add_argument("--bars-per-cut", type=int, help="downbeats per segment")
     p.add_argument("--pov", default=DEFAULT_POV, help="POV caption (pov_lyrics)")
-    p.add_argument("--beats-per-photo", type=int, default=1, help="beats per photo (photo_dump)")
+    p.add_argument("--beats-per-photo", type=int, default=2, help="beats per photo (photo_dump)")
     p.add_argument("--build", type=float, help="seconds of build-up before the drop")
     p.add_argument(
         "--caption",

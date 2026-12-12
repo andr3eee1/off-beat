@@ -1,6 +1,6 @@
 """Template behind_the_scenes: footage with a short caption on every shot.
 
-Shots are longer than elsewhere (`bars_per_cut` downbeats, 2 by default), so
+Shots are longer than elsewhere (`bars_per_cut` downbeats, 4 by default), so
 videos have time to play. A "BEHIND THE SCENES" label and a blinking REC dot
 stay on screen; each shot's caption shows exactly on that shot's frames. The
 default captions fit studio footage and live footage alike.
@@ -51,7 +51,7 @@ def shot_captions(clip: ClipPlan, captions: list[str] | None) -> list[tuple[int,
 def plan(
     analysis: dict,
     target_len: float = 12.0,
-    bars_per_cut: int = 2,
+    bars_per_cut: int = 4,
     start: float | None = None,
     captions: list[str] | None = None,
 ) -> Clip:

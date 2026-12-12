@@ -1,11 +1,13 @@
+from itertools import pairwise
+
 import pytest
-from offbeat_render.timeline import MAX_LEN, ClipPlan, plan_cuts, plan_from, with_cuts
+from offbeat_render.timeline import MAX_LEN, MIN_SHOT, ClipPlan, plan_cuts, plan_from, with_cuts
 
 BARS = [i * 2.0 for i in range(20)]
 
 
 def test_plan_cuts_from_the_nearest_downbeat_to_the_target_length():
-    p = plan_cuts(BARS, start=9.1, target_len=8.0)
+    p = plan_cuts(BARS, start=9.1, target_len=8.0, min_shot=0)
     assert p.cuts == [10.0, 12.0, 14.0, 16.0, 18.0]
     assert p.frames == [0, 60, 120, 180, 240]
     assert p.segment_frames == [60] * 4
@@ -35,5 +37,14 @@ def test_plan_from_starts_at_or_before_and_falls_back_to_the_track_start():
 
 def test_with_cuts_keeps_forced_and_drops_extra_cuts_too_close():
     frame = ClipPlan([0.0, 2.0, 4.0])
-    p = with_cuts(frame, forced=[2.0], extra=[0.05, 1.0, 1.95, 3.0])
+    p = with_cuts(frame, forced=[2.0], extra=[0.05, 1.0, 1.95, 3.0], min_shot=0)
     assert p.cuts == [0.0, 1.0, 2.0, 3.0, 4.0]
+
+
+def test_no_shot_is_shorter_than_min_shot():
+    p = plan_cuts(BARS, start=0.0, target_len=12.0)
+    assert p.cuts == [0.0, 4.0, 8.0, 12.0]
+    fast = [i * 1.6 for i in range(30)]  # 150 bpm: 3 bars per shot
+    assert all(b - a >= MIN_SHOT for a, b in pairwise(plan_cuts(fast).cuts))
+    frame = ClipPlan([0.0, 12.0])
+    assert with_cuts(frame, [], [2.0, 4.0, 6.0, 8.0, 10.0]).cuts == [0.0, 4.0, 8.0, 12.0]

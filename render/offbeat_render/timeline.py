@@ -19,6 +19,7 @@ FPS = 30
 MIN_LEN = 7.0
 MAX_LEN = 20.0
 MIN_GAP_FRAMES = 4  # cuts closer than this would flash a single picture
+MIN_SHOT = 3.5  # seconds: no shot is shorter, so a cut never comes too soon after the last
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
 
@@ -79,8 +80,11 @@ def plan_cuts(
     min_len: float = MIN_LEN,
     max_len: float = MAX_LEN,
     fps: int = FPS,
+    min_shot: float = MIN_SHOT,
 ) -> ClipPlan:
-    """Cuts every `bars_per_cut` downbeats from the downbeat nearest `start`.
+    """Cuts every `bars_per_cut` downbeats from the downbeat nearest `start`, and
+    never less than `min_shot` seconds after the last cut (more bars when the
+    tempo is fast).
 
     The clip stops at the first cut that reaches `target_len` without going over
     `max_len`, and fails if it cannot reach `min_len`.
@@ -92,10 +96,15 @@ def plan_cuts(
         raise ValueError("need at least two downbeats")
     i0 = 0 if start is None else min(range(len(bars)), key=lambda i: abs(bars[i] - start))
     cuts = [bars[i0]]
-    for t in bars[i0 + bars_per_cut :: bars_per_cut]:
+    last = i0
+    for i in range(i0 + 1, len(bars)):
+        t = bars[i]
         if t - cuts[0] > max_len:
             break
+        if i - last < bars_per_cut or t - cuts[-1] < min_shot:
+            continue
         cuts.append(t)
+        last = i
         if t - cuts[0] >= target_len:
             break
     length = cuts[-1] - cuts[0]
@@ -130,9 +139,12 @@ def with_cuts(
     forced: Iterable[float],
     extra: Iterable[float],
     min_gap: int = MIN_GAP_FRAMES,
+    min_shot: float = MIN_SHOT,
 ) -> ClipPlan:
-    """`frame`'s start and end, every `forced` time, then each `extra` time inside the clip
-    that is at least `min_gap` frames from every cut kept so far."""
+    """`frame`'s start and end, every `forced` time, then each `extra` time inside the clip,
+    in order, that is at least `min_gap` frames and `min_shot` seconds from every cut kept
+    so far."""
+    min_gap = max(min_gap, round(min_shot * frame.fps))
     kept: dict[int, float] = {frame.frame(frame.start): frame.start, frame.total_frames: frame.end}
     for t in forced:
         if frame.start <= t <= frame.end:

@@ -10,8 +10,9 @@ How the shot fills the 9:16 picture is its `layout`:
 - split: the files in `split` (two or three member views, all at `offset`)
   stacked as horizontal strips, each cropped around its upper middle.
 
-The segments are joined, then a short zoom punch eases out of every cut and the
-template's overlay (text, flash) is drawn on top.
+The segments are joined, then a short zoom punch eases out of every cut into a
+band member's view (never into a photo or a frame without a face, and never a
+close-up on one), and the template's overlay (text, flash) is drawn on top.
 """
 
 from __future__ import annotations
@@ -44,6 +45,11 @@ class Shot:
     def take(self) -> Path:
         """The video this shot comes from (itself unless it is a view of another)."""
         return self.source or self.path
+
+    @property
+    def face(self) -> bool:
+        """Shows a band member's view (or several), so a zoom lands on a face."""
+        return self.source is not None
 
     @property
     def files(self) -> tuple[Path, ...]:
@@ -93,7 +99,7 @@ def layout_filter(i: int, shot: Shot, inputs: list[str]) -> str:
         parts.append(f"{stack}vstack=inputs={len(inputs)},setsar=1[v{i}]")
         return ";".join(parts)
     chain = _cover(WIDTH, HEIGHT)
-    if shot.zoom > 1.0:
+    if shot.zoom > 1.0 and shot.face:
         z = f"{shot.zoom:.3f}"
         chain += f",crop=iw/{z}:ih/{z}:(iw-ow)/2:'(ih-oh)*{FACE_ROW}',scale={WIDTH}:{HEIGHT}"
     return f"{src}{chain},setsar=1[v{i}]"
@@ -173,7 +179,10 @@ def build_command(
 
     cmd += ["-ss", f"{plan.start:.3f}", "-t", f"{plan.duration:.3f}", "-i", str(audio)]
     joined = "".join(f"[v{i}]" for i in range(len(seg_frames)))
-    punch = punch_filter(default_punches(plan) if punches is None else punches, plan.fps)
+    punches = default_punches(plan) if punches is None else punches
+    # zoom only into a segment that shows a face
+    faces = {f for k, f in enumerate(plan.frames[:-1]) if shots[k % len(shots)].face}
+    punch = punch_filter({f: p for f, p in punches.items() if f in faces}, plan.fps)
     post = "".join(f"{f}," for f in (punch, overlay) if f)
     filters.append(f"{joined}concat=n={len(seg_frames)}:v=1:a=0,{post}format=yuv420p[v]")
     cmd += ["-filter_complex", ";".join(filters), "-map", "[v]", "-map", f"{n_in}:a"]

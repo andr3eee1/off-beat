@@ -70,7 +70,7 @@ SLOTS = [
     (
         "02_photo_dump",
         "photo_dump",
-        {"target_len": 10.0, "beats_per_photo": 1},
+        {"target_len": 10.0, "beats_per_photo": 2},
         "start",
         ["chorus", "middle"],
     ),
@@ -84,7 +84,7 @@ SLOTS = [
     (
         "05_photo_dump",
         "photo_dump",
-        {"target_len": 15.0, "beats_per_photo": 2},
+        {"target_len": 15.0, "beats_per_photo": 4},
         "start",
         ["middle", "edges", "verse", "chorus"],
     ),
@@ -94,7 +94,7 @@ NO_LYRICS = {
     "karaoke": (
         "07_photo_dump",
         "photo_dump",
-        {"target_len": 12.0, "beats_per_photo": 2},
+        {"target_len": 12.0, "beats_per_photo": 4},
         "start",
         ["chorus", "middle", "verse"],
     )
@@ -236,7 +236,7 @@ def default_jobs(analysis: dict, count: int = MIN_CLIPS) -> list[ClipJob]:
     while len(jobs) < count and tries < count:
         tries += 1
         k += 1
-        opts = {"target_len": 8.0 + 4 * (k % 3), "bars_per_cut": 1 + k % 2}
+        opts = {"target_len": 8.0 + 4 * (k % 3), "bars_per_cut": 2 + 2 * (k % 2)}
         job = take(ClipJob(f"{k:02d}_base", "base", opts), "start", marks["sections"])
         if job is not None:
             jobs.append(job)
