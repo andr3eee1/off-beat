@@ -1,0 +1,20 @@
+[project]
+name = "off-beat-audio"
+version = "0.1.0"
+description = "Off Beat track analysis: beats, downbeats, sections, lyrics, energy"
+requires-python = ">=3.11"
+dependencies = [
+    "librosa>=0.10.2",
+    "numpy>=1.26",
+    "soundfile>=0.12",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "jsonschema>=4.23"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,115 @@
+"""Beat, downbeat and tempo analysis with librosa."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import librosa
+import numpy as np
+
+SR = 22050
+HOP = 512
+BEATS_PER_BAR = 4
+HOOK_PLACEHOLDER_BARS = 8
+
+
+def _r(x: float) -> float:
+    return round(float(x), 3)
+
+
+def load(path: str | Path) -> tuple[np.ndarray, int]:
+    y, sr = librosa.load(str(path), sr=SR, mono=True)
+    return y, sr
+
+
+def track_beats(y: np.ndarray, sr: int) -> tuple[float, np.ndarray]:
+    """Return (bpm, beat times in seconds)."""
+    onset_env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=HOP)
+    tempo, beat_frames = librosa.beat.beat_track(
+        onset_envelope=onset_env, sr=sr, hop_length=HOP, units="frames"
+    )
+    bpm = float(np.atleast_1d(tempo)[0])
+    beat_times = librosa.frames_to_time(beat_frames, sr=sr, hop_length=HOP)
+    return bpm, beat_times
+
+
+def pick_downbeats(y: np.ndarray, sr: int, beat_times: np.ndarray) -> np.ndarray:
+    """Choose which beat in each bar is the downbeat, assuming 4/4.
+
+    Downbeats usually carry the kick and harmonic changes, so for each of the four
+    possible bar phases we score the low-frequency onset strength plus chroma change
+    at those beats, and keep the strongest phase.
+    """
+    if len(beat_times) < BEATS_PER_BAR:
+        return beat_times.copy()
+
+    mel = librosa.feature.melspectrogram(y=y, sr=sr, hop_length=HOP, n_mels=64, fmax=8000)
+    low = librosa.power_to_db(mel[:8])  # roughly < 150 Hz: kick and bass
+    low_onset = np.maximum(0.0, np.diff(low, axis=1, prepend=low[:, :1])).mean(axis=0)
+
+    chroma = librosa.feature.chroma_stft(y=y, sr=sr, hop_length=HOP)
+    beat_frames = librosa.time_to_frames(beat_times, sr=sr, hop_length=HOP)
+    beat_frames = np.clip(beat_frames, 0, chroma.shape[1] - 1)
+    beat_chroma = librosa.util.sync(chroma, beat_frames, aggregate=np.median)
+    chroma_change = np.r_[0.0, np.linalg.norm(np.diff(beat_chroma, axis=1), axis=0)]
+    chroma_change = chroma_change[: len(beat_frames)]
+
+    # Strongest low onset in a small window around each beat absorbs tracker jitter.
+    win = 2
+    low_at_beat = np.array(
+        [low_onset[max(0, f - win) : f + win + 1].max() for f in beat_frames], dtype=float
+    )
+
+    def norm(v: np.ndarray) -> np.ndarray:
+        span = v.max() - v.min()
+        return (v - v.min()) / span if span > 0 else np.zeros_like(v)
+
+    score = norm(low_at_beat) + 0.5 * norm(chroma_change)
+    phase_scores = [score[p::BEATS_PER_BAR].mean() for p in range(BEATS_PER_BAR)]
+    phase = int(np.argmax(phase_scores))
+    return beat_times[phase::BEATS_PER_BAR]
+
+
+def placeholder_hook(downbeats: np.ndarray, duration: float) -> dict:
+    """Bar-aligned hook guess until real hook detection lands (#2). Confidence 0."""
+    if len(downbeats) == 0:
+        return {"start": 0.0, "end": _r(min(duration, 15.0)), "confidence": 0.0}
+    i = int(np.searchsorted(downbeats, duration / 3))
+    i = min(i, max(0, len(downbeats) - 1))
+    start = downbeats[i]
+    j = i + HOOK_PLACEHOLDER_BARS
+    end = downbeats[j] if j < len(downbeats) else duration
+    return {"start": _r(start), "end": _r(end), "confidence": 0.0}
+
+
+def analyze(y: np.ndarray, sr: int) -> dict:
+    duration = len(y) / sr
+    bpm, beat_times = track_beats(y, sr)
+    downbeats = pick_downbeats(y, sr, beat_times)
+    return {
+        "duration_sec": _r(duration),
+        "bpm": round(bpm, 2),
+        "beats": [_r(t) for t in beat_times],
+        "downbeats": [_r(t) for t in downbeats],
+        # Filled by later audio tasks: sections/hook (#2), lyrics (#3), drops/energy (#4).
+        "sections": [],
+        "hook": placeholder_hook(downbeats, duration),
+        "drops": [],
+        "lyrics": [],
+        "energy_per_sec": [],
+    }
+
+
+def analyze_file(path: str | Path) -> dict:
+    y, sr = load(path)
+    return analyze(y, sr)
+
+
+def click_mix(y: np.ndarray, sr: int, beats: list[float], downbeats: list[float]) -> np.ndarray:
+    """Track mixed with clicks (high click on downbeats) for checking alignment by ear."""
+    n = len(y)
+    clicks = librosa.clicks(times=beats, sr=sr, click_freq=1000, length=n)
+    accents = librosa.clicks(times=downbeats, sr=sr, click_freq=2000, length=n)
+    out = 0.6 * y + 0.4 * clicks + 0.5 * accents
+    peak = np.abs(out).max()
+    return out / peak if peak > 1 else out
