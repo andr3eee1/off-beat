@@ -22,12 +22,21 @@ its own timeframe while someone sings: outside its timeframe it only fills
 segments no lyric overlaps. Videos of someone else go anywhere. A segment with
 nothing allowed falls back to the old choice.
 
+Videos longer than `LONG_VIDEO` are split into their scenes (camera cuts, see
+people.py). A segment that does not have to play in sync takes footage from
+inside one scene, the scene used least so far and never the one the last
+segment showed. Every cut in a clip shows a new picture: when a segment would
+continue the last one's scene with the same framing (one synced video playing
+on), it is reframed instead: a close-up, the full frame, or the lead.
+
 Wide videos are cut like a multi-camera edit (see people.py for who is where).
 While someone sings, the segment is cropped on the largest face, the lead. In
 between, each template cycles through its own `LAYOUTS`: a crop on another
 person than the last shot showed, the whole frame on a blurred background, or a
-three-way split of the people on stage. A shot with nobody found in it shows
-the whole frame. Videos without people info keep the centre crop.
+three-way split of the people on stage. A crop is only ever on a person seen
+clearly through the segment (no cut, flash or flicker); otherwise the shot shows
+the whole frame, or the middle crop when the last shot already showed it whole.
+Videos without people info keep the centre crop.
 """
 
 from __future__ import annotations
@@ -36,11 +45,11 @@ import random
 import shutil
 import subprocess
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from offbeat_render.people import People
-from offbeat_render.pipeline import FILL, FIT, FPS, SPLIT, Focus, Shot, is_image
+from offbeat_render.pipeline import FILL, FILL_FACE, FIT, FPS, SPLIT, Focus, Shot, _zoom, is_image
 
 PHOTOS_FIRST = {"photo_dump"}
 FIT_SLACK = 0.05  # seconds a synced video may fall short at the end of a segment
@@ -56,6 +65,9 @@ LAYOUTS = {
 DEFAULT_LAYOUTS = [PERSON, FIT]
 SPLIT_ASPECT = 1.69  # a split strip needs a frame about this wide
 OTHER_SPOT = 0.12  # a person this far (share of the width) from the last focus is someone else
+LONG_VIDEO = 10.0  # seconds; longer videos are split into their scenes
+CLOSE_UP = 1.4  # a close-up zooms in this much more than the usual crop on a face
+MAX_CLOSE_UP = 2.0
 
 
 @dataclass
@@ -98,7 +110,7 @@ def frame_shot(
     rng: random.Random,
 ) -> Shot:
     """Layout and focus for a segment of a wide video, from who is in it at that moment."""
-    faces = people.at(offset + seconds / 2)
+    faces = people.at(offset, offset + seconds)
     if not faces:
         return Shot(path, offset, FIT)
     if sung:
@@ -111,6 +123,54 @@ def frame_shot(
     others = [f for f in faces if last is None or abs(f.x - last.x) > OTHER_SPOT]
     pick = rng.choice(others[1:] or others or faces)
     return Shot(path, offset, FILL, (_focus(pick),))
+
+
+def close_up(f: Focus) -> Focus:
+    """The same face, zoomed in further."""
+    zoom = min(MAX_CLOSE_UP, _zoom(f.size, FILL_FACE) * CLOSE_UP)
+    return Focus(f.x, f.y, f.size, round(zoom, 3))
+
+
+def same_picture(a: Shot, b: Shot) -> bool:
+    """Two shots of one video that would look alike back to back."""
+    if a.layout != b.layout or len(a.focus) != len(b.focus):
+        return False
+    pairs = zip(a.focus, b.focus, strict=True)
+    return all(abs(f.x - g.x) <= OTHER_SPOT and f.zoom == g.zoom for f, g in pairs)
+
+
+def reframe(shot: Shot, people: People, seconds: float) -> Shot:
+    """A different framing of `shot`, so a cut inside one continuous scene still shows."""
+    faces = people.at(shot.offset, shot.offset + seconds)
+    lead = (_focus(faces[0]),) if faces else ()
+    if shot.layout == SPLIT:
+        return replace(shot, layout=FIT, focus=())
+    if shot.layout == FIT:
+        return replace(shot, layout=FILL, focus=lead)
+    focus = shot.focus[:1] or lead
+    if focus:
+        return replace(shot, focus=(close_up(focus[0]),))
+    # nobody to zoom in on: the whole frame if there is more than the crop
+    return replace(shot, layout=FIT) if people.wide else shot
+
+
+def scene_offset(
+    path: Path,
+    people: People,
+    length: float,
+    seconds: float,
+    avoid: tuple[float, float] | None,
+    used: dict[tuple, int],
+    rng: random.Random,
+) -> float | None:
+    """Start of `seconds` of footage inside one scene, least used scene first, not `avoid`."""
+    scenes = [s for s in people.scenes(length) if s[1] - s[0] >= seconds and s != avoid]
+    if not scenes:
+        return None
+    least = min(used.get((path, s), 0) for s in scenes)
+    s0, s1 = rng.choice([s for s in scenes if used.get((path, s), 0) == least])
+    used[(path, (s0, s1))] = least + 1
+    return round(rng.uniform(s0, s1 - seconds), 3)
 
 
 def probe_duration(path: Path) -> float | None:
@@ -163,6 +223,7 @@ def pick_shots(
     photos = [m for m in media if is_image(m)]
     videos = [m for m in media if not is_image(m)]
     used = dict.fromkeys(media, 0)
+    scenes_used: dict[tuple, int] = {}
     openers: set[Path] = set()
     picked: dict[str, list[Shot]] = {}
     for name, template, seg_frames, *rest in clips:
@@ -205,19 +266,39 @@ def pick_shots(
             if k == 0:
                 openers.add(path)
             offset = 0.0
+            seconds = frames / fps
             length = durations.get(path)
+            people = None if is_image(path) else place.people.get(path)
+            prior = shots[-1] if shots and shots[-1].path == path else None
             if path in in_time:
                 offset = round(a - place.sync[path], 3)
             elif not is_image(path) and length:
-                room = length - frames / fps
-                offset = round(rng.uniform(0.0, room), 3) if room > 0 else 0.0
-            people = place.people.get(path)
-            if people is None or is_image(path):
+                found = None
+                if people is not None and length > LONG_VIDEO:
+                    avoid = people.scene(prior.offset) if prior else None
+                    found = scene_offset(path, people, length, seconds, avoid, scenes_used, rng)
+                room = length - seconds
+                if found is not None:
+                    offset = found
+                else:
+                    offset = round(rng.uniform(0.0, room), 3) if room > 0 else 0.0
+            if people is None:
                 shots.append(Shot(path, offset))
                 continue
-            want = PERSON if sung else styles[free_k % len(styles)]
-            free_k += 0 if sung else 1
-            last = shots[-1].focus[0] if shots and shots[-1].focus else None
-            shots.append(frame_shot(path, offset, frames / fps, people, want, sung, last, rng))
+            shot = Shot(path, offset)
+            if people.wide:
+                want = PERSON if sung else styles[free_k % len(styles)]
+                free_k += 0 if sung else 1
+                last = shots[-1].focus[0] if shots and shots[-1].focus else None
+                shot = frame_shot(path, offset, seconds, people, want, sung, last, rng)
+            if shot.layout == FIT and shots and shots[-1].layout == FIT:
+                # nobody clear twice in a row (a light show, a crowd): the middle
+                # crop in between, so the clip does not sit on one layout
+                shot = replace(shot, layout=FILL)
+            if prior is not None and same_picture(shot, prior):
+                lo, hi = sorted((prior.offset, offset + seconds))
+                if people.steady(lo, hi):
+                    shot = reframe(shot, people, seconds)
+            shots.append(shot)
         picked[name] = shots
     return picked
