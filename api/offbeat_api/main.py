@@ -24,10 +24,12 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from . import mock, pipeline
+from . import mock, mock_brand, pipeline
 
 AUDIO_EXTS = {".mp3", ".wav"}
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".mp4", ".mov"}
+AD_EXTS = {".mp4", ".mov"}
+MAX_BRIEF = 2000  # characters
 
 app = FastAPI(title="Off Beat API", version="0.1.0")
 
@@ -46,6 +48,7 @@ app.add_middleware(
 )
 
 store = mock.MockStore()
+matches = mock_brand.MockMatches()
 _runner: pipeline.Pipeline | None = None
 _runner_lock = threading.Lock()
 
@@ -219,3 +222,62 @@ def export_job(job_id: str) -> Response:
             "Cache-Control": "no-store",
         },
     )
+
+
+# -- brand matches (SyncScout) -------------------------------------------------
+
+
+def mock_matches() -> mock_brand.MockMatches:
+    if not use_mock():
+        raise HTTPException(501, "brand matching is not ready yet: set OFFBEAT_PIPELINE=mock")
+    return matches
+
+
+def match_or_404(match_id: str) -> mock_brand.MockMatch:
+    match = mock_matches().get(match_id)
+    if match is None:
+        raise HTTPException(404, "match not found")
+    return match
+
+
+@app.post("/brand/matches", status_code=202)
+def create_match(
+    brief: Annotated[str | None, Form()] = None,
+    length: Annotated[str | None, Form()] = None,
+    ad_video: Annotated[UploadFile | None, File()] = None,
+) -> dict:
+    brief = (brief or "").strip()
+    if not brief:
+        raise HTTPException(422, "brief is required")
+    if len(brief) > MAX_BRIEF:
+        raise HTTPException(422, f"brief must be at most {MAX_BRIEF} characters")
+    if length not in {str(n) for n in mock_brand.LENGTHS}:
+        raise HTTPException(422, "length must be 30, 15 or 6")
+    has_ad = ad_video is not None and bool(ad_video.filename)
+    if has_ad and ext(ad_video) not in AD_EXTS:
+        raise HTTPException(422, f"ad_video must be one of {sorted(AD_EXTS)}")
+    return {"match_id": mock_matches().create(int(length), has_ad).id}
+
+
+@app.get("/brand/matches/{match_id}")
+def get_match(match_id: str) -> dict:
+    return mock_brand.match_status(match_or_404(match_id))
+
+
+@app.api_route("/brand/matches/{match_id}/tracks/{track_id}/cuts/{length}", methods=["GET", "HEAD"])
+def get_cut(match_id: str, track_id: str, length: str) -> Response:
+    track = mock_brand.find_track(match_or_404(match_id), track_id)
+    if track is None or length not in track["cuts"]:
+        raise HTTPException(404, "cut not found")
+    return FileResponse(mock_brand.tone(int(length)), media_type="audio/wav")
+
+
+@app.api_route("/brand/matches/{match_id}/tracks/{track_id}/video", methods=["GET", "HEAD"])
+def get_synced_video(match_id: str, track_id: str, request: Request) -> Response:
+    track = mock_brand.find_track(match_or_404(match_id), track_id)
+    if track is None or not track["synced_video_url"]:
+        raise HTTPException(404, "synced video not found")
+    samples = sample_files()
+    if not samples:
+        raise HTTPException(404, f"no sample clips: add .mp4 files to {clips_dir()}")
+    return stream_mp4(request, samples[0])

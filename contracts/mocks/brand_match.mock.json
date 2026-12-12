@@ -1,0 +1,240 @@
+{
+  "match_id": "match_mock_001",
+  "status": "done",
+  "progress": 100,
+  "error": null,
+  "parsed_brief": {
+    "moods": [
+      "upbeat",
+      "warm",
+      "carefree",
+      "summer",
+      "friends"
+    ],
+    "energy": "high",
+    "vocals": "female",
+    "genres_excluded": [
+      "edm"
+    ],
+    "lyric_exclusions": [
+      "alcohol",
+      "drugs"
+    ],
+    "category": "beer",
+    "territories": [
+      "RO",
+      "MD"
+    ],
+    "media": [
+      "tv",
+      "online"
+    ],
+    "months": 6,
+    "exclusive": false,
+    "length": 30
+  },
+  "results": [
+    {
+      "track_id": "track_01",
+      "title": "Salt on My Shoulders",
+      "artist": "Mara Vale",
+      "rank": 1,
+      "reasons": [
+        "Warm, upbeat sound that fits friends at the beach at sunset.",
+        "Female lead vocal, as asked.",
+        "The chorus lifts in time for the last 10 seconds of the spot."
+      ],
+      "flags": [],
+      "cuts": {
+        "30": "/brand/matches/match_mock_001/tracks/track_01/cuts/30",
+        "15": "/brand/matches/match_mock_001/tracks/track_01/cuts/15",
+        "6": "/brand/matches/match_mock_001/tracks/track_01/cuts/6"
+      },
+      "synced_video_url": "/brand/matches/match_mock_001/tracks/track_01/video",
+      "quote": {
+        "fee_eur": 4320,
+        "breakdown": {
+          "base_eur": 3000,
+          "territory": 1.2,
+          "media": 1.6,
+          "term": 0.75,
+          "length": 1,
+          "exclusive": 1
+        },
+        "splits": [
+          {
+            "party": "Blue Pier Records",
+            "role": "master",
+            "percent": 50,
+            "amount_eur": 2160.0
+          },
+          {
+            "party": "Mara Vale",
+            "role": "writer",
+            "percent": 20,
+            "amount_eur": 864.0
+          },
+          {
+            "party": "Ilie Dorin",
+            "role": "writer",
+            "percent": 10,
+            "amount_eur": 432.0
+          },
+          {
+            "party": "Blue Pier Publishing",
+            "role": "publisher",
+            "percent": 20,
+            "amount_eur": 864.0
+          }
+        ]
+      },
+      "licence_text": "DRAFT - not legal advice, not valid until signed by all parties\n\nSYNCHRONISATION LICENCE\n\nTrack: \"Salt on My Shoulders\" by Mara Vale\nLicensee: the brand (beer)\nMedia: TV, online\nTerritories: Romania, Moldova\nTerm: 6 months from first use\nLength: 30 seconds\nExclusive: no\nFee: EUR 4,320\n\nFee splits:\n- Blue Pier Records (master): 50% = EUR 2,160.00\n- Mara Vale (writer): 20% = EUR 864.00\n- Ilie Dorin (writer): 10% = EUR 432.00\n- Blue Pier Publishing (publisher): 20% = EUR 864.00\n\nThe licensee may use the track only in the advertisement, media, territories and term above. Any other use needs a new licence."
+    },
+    {
+      "track_id": "track_02",
+      "title": "Golden Hour Radio",
+      "artist": "The Night Kiosk",
+      "rank": 2,
+      "reasons": [
+        "Relaxed summer groove with a singalong hook.",
+        "Female vocal in the chorus."
+      ],
+      "flags": [
+        {
+          "kind": "lyrics",
+          "severity": "warn",
+          "detail": "Possible party reference: \"we were lost in the haze\".",
+          "at_sec": 62.4
+        }
+      ],
+      "cuts": {
+        "30": "/brand/matches/match_mock_001/tracks/track_02/cuts/30",
+        "15": "/brand/matches/match_mock_001/tracks/track_02/cuts/15",
+        "6": "/brand/matches/match_mock_001/tracks/track_02/cuts/6"
+      },
+      "synced_video_url": null,
+      "quote": {
+        "fee_eur": 2160,
+        "breakdown": {
+          "base_eur": 1500,
+          "territory": 1.2,
+          "media": 1.6,
+          "term": 0.75,
+          "length": 1,
+          "exclusive": 1
+        },
+        "splits": [
+          {
+            "party": "Kiosk Sounds",
+            "role": "master",
+            "percent": 50,
+            "amount_eur": 1080.0
+          },
+          {
+            "party": "Ana Rusu",
+            "role": "writer",
+            "percent": 25,
+            "amount_eur": 540.0
+          },
+          {
+            "party": "Harbour Songs",
+            "role": "publisher",
+            "percent": 25,
+            "amount_eur": 540.0
+          }
+        ]
+      },
+      "licence_text": "DRAFT - not legal advice, not valid until signed by all parties\n\nSYNCHRONISATION LICENCE\n\nTrack: \"Golden Hour Radio\" by The Night Kiosk\nLicensee: the brand (beer)\nMedia: TV, online\nTerritories: Romania, Moldova\nTerm: 6 months from first use\nLength: 30 seconds\nExclusive: no\nFee: EUR 2,160\n\nFee splits:\n- Kiosk Sounds (master): 50% = EUR 1,080.00\n- Ana Rusu (writer): 25% = EUR 540.00\n- Harbour Songs (publisher): 25% = EUR 540.00\n\nThe licensee may use the track only in the advertisement, media, territories and term above. Any other use needs a new licence."
+    },
+    {
+      "track_id": "track_03",
+      "title": "Run to the Water",
+      "artist": "Sora Lind",
+      "rank": 3,
+      "reasons": [
+        "High energy and a bright guitar hook.",
+        "Female vocal throughout."
+      ],
+      "flags": [
+        {
+          "kind": "genre",
+          "severity": "warn",
+          "detail": "Indie pop with electronic drums; not EDM, but close to it in the drop."
+        }
+      ],
+      "cuts": {
+        "30": "/brand/matches/match_mock_001/tracks/track_03/cuts/30",
+        "15": "/brand/matches/match_mock_001/tracks/track_03/cuts/15",
+        "6": "/brand/matches/match_mock_001/tracks/track_03/cuts/6"
+      },
+      "synced_video_url": null,
+      "quote": {
+        "fee_eur": 1152,
+        "breakdown": {
+          "base_eur": 800,
+          "territory": 1.2,
+          "media": 1.6,
+          "term": 0.75,
+          "length": 1,
+          "exclusive": 1
+        },
+        "splits": [
+          {
+            "party": "Sora Lind",
+            "role": "master",
+            "percent": 50,
+            "amount_eur": 576.0
+          },
+          {
+            "party": "Sora Lind",
+            "role": "writer",
+            "percent": 50,
+            "amount_eur": 576.0
+          }
+        ]
+      },
+      "licence_text": "DRAFT - not legal advice, not valid until signed by all parties\n\nSYNCHRONISATION LICENCE\n\nTrack: \"Run to the Water\" by Sora Lind\nLicensee: the brand (beer)\nMedia: TV, online\nTerritories: Romania, Moldova\nTerm: 6 months from first use\nLength: 30 seconds\nExclusive: no\nFee: EUR 1,152\n\nFee splits:\n- Sora Lind (master): 50% = EUR 576.00\n- Sora Lind (writer): 50% = EUR 576.00\n\nThe licensee may use the track only in the advertisement, media, territories and term above. Any other use needs a new licence."
+    },
+    {
+      "track_id": "track_04",
+      "title": "Summer Never Sleeps",
+      "artist": "Costa Club",
+      "rank": 4,
+      "reasons": [
+        "Very close to the beach-at-sunset mood."
+      ],
+      "flags": [
+        {
+          "kind": "licence",
+          "severity": "block",
+          "detail": "Exclusive licence to another beer brand in Romania until 2027-06-30."
+        }
+      ],
+      "cuts": {},
+      "synced_video_url": null,
+      "quote": null,
+      "licence_text": null
+    },
+    {
+      "track_id": "track_05",
+      "title": "One More Round",
+      "artist": "Delia Marsh",
+      "rank": 5,
+      "reasons": [
+        "Upbeat, with a strong female vocal."
+      ],
+      "flags": [
+        {
+          "kind": "lyrics",
+          "severity": "block",
+          "detail": "Mentions alcohol: \"pour me one more glass of wine\".",
+          "at_sec": 41.2
+        }
+      ],
+      "cuts": {},
+      "synced_video_url": null,
+      "quote": null,
+      "licence_text": null
+    }
+  ]
+}
