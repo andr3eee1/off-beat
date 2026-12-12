@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from offbeat_api import catalogue, vibe
+from offbeat_api.pipeline import StageError
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "catalogue.example.json"
 
@@ -17,6 +18,12 @@ class FakeEmbedder:
     def audio(self, windows):
         self.calls += 1
         return np.array([[abs(w).mean(), 1 - abs(w).mean()] for w in windows])
+
+
+def fake_analyze(audio, out, tick):
+    if audio.name == "track_05.mp3":
+        raise StageError("audio failed")
+    out.write_text(json.dumps({"lyrics": [], "from": audio.read_text()}))
 
 
 @pytest.fixture
@@ -105,7 +112,8 @@ def test_no_catalogue(tmp_path):
 
 def test_index_holds_only_the_catalogue(folder, capsys):
     (folder / "other.mp3").write_text("0.9")  # not in catalogue.json
-    assert catalogue.main(["index"], FakeEmbedder) == 0
+    analyze = lambda audio, out, tick: out.write_text("{}")  # noqa: E731
+    assert catalogue.main(["index"], FakeEmbedder, analyze) == 0
     assert json.loads(capsys.readouterr().out)["indexed"] == 5
     index = vibe.Index.load(catalogue.index_path())
     loaded = catalogue.load()
@@ -125,16 +133,20 @@ def test_missing_and_unreadable_audio_is_reported(folder, capsys):
     (folder / "track_02.mp3").write_text("")
     assert catalogue.main(["check"]) == 1
     assert json.loads(capsys.readouterr().out)["errors"] == ["missing audio: track_01.mp3"]
-    assert catalogue.main(["index"], FakeEmbedder) == 1
+    assert catalogue.main(["index"], FakeEmbedder, fake_analyze) == 1
     out = json.loads(capsys.readouterr().out)
     assert out["indexed"] == 3
-    assert out["errors"] == ["missing audio: track_01.mp3", "cannot read track_02.mp3"]
+    assert out["errors"] == [
+        "missing audio: track_01.mp3",
+        "cannot read track_02.mp3",
+        "cannot analyse track_05.mp3: audio failed",
+    ]
 
 
 def test_no_audio_at_all(folder, capsys):
     for path in folder.glob("*.mp3"):
         path.unlink()
-    assert catalogue.main(["index"], FakeEmbedder) == 1
+    assert catalogue.main(["index"], FakeEmbedder, fake_analyze) == 1
     assert "none of the audio files" in capsys.readouterr().err
 
 
@@ -145,3 +157,17 @@ def test_output_is_ascii(folder, capsys):
     write(folder, data)
     assert catalogue.main(["check"]) == 1
     assert capsys.readouterr().out.isascii()
+
+
+def test_songs_are_analysed_once(folder):
+    songs = catalogue.load()
+    assert catalogue.analysis(songs, songs.tracks[0]) is None
+    assert catalogue.analyse(songs, fake_analyze) == ["cannot analyse track_05.mp3: audio failed"]
+    assert catalogue.analysis(songs, songs.tracks[0])["from"] == "0.1"
+    assert catalogue.analysis(songs, songs.tracks[4]) is None
+
+    (folder / "track_02.mp3").write_text("0.55")
+    assert catalogue.analysis(songs, songs.tracks[1]) is None  # about the old recording
+    seen = []
+    catalogue.analyse(songs, lambda audio, out, tick: seen.append(audio.name))
+    assert seen == ["track_02.mp3", "track_05.mp3"]
