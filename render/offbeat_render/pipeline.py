@@ -123,6 +123,7 @@ class Focus:
     x: float
     y: float
     size: float
+    zoom: float | None = None  # None: as much as the face size asks for
 
 
 @dataclass(frozen=True)
@@ -160,7 +161,7 @@ def _crop_on(f: Focus | None, aspect: float, target: float) -> str:
     if f is None:
         h = f"min(ih,iw/{aspect:.4f})"
         return f"crop=w='{h}*{aspect:.4f}':h='{h}'"
-    z = _zoom(f.size, target)
+    z = f.zoom or _zoom(f.size, target)
     h = f"min(ih,iw/{aspect:.4f})/{z}"
     x = f"clip({f.x:.4f}*iw-ow/2,0,iw-ow)"
     y = f"clip({f.y:.4f}*ih-oh*{FACE_ROW},0,ih-oh)"
