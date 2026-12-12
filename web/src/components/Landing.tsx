@@ -1,4 +1,6 @@
 import Link from "next/link";
+import type { CalendarEntry, Clip, ClipTemplate } from "@/lib/types";
+import PostingCalendar from "./PostingCalendar";
 import s from "./landing.module.css";
 
 // The hero is a cut sheet for one example song: its sections, its beats, and
@@ -47,9 +49,32 @@ const TEMPLATES: { name: string; what: string; look: string }[] = [
   { name: "Behind the scenes", what: "Phone clips, cut to the bar.", look: "lookBts" },
 ];
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-// Example plan: which of the 14 days get a post.
-const POST_DAYS = new Set([0, 2, 4, 5, 7, 9, 11, 12, 13]);
+// Example two-week plan, shown with the studio's own calendar component.
+const PLAN: [day: number, template: ClipTemplate, platform: CalendarEntry["platform"], time: string][] = [
+  [1, "pov_lyrics", "tiktok", "19:00"],
+  [2, "photo_dump", "instagram_reels", "18:30"],
+  [4, "karaoke", "tiktok", "20:00"],
+  [6, "drop_transition", "tiktok", "21:00"],
+  [7, "behind_the_scenes", "instagram_reels", "12:00"],
+  [9, "karaoke", "instagram_reels", "18:30"],
+  [11, "pov_lyrics", "tiktok", "19:30"],
+  [13, "drop_transition", "instagram_reels", "20:00"],
+  [14, "photo_dump", "tiktok", "17:00"],
+];
+const EXAMPLE_CLIPS: Clip[] = PLAN.map(([day, template]) => ({
+  id: `example_${day}`,
+  template,
+  url: "",
+  duration_sec: 12,
+  caption: "",
+  hashtags: [],
+}));
+const EXAMPLE_CALENDAR: CalendarEntry[] = PLAN.map(([day, , platform, time]) => ({
+  day,
+  clip_id: `example_${day}`,
+  platform,
+  best_time: time,
+}));
 
 const pct = (bar: number) => `${(bar / BARS) * 100}%`;
 
@@ -115,17 +140,23 @@ function CutSheet() {
 export default function Landing() {
   return (
     <main className={s.page}>
-      <header className={s.hero}>
+      <header className="masthead">
+        <p className="wordmark">
+          Off <span className="wordmark-off">Beat</span>
+        </p>
+        <p className="tagline">One track in. Ten clips out, every cut on a downbeat.</p>
+      </header>
+
+      <section className={s.hero} aria-labelledby="hero-title">
         <div className={s.heroTop}>
-          <h1 className={s.wordmark}>
-            Off <span className={s.wordmarkOff}>Beat</span>
+          <h1 id="hero-title" className={s.headline}>
+            Your track, cut into clips for TikTok and Reels.
           </h1>
           <div className={s.heroCopy}>
-            <p className={s.lede}>Turn one song into ten vertical clips, each cut on a downbeat.</p>
             <p className={s.sub}>
               Drop in your track and a few photos or phone clips. Off Beat finds the beats, the
-              hook and the drop, cuts 9:16 clips for TikTok and Reels, and writes the captions and
-              two weeks of posts.
+              hook and the drop, cuts 9:16 clips on the downbeats, and writes the captions and two
+              weeks of posts.
             </p>
             <div className={s.actions}>
               <Link href="/studio" className="btn btn-primary btn-big">
@@ -138,7 +169,7 @@ export default function Landing() {
           </div>
         </div>
         <CutSheet />
-      </header>
+      </section>
 
       <section id="how" className={s.block} aria-labelledby="how-title">
         <h2 id="how-title" className={s.heading}>
@@ -171,40 +202,27 @@ export default function Landing() {
         </ul>
       </section>
 
-      <section className={`${s.block} ${s.getSplit}`} aria-labelledby="get-title">
-        <div>
-          <h2 id="get-title" className={s.heading}>
-            What you take home
-          </h2>
-          <dl className={s.gets}>
-            <div>
-              <dt>Clips</dt>
-              <dd>1080 by 1920 MP4s, 7 to 20 seconds, ready to post.</dd>
-            </div>
-            <div>
-              <dt>Captions and hashtags</dt>
-              <dd>Written for each clip, from the song’s lyrics and mood.</dd>
-            </div>
-            <div>
-              <dt>A two-week calendar</dt>
-              <dd>Which clip goes out on which day, so the release keeps moving.</dd>
-            </div>
-          </dl>
-        </div>
-        <figure className={s.calendar}>
-          <div className={s.calGrid} role="img" aria-label="An example two-week plan with nine posting days.">
-            {WEEKDAYS.map((d) => (
-              <span key={d} className={s.calHead} aria-hidden>
-                {d}
-              </span>
-            ))}
-            {Array.from({ length: 14 }, (_, i) => (
-              <span key={i} className={`${s.calDay} ${POST_DAYS.has(i) ? s.calPost : ""}`} aria-hidden>
-                {i + 1}
-              </span>
-            ))}
+      <section className={s.block} aria-labelledby="get-title">
+        <h2 id="get-title" className={s.heading}>
+          What you take home
+        </h2>
+        <dl className={s.gets}>
+          <div>
+            <dt>Clips</dt>
+            <dd>1080 by 1920 MP4s, 7 to 20 seconds, ready to post.</dd>
           </div>
-          <figcaption className={s.sheetCaption}>An example plan. Yellow days get a post.</figcaption>
+          <div>
+            <dt>Captions and hashtags</dt>
+            <dd>Written for each clip, from the song’s lyrics and mood.</dd>
+          </div>
+          <div>
+            <dt>A two-week calendar</dt>
+            <dd>Which clip goes out where and when, so the release keeps moving.</dd>
+          </div>
+        </dl>
+        <figure className={s.planFigure}>
+          <PostingCalendar calendar={EXAMPLE_CALENDAR} clips={EXAMPLE_CLIPS} />
+          <figcaption className={s.sheetCaption}>An example plan, as the studio shows it.</figcaption>
         </figure>
       </section>
 
