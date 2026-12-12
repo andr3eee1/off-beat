@@ -136,3 +136,12 @@ def test_no_audio_at_all(folder, capsys):
         path.unlink()
     assert catalogue.main(["index"], FakeEmbedder) == 1
     assert "none of the audio files" in capsys.readouterr().err
+
+
+def test_output_is_ascii(folder, capsys):
+    """A Windows console cannot print every letter of a file name."""
+    data = example()
+    data["tracks"][0]["file"] = "piesă_țară.mp3"
+    write(folder, data)
+    assert catalogue.main(["check"]) == 1
+    assert capsys.readouterr().out.isascii()

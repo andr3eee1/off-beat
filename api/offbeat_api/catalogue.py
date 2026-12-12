@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None, make_embedder=vibe.ClapEmbedder) -> int:
     except (CatalogueError, vibe.VibeError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    print(json.dumps({**result, "errors": errors}, indent=2, ensure_ascii=False))
+    print(json.dumps({**result, "errors": errors}, indent=2))
     return 1 if errors else 0
 
 
