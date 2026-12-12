@@ -13,7 +13,7 @@ const CARDS: { phrase: string; name: string; look: string }[] = [
   { phrase: "karaoke clips", name: "Karaoke", look: "lookKaraoke" },
   { phrase: "drop transitions", name: "Drop transition", look: "lookDrop" },
   { phrase: "beat photo dumps", name: "Beat photo dump", look: "lookDump" },
-  { phrase: "behind-the-scenes cuts", name: "Behind the scenes", look: "lookBts" },
+  { phrase: "backstage cuts", name: "Behind the scenes", look: "lookBts" },
 ];
 
 export default function Hero() {

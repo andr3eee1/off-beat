@@ -69,7 +69,8 @@
   /* Uneven corners and a slight tilt: a marker stroke, not a UI pill. */
   border-radius: 0.55em 0.25em 0.6em 0.3em / 0.35em 0.6em 0.3em 0.55em;
   color: var(--accent-text);
-  white-space: nowrap;
+  /* A phrase too wide for the column wraps rather than being cut off. */
+  text-wrap: balance;
   transform: rotate(-1.2deg);
 }
 
@@ -810,10 +811,6 @@
   .noteDrop {
     top: -38px;
     right: 4%;
-  }
-
-  .kinetic {
-    white-space: normal;
   }
 
   .stage {
