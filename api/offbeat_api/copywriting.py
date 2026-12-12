@@ -181,19 +181,24 @@ def fallback_copy(clips, analysis, artist_name=None, track_title=None, windows=N
 
 
 def ask_llm(clips, analysis, artist_name, track_title, windows, client) -> dict:
-    if client is None:
-        timeout = float(os.environ.get("OFFBEAT_LLM_TIMEOUT") or 45)
-        client = Gemini(os.environ["GEMINI_API_KEY"].strip(), timeout)
     text = prompt(clips, analysis, artist_name, track_title, windows)
+    return ask_json(SYSTEM, text, ANSWER_SCHEMA, client)
+
+
+def ask_json(system: str, text: str, schema: dict, client=None, timeout: float = 45) -> dict:
+    """One question to the model, answered with JSON that follows `schema`."""
+    if client is None:
+        timeout = float(os.environ.get("OFFBEAT_LLM_TIMEOUT") or timeout)
+        client = Gemini(os.environ["GEMINI_API_KEY"].strip(), timeout)
     response = client.generate(
         os.environ.get("OFFBEAT_LLM_MODEL") or DEFAULT_MODEL,
         {
-            "systemInstruction": {"parts": [{"text": SYSTEM}]},
+            "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": text}]}],
             "generationConfig": {
                 "maxOutputTokens": 8192,
                 "responseMimeType": "application/json",
-                "responseJsonSchema": ANSWER_SCHEMA,
+                "responseJsonSchema": schema,
                 "thinkingConfig": {"thinkingLevel": "low"},
             },
         },
@@ -375,16 +380,23 @@ def clean_time(value) -> str:
     return f"{int(m.group(1)):02d}:{m.group(2)}"
 
 
-def main() -> int:
-    """Try the key and the model on the sample song and print the captions."""
+def load_env() -> None:
+    """Read `.env` from the repo root, for the commands that try the LLM."""
     from .demo import REPO_ROOT, parse_env_file
 
-    sys.stdout.reconfigure(errors="replace")  # a Windows console may not have the emoji
     env_file = REPO_ROOT / ".env"
     if env_file.is_file():
         for name, value in parse_env_file(env_file.read_text(encoding="utf-8")).items():
             if value:
                 os.environ.setdefault(name, value)
+
+
+def main() -> int:
+    """Try the key and the model on the sample song and print the captions."""
+    from .demo import REPO_ROOT
+
+    sys.stdout.reconfigure(errors="replace")  # a Windows console may not have the emoji
+    load_env()
     if not llm_enabled(None):
         print("GEMINI_API_KEY is not set (or OFFBEAT_LLM=0): jobs use the fallback copy")
         return 1

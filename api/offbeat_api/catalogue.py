@@ -22,7 +22,8 @@ One entry of `tracks` in catalogue.json:
 - writers, publishers: {name, share}. The shares are percents of the publishing
   side (half of a licence fee); writers and publishers together make 100.
 - licences (optional): what is already licensed, {category, exclusive, until,
-  territories}. `until` is the last day, territories are country codes or "WW".
+  territories}. `category` is one of CATEGORIES in brief.py if it fits, so it matches what
+  a brief says. `until` is the last day, territories are country codes or "WW".
 """
 
 from __future__ import annotations
