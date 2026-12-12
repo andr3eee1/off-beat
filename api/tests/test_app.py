@@ -31,6 +31,7 @@ def clock(monkeypatch):
 @pytest.fixture
 def client(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "store", mock.MockStore())
+    monkeypatch.setenv("OFFBEAT_PIPELINE", "mock")
     monkeypatch.setenv("MOCK_CLIPS_DIR", str(tmp_path / "clips"))
     return TestClient(main.app)
 
