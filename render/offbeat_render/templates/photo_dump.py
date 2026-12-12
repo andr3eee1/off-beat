@@ -1,8 +1,7 @@
-"""Template photo_dump: a fast slideshow, a new picture on every beat.
+"""Template photo_dump: a slideshow, a new picture on a downbeat.
 
-Every downbeat inside the clip is a cut, and so is every `beats_per_photo`-th
-beat counted from the clip start. Beats within `MIN_GAP_FRAMES` of another cut
-are left out, so a beat next to a downbeat never flashes a single frame.
+Cuts go on downbeats, then on every `beats_per_photo`-th beat counted from the
+clip start, each at least `MIN_SHOT` seconds from every other cut.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ NAME = "photo_dump"
 def plan(
     analysis: dict,
     target_len: float = 12.0,
-    beats_per_photo: int = 1,
+    beats_per_photo: int = 2,
     start: float | None = None,
 ) -> Clip:
     """By default from the hook (the part people know), else the track start."""
@@ -28,5 +27,5 @@ def plan(
     beats = [
         b for b in sorted({float(b) for b in analysis.get("beats") or []}) if frame.frame(b) >= 0
     ]
-    cuts = with_cuts(frame, downbeats(analysis), beats[::beats_per_photo])
+    cuts = with_cuts(frame, [], [*downbeats(analysis), *beats[::beats_per_photo]])
     return Clip(NAME, cuts)

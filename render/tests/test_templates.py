@@ -1,10 +1,11 @@
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
 from conftest import ANALYSIS, frame_rgb, needs_ffmpeg, probe
 from offbeat_render.templates import make, registry, render
 from offbeat_render.templates.behind_the_scenes import DEFAULT_CAPTIONS
-from offbeat_render.timeline import MIN_GAP_FRAMES
+from offbeat_render.timeline import MIN_SHOT
 
 
 def test_pov_lyrics_starts_on_the_downbeat_before_the_hook_lyric():
@@ -21,11 +22,11 @@ def test_karaoke_words_turn_in_order():
     assert words == sorted(words) and len(words) >= 4
 
 
-def test_photo_dump_cuts_on_every_beat_never_too_close():
+def test_photo_dump_cuts_on_downbeats_never_too_close():
     clip = make("photo_dump", ANALYSIS, beats_per_photo=1)
-    frames = clip.plan.frames
-    assert all(b - a >= MIN_GAP_FRAMES for a, b in zip(frames, frames[1:], strict=False))
-    assert len(frames) - 1 == round(clip.plan.duration * 2)  # 120 bpm
+    cuts = clip.plan.cuts
+    assert all(b - a >= MIN_SHOT for a, b in zip(cuts, cuts[1:], strict=False))
+    assert set(cuts) <= set(ANALYSIS["downbeats"])
 
 
 def test_drop_transition_puts_a_cut_and_the_hard_punch_on_the_drop():
@@ -33,8 +34,10 @@ def test_drop_transition_puts_a_cut_and_the_hard_punch_on_the_drop():
     f = clip.info["drop_frame"]
     assert clip.info["drop"] == 28.0
     assert f in clip.plan.frames and clip.punches[f] > max(
-        p for k, p in clip.punches.items() if k != f
+        (p for k, p in clip.punches.items() if k != f), default=0
     )
+    frames = clip.plan.frames
+    assert all(b - a >= MIN_SHOT * 30 - 1 for a, b in pairwise(frames))
 
 
 def test_behind_the_scenes_captions_fit_live_footage_too():

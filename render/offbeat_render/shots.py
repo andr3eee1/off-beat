@@ -187,8 +187,10 @@ def reframe(shot: Shot, take: Take, seconds: float) -> Shot:
         if views:
             return _view_shot(take, views[0], shot.offset)
         return Shot(take.path, shot.offset, FILL)
-    if shot.zoom <= 1.0:
+    if shot.zoom <= 1.0 and shot.face:
         return replace(shot, zoom=CLOSE_UP)
+    if not shot.face:
+        return Shot(take.path, shot.offset, FIT)
     return Shot(take.path, shot.offset, FIT) if take.wide else replace(shot, zoom=1.0)
 
 

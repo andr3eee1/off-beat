@@ -27,11 +27,19 @@ def test_split_decodes_every_view_at_the_same_offset():
 
 def test_cuts_are_on_the_planned_frames_and_punches_follow_them():
     plan = ClipPlan([0.0, 1.0, 2.5])
-    cmd = build_command(plan, Path("t.wav"), [Path("a.png"), Path("b.mp4")], Path("o.mp4"))
+    view = Shot(Path("singer.mp4"), source=Path("b.mp4"))
+    cmd = build_command(plan, Path("t.wav"), [Path("a.png"), view], Path("o.mp4"))
     g = _graph(cmd)
     assert "trim=end_frame=30" in g and "trim=end_frame=45" in g
     assert "between(in,30,35)" in g
     assert cmd[cmd.index("-frames:v") + 1] == "75"
+
+
+def test_no_zoom_without_a_face():
+    plan = ClipPlan([0.0, 1.0, 2.5])
+    shots = [Path("a.png"), Shot(Path("b.mp4"), zoom=1.4)]
+    g = _graph(build_command(plan, Path("t.wav"), shots, Path("o.mp4")))
+    assert "zoompan" not in g and "crop=iw/1.400" not in g
 
 
 @needs_ffmpeg
