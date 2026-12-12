@@ -121,6 +121,33 @@ def punch_filter(punches: dict[int, float], fps: int) -> str | None:
     return f"zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={WIDTH}x{HEIGHT}:fps={fps}"
 
 
+def still_command(shot: Shot, out: Path) -> list[str]:
+    """ffmpeg command writing the first frame of `shot`, laid out at 1080x1920, to `out`.
+
+    The frame is framed exactly as the segment would show it (view, close-up,
+    fit or split), so holding it looks like a photo of that shot.
+    """
+    cmd = [ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y"]
+    filters, labels = [], []
+    for k, path in enumerate(shot.files):
+        if shot.offset > 0:
+            cmd += ["-ss", f"{shot.offset:.3f}"]
+        cmd += ["-stream_loop", "-1", "-i", str(path)]
+        filters.append(f"[{k}:v]trim=end_frame=1,setpts=PTS-STARTPTS[s0_{k}]")
+        labels.append(f"[s0_{k}]")
+    filters.append(layout_filter(0, shot, labels))
+    cmd += ["-filter_complex", ";".join(filters), "-map", "[v0]"]
+    return [*cmd, "-frames:v", "1", "-q:v", "2", str(out)]
+
+
+def grab_still(shot: Shot, out: Path) -> Path:
+    """Write the still of `shot` (see `still_command`) and return its path."""
+    proc = subprocess.run(still_command(shot, Path(out)), capture_output=True, text=True)
+    if proc.returncode != 0 or not Path(out).is_file():
+        raise RuntimeError(f"ffmpeg failed grabbing a still of {shot.path}: {proc.stderr.strip()}")
+    return Path(out)
+
+
 def default_punches(plan: ClipPlan) -> dict[int, float]:
     """A small punch on every cut inside the clip (not on its first frame)."""
     return dict.fromkeys(plan.frames[1:-1], PUNCH)

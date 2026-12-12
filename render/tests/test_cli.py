@@ -1,7 +1,8 @@
 import json
+import subprocess
 from pathlib import Path
 
-from conftest import needs_ffmpeg, probe
+from conftest import ff, needs_ffmpeg, probe
 from offbeat_render.__main__ import main
 
 
@@ -37,3 +38,27 @@ def test_one_clip_of_a_template(assets, tmp_path, capsys, monkeypatch):
     assert main([*argv, "-o", str(out), "--template", "behind_the_scenes", "--caption", "hi"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["path"] == str(out) and result["captions"][0]["text"] == "hi"
+
+
+def _frame(path: Path, n: int) -> bytes:
+    return subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=eq(n\\,{n}),scale=54:96"]
+        + ["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+        capture_output=True,
+        check=True,
+    ).stdout
+
+
+@needs_ffmpeg
+def test_photo_dump_of_only_video_holds_still_frames(assets, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("OFFBEAT_SYNC", "0")
+    moving = tmp_path / "moving.mp4"
+    ff("-f", "lavfi", "-i", "testsrc=s=270x480:r=25:d=40", str(moving))
+    out = tmp_path / "dump.mp4"
+    argv = [str(assets / "analysis.json"), str(assets / "track.wav"), str(moving)]
+    assert main([*argv, "-o", str(out), "--template", "photo_dump"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    first = round(result["cuts"][1] * 30) - round(result["cuts"][0] * 30)
+    a, b = _frame(out, 1), _frame(out, first - 2)
+    diff = sum(abs(x - y) for x, y in zip(a, b, strict=True)) / len(a)
+    assert diff < 2  # the same picture all segment long
