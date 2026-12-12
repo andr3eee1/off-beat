@@ -7,6 +7,7 @@ from pathlib import Path
 import librosa
 import numpy as np
 
+from offbeat_audio.lyrics import DEFAULT_MODEL, extract_lyrics
 from offbeat_audio.structure import detect_structure
 
 SR = 22050
@@ -91,7 +92,10 @@ def placeholder_hook(downbeats: np.ndarray, duration: float) -> dict:
     return {"start": _r(start), "end": _r(end), "confidence": 0.0}
 
 
-def analyze(y: np.ndarray, sr: int) -> dict:
+def analyze(
+    y: np.ndarray, sr: int, lyrics_model: str | None = None, language: str | None = None
+) -> dict:
+    """Full analysis. Lyrics run only when a faster-whisper model name is given."""
     duration = len(y) / sr
     bpm, beat_times = track_beats(y, sr)
     downbeats = pick_downbeats(y, sr, beat_times)
@@ -102,18 +106,20 @@ def analyze(y: np.ndarray, sr: int) -> dict:
         "bpm": round(bpm, 2),
         "beats": [_r(t) for t in beat_times],
         "downbeats": [_r(t) for t in downbeats],
-        # Filled by later audio tasks: lyrics (#3), drops/energy (#4).
+        # Filled by a later audio task: drops/energy (#4).
         "sections": sections,
         "hook": hook,
         "drops": [],
-        "lyrics": [],
+        "lyrics": extract_lyrics(y, sr, lyrics_model, language) if lyrics_model else [],
         "energy_per_sec": [],
     }
 
 
-def analyze_file(path: str | Path) -> dict:
+def analyze_file(
+    path: str | Path, lyrics_model: str | None = DEFAULT_MODEL, language: str | None = None
+) -> dict:
     y, sr = load(path)
-    return analyze(y, sr)
+    return analyze(y, sr, lyrics_model=lyrics_model, language=language)
 
 
 def click_mix(y: np.ndarray, sr: int, beats: list[float], downbeats: list[float]) -> np.ndarray:
