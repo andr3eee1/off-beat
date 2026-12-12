@@ -57,3 +57,7 @@ The songs offered to brands are in one folder, `storage/catalogue` by default (g
    after any change; unchanged songs are skipped.
 4. `uv run --directory api --extra vibe python -m offbeat_api.matching "<brief>"` shows the
    ranking for a brief.
+
+With the catalogue in place, the Brand match tab works on real songs. `python -m offbeat_api.demo`
+installs what it needs, and the API loads the vibe model when it starts: send one brief before
+going on stage. Matches are saved in `STORAGE_DIR/matches` and survive a restart, like jobs.
