@@ -22,6 +22,10 @@ HOOK_MAX_SEC = 20.0  # render clips are 7-20 s
 NOVELTY_HALF = 4  # checkerboard kernel half-size, in bars
 MIN_SECTION_BARS = 4
 REPEAT_SIM = 0.55  # diagonal similarity above which a window counts as a repeat
+SPLIT_BLOCK = 4  # bars compared on each side of a candidate split inside a segment
+SPLIT_GAP = 0.25  # within-block minus across-block similarity needed to split
+PRE_CHORUS_MAX_BARS = 8
+BRIDGE_MATCH = 0.5  # a later verse-like part matching no earlier verse below this is a bridge
 
 
 def _r(x: float) -> float:
@@ -50,6 +54,23 @@ def bar_grid(downbeats: np.ndarray, duration: float) -> np.ndarray:
 
 def bar_features(y: np.ndarray, sr: int, edges: np.ndarray) -> tuple[np.ndarray, ...]:
     """Per-bar (chroma, timbre, loudness), features centred over the track."""
+    c, m, loud = raw_bar_features(y, sr, edges)
+    chroma, timbre = center_features(c, m, np.ones(len(c), dtype=bool))
+    return chroma, timbre, loud
+
+
+def center_features(c: np.ndarray, m: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Unit-length chroma and timbre rows, centred (and scaled) over the bars in mask.
+
+    Centring over a subset of bars (e.g. everything but the chorus) makes the
+    differences inside that subset stand out instead of being dwarfed by the chorus.
+    """
+    m = (m - m[mask].mean(axis=0)) / np.maximum(m[mask].std(axis=0), 1e-8)
+    return _unit_rows(c - c[mask].mean(axis=0)), _unit_rows(m)
+
+
+def raw_bar_features(y: np.ndarray, sr: int, edges: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Per-bar (chroma scaled to max 1, MFCC 1-13, loudness), not centred."""
     frames = librosa.time_to_frames(edges, sr=sr, hop_length=HOP)
     chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=HOP)
     mfcc = librosa.feature.mfcc(y=y, sr=sr, hop_length=HOP, n_mfcc=14)[1:]
@@ -66,10 +87,7 @@ def bar_features(y: np.ndarray, sr: int, edges: np.ndarray) -> tuple[np.ndarray,
 
     c = per_bar(chroma[:, :n])
     c = c / np.maximum(c.max(axis=1, keepdims=True), 1e-8)
-    m = per_bar(mfcc[:, :n])
-    m = (m - m.mean(axis=0)) / np.maximum(m.std(axis=0), 1e-8)
-    loud = per_bar(rms[:, :n])[:, 0]
-    return _unit_rows(c - c.mean(axis=0)), _unit_rows(m), loud
+    return c, per_bar(mfcc[:, :n]), per_bar(rms[:, :n])[:, 0]
 
 
 def novelty_boundaries(ssm: np.ndarray) -> list[int]:
@@ -107,6 +125,51 @@ def diag_similarity(ssm: np.ndarray, length: int) -> np.ndarray:
     return d / length
 
 
+def split_segments(
+    bounds: list[int], n: int, ssm: np.ndarray, chorus_bars: np.ndarray
+) -> list[int]:
+    """Split long non-chorus segments where their content changes (verse -> pre-chorus).
+
+    ssm should come from features centred over the non-chorus bars. For each candidate
+    bar we compare the blocks of SPLIT_BLOCK bars on each side: mean similarity inside
+    the two blocks minus the similarity across them. The best local peak above SPLIT_GAP
+    becomes a boundary.
+    """
+    k = SPLIT_BLOCK
+    out = list(bounds)
+    for a, b in zip(bounds, [*bounds[1:], n], strict=True):
+        if b - a < 2 * MIN_SECTION_BARS or chorus_bars[a:b].mean() >= 0.5:
+            continue
+        gap = np.zeros(n)
+        for i in range(a + 1, b):
+            left, right = slice(max(a, i - k), i), slice(i, min(b, i + k))
+            within = (ssm[left, left].mean() + ssm[right, right].mean()) / 2
+            gap[i] = within - ssm[left, right].mean()
+        cands = range(a + MIN_SECTION_BARS, b - MIN_SECTION_BARS + 1)
+        best = max(cands, key=lambda i: gap[i])
+        if gap[best] >= SPLIT_GAP and gap[best] >= gap[max(a, best - 2) : min(b, best + 3)].max():
+            out.append(best)
+    return sorted(set(out))
+
+
+def sequence_match(chroma: np.ndarray, s1: tuple[int, int], s2: tuple[int, int]) -> float:
+    """How well s1 repeats s2 bar by bar: best mean chroma similarity over small shifts.
+
+    A second verse replays the first verse's chord sequence; a bridge does not, even
+    when it uses the same chords and instruments.
+    """
+    best = -1.0
+    for shift in range(-2, 3):
+        off = s2[0] - s1[0] + shift  # bar t of s1 is compared with bar t + off of s2
+        lo = max(s1[0], s2[0] - off)
+        hi = min(s1[1], s2[1] - off)
+        if hi - lo < min(MIN_SECTION_BARS, s1[1] - s1[0], s2[1] - s2[0]):
+            continue
+        idx = np.arange(lo, hi)
+        best = max(best, float((chroma[idx] * chroma[idx + off]).sum(axis=1).mean()))
+    return best
+
+
 def find_hook(
     chroma: np.ndarray, timbre: np.ndarray, loud: np.ndarray, bar_sec: float
 ) -> tuple[int, int, float, list[int]]:
@@ -142,8 +205,16 @@ def find_hook(
 
 
 def label_sections(
-    bounds: list[int], n: int, hook_occ: list[int], hook_len: int, loud: np.ndarray, sim
+    bounds: list[int],
+    n: int,
+    hook_occ: list[int],
+    hook_len: int,
+    loud: np.ndarray,
+    sim,
+    match,
 ) -> list[str]:
+    """Label segments. sim(s1, s2) compares average sound, match(s1, s2) bar-by-bar
+    chord sequence (see sequence_match)."""
     segs = list(zip(bounds, [*bounds[1:], n], strict=True))
     chorus_bars = np.zeros(n, dtype=bool)
     for o in hook_occ:
@@ -178,16 +249,23 @@ def label_sections(
         a, b = segs[i]
         nxt = labels[i + 1] if i + 1 < len(labels) else None
         prev = labels[i - 1] if i > 0 else None
-        if nxt == "chorus" and prev == "verse" and (b - a) <= MIN_SECTION_BARS + 2:
+        # Pre-chorus: a short part between a verse and the chorus that is not just
+        # more of that verse.
+        if (
+            nxt == "chorus"
+            and prev == "verse"
+            and (b - a) <= PRE_CHORUS_MAX_BARS
+            and match(segs[i], segs[i - 1]) < BRIDGE_MATCH
+        ):
             labels[i] = "pre_chorus"
             continue
+        # Bridge: after the first chorus, a part that replays no earlier verse.
         if first_chorus is not None and i > first_chorus:
-            others = [
-                sim(segs[i], segs[j])
-                for j in verse_ids
-                if j != i and labels[j] == "verse" and j < i
-            ]
-            if others and max(others) < 0.3:
+            earlier = [j for j in verse_ids if j < i and labels[j] == "verse"]
+            if earlier and (
+                max(sim(segs[i], segs[j]) for j in earlier) < 0.3
+                or max(match(segs[i], segs[j]) for j in earlier) < BRIDGE_MATCH
+            ):
                 labels[i] = "bridge"
     return labels
 
@@ -201,7 +279,8 @@ def detect_structure(
     if n < MIN_BARS or float(np.abs(y).max(initial=0.0)) < 1e-4:
         return None
 
-    chroma, timbre, loud = bar_features(y, sr, edges)
+    raw_c, raw_m, loud = raw_bar_features(y, sr, edges)
+    chroma, timbre = center_features(raw_c, raw_m, np.ones(n, dtype=bool))
     bar_sec = float(np.median(np.diff(edges)))
 
     start, length, confidence, occ = find_hook(chroma, timbre, loud, bar_sec)
@@ -222,6 +301,20 @@ def detect_structure(
             bounds.append(end)
     bounds = sorted(set(bounds))
 
+    # Second pass without the chorus: verse vs pre-chorus vs bridge differences are
+    # small next to the chorus, so look at them with features centred on the rest.
+    chorus_bars = np.zeros(n, dtype=bool)
+    for o in occ:
+        chorus_bars[o : o + length] = True
+    local_c, local_m = chroma, timbre
+    if (~chorus_bars).sum() >= 2 * MIN_SECTION_BARS:
+        local_c, local_m = center_features(raw_c, raw_m, ~chorus_bars)
+        local_ssm = 0.5 * (local_c @ local_c.T) + 0.5 * (local_m @ local_m.T)
+        bounds = split_segments(bounds, n, local_ssm, chorus_bars)
+
+    def seq_match(s1: tuple[int, int], s2: tuple[int, int]) -> float:
+        return sequence_match(local_c, s1, s2)
+
     feats = np.hstack([chroma, timbre])  # harmony and instrumentation, equal weight
 
     def seg_sim(s1: tuple[int, int], s2: tuple[int, int]) -> float:
@@ -229,7 +322,7 @@ def detect_structure(
         b = _unit_rows(feats[s2[0] : s2[1]].mean(axis=0, keepdims=True))
         return float((a @ b.T)[0, 0])
 
-    labels = label_sections(bounds, n, occ, length, loud, seg_sim)
+    labels = label_sections(bounds, n, occ, length, loud, seg_sim, seq_match)
 
     sections: list[dict] = []
     for (a, b), lab in zip(zip(bounds, [*bounds[1:], n], strict=True), labels, strict=True):
