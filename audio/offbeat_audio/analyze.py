@@ -61,8 +61,11 @@ def pick_downbeats(y: np.ndarray, sr: int, beat_times: np.ndarray) -> np.ndarray
     chroma = librosa.feature.chroma_stft(y=y, sr=sr, hop_length=HOP)
     beat_frames = librosa.time_to_frames(beat_times, sr=sr, hop_length=HOP)
     beat_frames = np.clip(beat_frames, 0, chroma.shape[1] - 1)
+    # sync pads a segment before the first beat, so column j covers the frames up to
+    # beat j and column j + 1 the frames after it: diff[j] is the change at beat j.
     beat_chroma = librosa.util.sync(chroma, beat_frames, aggregate=np.median)
-    chroma_change = np.r_[0.0, np.linalg.norm(np.diff(beat_chroma, axis=1), axis=0)]
+    chroma_change = np.linalg.norm(np.diff(beat_chroma, axis=1), axis=0)
+    chroma_change = np.pad(chroma_change, (0, max(0, len(beat_frames) - len(chroma_change))))
     chroma_change = chroma_change[: len(beat_frames)]
 
     # Strongest low onset in a small window around each beat absorbs tracker jitter.
