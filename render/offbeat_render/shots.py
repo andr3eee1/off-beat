@@ -20,13 +20,17 @@ Two questions per segment, in this order:
   last segment showed.
 
 **Which view.** A take with member views (from the API, see footage.py) is
-cut like a multi-camera edit: the lead while someone sings, and in between the
-template's `LAYOUTS` in turn: another member than the last shot showed, the
-whole frame over a blurred copy, or a split of the members. A take without
-views is shown whole: the middle crop, or the full frame when it is wide.
+cut like a multi-camera edit, mostly on the members: the lead while someone
+sings, otherwise another member than the last shot showed. After `PERSON_RUN`
+member shots in a row comes one shot of the whole band, the template's
+`GROUP` layouts in turn: the whole frame over a blurred copy, or a split of
+the members. So the edit never flips between close and wide on every cut. A
+take without views is shown whole: the middle crop, or the full frame when it
+is wide.
 
 Every cut shows a new picture: when a segment continues the same scene of the
-same take with the same framing, it is reframed (close-up, full frame, lead).
+same take with the same framing, it is reframed, staying close when it was
+close (another member, else a close-up) and wide when it was wide.
 """
 
 from __future__ import annotations
@@ -43,14 +47,13 @@ from offbeat_render.timeline import FPS, is_image
 PHOTOS_FIRST = {"photo_dump"}
 FIT_SLACK = 0.05  # seconds a synced video may fall short at the end of a segment
 PERSON = "person"  # a member other than the last shot showed
-LAYOUTS = {
-    "pov_lyrics": [PERSON, FIT],
-    "karaoke": [FIT, PERSON],
-    "drop_transition": [PERSON, SPLIT, PERSON, FIT],
-    "behind_the_scenes": [PERSON, FIT, PERSON, SPLIT],
-    "base": [SPLIT, PERSON, FIT, PERSON],
+PERSON_RUN = 3  # member shots in a row before one of the whole band
+GROUP = {  # how the whole band is shown, in turn
+    "drop_transition": [SPLIT, FIT],
+    "behind_the_scenes": [FIT, SPLIT],
+    "base": [SPLIT, FIT],
 }
-DEFAULT_LAYOUTS = [PERSON, FIT]
+DEFAULT_GROUP = [FIT]
 CLOSE_UP = 1.4
 
 
@@ -178,20 +181,33 @@ def same_picture(a: Shot, b: Shot) -> bool:
     return (a.layout, a.files, a.zoom) == (b.layout, b.files, b.zoom)
 
 
-def reframe(shot: Shot, take: Take, seconds: float) -> Shot:
-    """A different framing of `shot`, so a cut inside one continuous scene still shows."""
+def reframe(shot: Shot, take: Take, seconds: float, sung: bool = False) -> Shot:
+    """A different framing of `shot`, so a cut inside one continuous scene still shows.
+
+    While someone sings, a close shot stays on the same member (a close-up)."""
     views = take.visible(shot.offset, shot.offset + seconds)
     if shot.layout in (SPLIT, FIT):
         if shot.layout == SPLIT and take.wide:
             return Shot(take.path, shot.offset, FIT)
+        if shot.layout == FIT and len(views) >= 2:
+            paths = tuple(v.path for v in views[:3])
+            return Shot(paths[0], shot.offset, SPLIT, split=paths, source=take.path)
         if views:
             return _view_shot(take, views[0], shot.offset)
         return Shot(take.path, shot.offset, FILL)
-    if shot.zoom <= 1.0 and shot.face:
-        return replace(shot, zoom=CLOSE_UP)
     if not shot.face:
         return Shot(take.path, shot.offset, FIT)
+    others = [] if sung else [v for v in views if v.path != shot.path]
+    if others:
+        return _view_shot(take, others[0], shot.offset)
+    if shot.zoom <= 1.0:
+        return replace(shot, zoom=CLOSE_UP)
     return Shot(take.path, shot.offset, FIT) if take.wide else replace(shot, zoom=1.0)
+
+
+def on_member(shot: Shot) -> bool:
+    """A shot close on one band member."""
+    return shot.face and shot.layout == FILL
 
 
 def _pool(template: str, k: int, segments: int, photos: list[Path], videos: list[Path]):
@@ -228,10 +244,10 @@ def pick_shots(
 
     for clip in clips:
         rng = random.Random(clip.name)
-        styles = LAYOUTS.get(clip.template, DEFAULT_LAYOUTS)
+        group = GROUP.get(clip.template, DEFAULT_GROUP)
         shots: list[Shot] = []
         frame = 0
-        free_k = 0  # segments of views nobody sings in, so far
+        wide_k = 0  # whole-band shots so far
         n = len(clip.segment_frames)
         for k, frames in enumerate(clip.segment_frames):
             seconds = frames / fps
@@ -293,16 +309,21 @@ def pick_shots(
                 else:
                     offset = round(rng.uniform(0.0, room), 3) if room > 0 else 0.0
 
-            want = PERSON if sung else styles[free_k % len(styles)]
-            free_k += 0 if sung else 1
+            run = 0  # member shots right before this one
+            while run < len(shots) and on_member(shots[-1 - run]):
+                run += 1
+            want = PERSON
+            if not sung and run >= PERSON_RUN:
+                want = group[wide_k % len(group)]
+                wide_k += 1
             shot = frame_shot(take, offset, seconds, want, sung, shots[-1] if shots else None, rng)
             if shot.layout == FIT and shots and shots[-1].layout == FIT:
                 # the full frame twice in a row: a crop in between
-                shot = reframe(shot, take, seconds)
+                shot = reframe(shot, take, seconds, sung)
             if prior is not None and same_picture(shot, prior):
                 lo, hi = sorted((prior.offset, offset + seconds))
                 if take.steady(lo, hi):
-                    shot = reframe(shot, take, seconds)
+                    shot = reframe(shot, take, seconds, sung)
             shots.append(shot)
         picked[clip.name] = shots
     return picked

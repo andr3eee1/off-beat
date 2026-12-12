@@ -80,6 +80,13 @@ def test_the_lead_view_while_someone_sings():
     assert all(s.take == ARTIST for s in shots)
 
 
+def test_member_shots_in_runs_then_one_of_the_whole_band():
+    shots = pick_shots(clip("pov_lyrics", start=None, seg=[60] * 8), [], [BAND], Song())["c"]
+    close = [s.face and s.layout == FILL for s in shots]
+    assert close[:3] == [True] * 3 and not close[3]
+    assert close == [True, True, True, False] * 2  # never flips close/wide on every cut
+
+
 def test_between_vocals_the_template_cycles_members_full_frame_and_split():
     shots = pick_shots(clip("base", start=None, seg=[60] * 8), [], [BAND], Song())["c"]
     layouts = {s.layout for s in shots}
