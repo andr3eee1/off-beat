@@ -120,20 +120,16 @@ def shared_territories(licence: Licence, brief: dict) -> list[str]:
     return [t for t in theirs if t in ours]
 
 
-def places(codes: list[str]) -> str:
-    if "WW" in codes:
-        return "worldwide"
-    return "in " + ", ".join(codes[:4]) + (f" and {len(codes) - 4} more" if len(codes) > 4 else "")
-
-
 def licence_flags(track: Track, brief: dict, today: date) -> list[dict]:
     flags = []
     for licence in track.licences:
         shared = shared_territories(licence, brief)
         if not shared or licence.until < today:
             continue
+        where = briefs.territory_names(shared)
+        where = where if where == "worldwide" else f"in {where}"
         what = "Exclusive licence" if licence.exclusive else "Licence"
-        detail = f"{what} for {licence.category} {places(shared)} until {licence.until}."
+        detail = f"{what} for {licence.category} {where} until {licence.until}."
         if licence.category == brief["category"]:
             if licence.exclusive or brief["exclusive"]:
                 flags.append(flag("licence", "block", detail))

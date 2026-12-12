@@ -61,7 +61,7 @@ class Entry(BaseModel):
 
 class Share(Entry):
     name: Text
-    share: float = Field(gt=0, le=100)
+    share: float = Field(ge=0.1, le=100)  # less would be 0% of a fee after rounding
 
 
 class Licence(Entry):

@@ -191,6 +191,17 @@ COUNTRIES = {
 WORLD = r"worldwide|world ?wide|global\w*|whole world|toata lumea|mondial\w*|international\w*"
 EUROPE = r"eu|ue|europe|european union|europa|uniunea europeana"
 
+
+def territory_names(codes: list[str]) -> str:
+    """The codes as text to show: "Romania, Moldova"."""
+    if "WW" in codes:
+        return "worldwide"
+    names = ["European Union"] if set(EU) <= set(codes) else []
+    rest = [c for c in codes if not names or c not in EU]
+    names += [COUNTRIES[c].split("|")[0].title() if c in COUNTRIES else c for c in rest]
+    return ", ".join(names)
+
+
 NUMBERS = {
     r"one|a|un|o": 1,
     r"two|doi|doua": 2,
