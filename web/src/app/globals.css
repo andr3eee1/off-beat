@@ -1,22 +1,18 @@
-/* Off Beat. Ink indigo stage, signal-yellow actions, hot pink for "sound on".
-   Type: Big Shoulders Display (poster headings) + Instrument Sans (everything else). */
+/* Off Beat. Ink indigo, signal yellow for actions, hot pink for "sound on".
+   Big Shoulders for display type, Instrument Sans for the rest. */
 
 :root {
   --night: #15123b;
   --deep: #1e1a4f;
-  --deeper: #262163;
   --line: #3a3577;
   --paper: #f3efff;
   --haze: #a9a4dc;
   --signal: #ffd23f;
   --hot: #ff5c8a;
   --tiktok: #5ee6e0;
-
   --display: var(--font-display), "Arial Narrow", sans-serif;
   --body: var(--font-body), system-ui, sans-serif;
-
-  --gutter: clamp(20px, 4vw, 56px);
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --gutter: clamp(16px, 4vw, 48px);
 }
 
 * {
@@ -32,7 +28,6 @@ body {
   margin: 0;
   color: var(--paper);
   font-family: var(--body);
-  font-size: 1rem;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -56,29 +51,28 @@ body {
   white-space: nowrap;
 }
 
-/* ---------- Page frame ---------- */
-
 .studio {
-  max-width: 1440px;
+  max-width: 1320px;
   margin: 0 auto;
-  padding: clamp(24px, 4vw, 48px) var(--gutter) 96px;
+  padding: clamp(20px, 3vw, 36px) var(--gutter) 80px;
 }
+
+/* ---------- Masthead + beat ruler ---------- */
 
 .masthead {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px 40px;
+  gap: 8px 32px;
 }
 
 .wordmark {
   margin: 0;
   font-family: var(--display);
-  font-size: clamp(5rem, 15vw, 12.5rem);
+  font-size: clamp(3.5rem, 8vw, 6.5rem);
   font-weight: 900;
   line-height: 0.8;
-  letter-spacing: -0.01em;
   text-transform: uppercase;
 }
 
@@ -89,21 +83,17 @@ body {
 }
 
 .tagline {
-  max-width: 21ch;
-  margin: 0 0 0.4em;
+  margin: 0;
   color: var(--haze);
-  font-size: clamp(1.1rem, 1.6vw, 1.35rem);
-  line-height: 1.35;
+  font-size: 1.1rem;
 }
-
-/* ---------- Beat ruler (rule + progress meter) ---------- */
 
 .ruler {
   display: flex;
   align-items: flex-end;
-  gap: clamp(2px, 0.5vw, 8px);
-  height: 64px;
-  margin: 28px 0 0;
+  gap: clamp(2px, 0.4vw, 6px);
+  height: 40px;
+  margin-top: 20px;
   padding-bottom: 2px;
   border-bottom: 2px solid var(--line);
 }
@@ -118,7 +108,7 @@ body {
 }
 
 .tick-half {
-  height: 52%;
+  height: 55%;
 }
 
 .tick-down {
@@ -142,7 +132,7 @@ body {
 
 /* The page's one entrance: the ruler counts in from left to right. */
 .ruler-idle .tick {
-  animation: rise 0.55s var(--ease) both;
+  animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   animation-delay: calc(var(--i) * 8ms);
 }
 
@@ -158,56 +148,13 @@ body {
   }
 }
 
-/* ---------- Upload deck ---------- */
-
-.deck {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: clamp(32px, 5vw, 80px);
-  margin-top: clamp(32px, 4vw, 56px);
-}
-
-.intro {
-  max-width: 46ch;
-  margin: 0;
-  font-size: 1.15rem;
-  line-height: 1.55;
-}
-
-.side-heading {
-  margin: 36px 0 12px;
-  font-family: var(--display);
-  font-size: 1.75rem;
-  font-weight: 800;
-  line-height: 1;
-}
-
-.templates {
-  margin: 0;
-  border-top: 1px solid var(--line);
-}
-
-.templates > div {
-  display: grid;
-  grid-template-columns: 11rem 1fr;
-  gap: 12px;
-  padding: 11px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.templates dt {
-  font-weight: 600;
-}
-
-.templates dd {
-  margin: 0;
-  color: var(--haze);
-}
+/* ---------- Upload form ---------- */
 
 .upload {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
+  margin-top: 28px;
 }
 
 .drops {
@@ -219,20 +166,19 @@ body {
 .drop {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-height: 240px;
-  padding: 24px;
+  gap: 6px;
+  min-height: 168px;
+  padding: 20px;
   background: var(--deep);
   border: 2px dashed var(--line);
-  border-radius: 20px;
+  border-radius: 18px;
   cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 
-.drop:hover {
-  border-color: var(--haze);
+.drop:hover,
+.drop-over {
+  border-color: var(--signal);
 }
 
 .drop:focus-within {
@@ -240,40 +186,27 @@ body {
   outline-offset: 3px;
 }
 
-.drop-over {
-  background: var(--deeper);
-  border-color: var(--signal);
-}
-
 .drop-filled {
   border-style: solid;
 }
 
-.drop-disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.drop-disabled:hover {
-  border-color: var(--line);
-}
-
 .drop-title {
   font-family: var(--display);
-  font-size: 2.25rem;
+  font-size: 1.9rem;
   font-weight: 800;
   line-height: 1;
 }
 
-.drop-hint {
+.drop-hint,
+.drop-file-size,
+.drop-action {
   color: var(--haze);
+  font-size: 0.9rem;
 }
 
 .drop-file {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-top: 4px;
 }
 
 .drop-file-name {
@@ -283,17 +216,10 @@ body {
   white-space: nowrap;
 }
 
-.drop-file-size {
-  color: var(--haze);
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .drop-thumbs {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
   gap: 6px;
-  margin-top: 4px;
 }
 
 .drop-thumbs img,
@@ -309,17 +235,14 @@ body {
 .drop-thumb-more {
   display: grid;
   place-items: center;
-  background: var(--deeper);
+  background: var(--line);
   color: var(--haze);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   font-weight: 600;
 }
 
 .drop-action {
   margin-top: auto;
-  padding-top: 12px;
-  color: var(--haze);
-  font-size: 0.875rem;
 }
 
 .drop-error {
@@ -327,9 +250,10 @@ body {
   font-size: 0.875rem;
 }
 
-.fields {
+.upload-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
   gap: 16px;
 }
 
@@ -345,13 +269,13 @@ body {
 }
 
 .field input {
-  padding: 13px 16px;
+  height: 52px;
+  padding: 0 16px;
   background: transparent;
   color: var(--paper);
   border: 2px solid var(--line);
   border-radius: 12px;
   font: inherit;
-  transition: border-color 0.15s ease;
 }
 
 .field input::placeholder {
@@ -359,24 +283,9 @@ body {
   opacity: 0.6;
 }
 
-.field input:hover {
-  border-color: var(--haze);
-}
-
 .field input:focus-visible {
   border-color: var(--signal);
   outline: none;
-}
-
-.submit-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
-}
-
-.submit-hint {
-  color: var(--haze);
 }
 
 /* ---------- Buttons ---------- */
@@ -385,8 +294,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 10px 18px;
+  padding: 9px 18px;
   background: transparent;
   color: var(--paper);
   border: 2px solid var(--line);
@@ -395,19 +303,12 @@ body {
   font-size: 0.95rem;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease,
-    transform 0.1s ease;
 }
 
 .btn:hover {
   border-color: var(--haze);
-}
-
-.btn:active {
-  transform: translateY(1px);
 }
 
 .btn-primary {
@@ -426,15 +327,14 @@ body {
   color: var(--haze);
   border-color: var(--line);
   cursor: not-allowed;
-  transform: none;
 }
 
 .btn-big {
-  padding: 16px 40px;
+  height: 52px;
+  padding: 0 36px;
   font-family: var(--display);
-  font-size: 1.75rem;
+  font-size: 1.6rem;
   font-weight: 800;
-  line-height: 1;
 }
 
 .error {
@@ -442,138 +342,164 @@ body {
   color: var(--hot);
 }
 
-/* ---------- Job progress (sidebar while a job runs) ---------- */
+/* ---------- Job bar (replaces the form while a job runs) ---------- */
 
-.progress-num {
+.jobbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 32px;
+  margin-top: 24px;
+}
+
+.jobbar-files {
   display: flex;
   flex-direction: column;
+  max-width: 28ch;
+  margin: 0;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.jobbar-files span {
+  color: var(--haze);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.jobbar .btn {
+  margin-left: auto;
+}
+
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
 }
 
 .progress-pct {
+  min-width: 3ch;
   font-family: var(--display);
-  font-size: clamp(5rem, 9vw, 8rem);
+  font-size: 3rem;
   font-weight: 900;
-  line-height: 0.85;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
 .progress-label {
-  margin-top: 8px;
-  font-size: 1.15rem;
+  font-size: 1.1rem;
   font-weight: 600;
+}
+
+.progress .error {
+  flex-basis: 100%;
 }
 
 .steps {
-  margin: 28px 0 0;
+  display: flex;
+  gap: 14px;
+  margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.step {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 0 0 18px 30px;
-}
-
-/* Rail joining the step markers. */
-.step::after {
-  content: "";
-  position: absolute;
-  top: 18px;
-  bottom: 0;
-  left: 6px;
-  width: 2px;
-  background: var(--line);
-}
-
-.step:last-child::after {
-  display: none;
-}
-
-.step::before {
-  content: "";
-  position: absolute;
-  top: 5px;
-  left: 0;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--line);
-  border-radius: 50%;
-}
-
-.step-done::before {
-  background: var(--haze);
-  border-color: var(--haze);
-}
-
-.step-active::before {
-  background: var(--signal);
-  border-color: var(--signal);
-  box-shadow: 0 0 0 5px rgba(255, 210, 63, 0.2);
-}
-
-.step-label {
-  font-weight: 600;
-}
-
-.step-todo .step-label {
-  color: var(--haze);
-}
-
-.step-detail {
   color: var(--haze);
   font-size: 0.9rem;
 }
 
-.step-todo .step-detail {
-  opacity: 0.65;
+.steps li {
+  opacity: 0.6;
 }
 
-/* ---------- Section headings ---------- */
+.steps .step-done {
+  opacity: 1;
+}
 
-.section-head {
+.steps .step-active {
+  color: var(--signal);
+  opacity: 1;
+}
+
+/* ---------- Results ---------- */
+
+.results {
+  margin-top: 48px;
+  scroll-margin-top: 16px;
+}
+
+/* Sliding-pill tabs (after Watermelon UI continuous-tabs). */
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 5px;
+  background: var(--deep);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.tab {
+  position: relative;
+  padding: 10px 22px;
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  color: var(--haze);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--paper);
+}
+
+.tab-active,
+.tab-active:hover {
+  color: var(--night);
+}
+
+.tab-pill {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  border-radius: 999px;
+}
+
+.tab-label {
+  position: relative;
+}
+
+.toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px 24px;
-  margin-bottom: 24px;
-  padding-bottom: 16px;
-  border-bottom: 2px solid var(--line);
+  gap: 12px;
+  margin: 20px 0;
 }
 
-.section-title {
-  margin: 0;
-  font-family: var(--display);
-  font-size: clamp(2.75rem, 5vw, 4.25rem);
-  font-weight: 900;
-  line-height: 0.9;
-}
-
-.section-note,
-.section-head > span {
-  margin: 8px 0 0;
+.toolbar-note {
+  margin: 20px 0;
   color: var(--haze);
+}
+
+.toolbar .toolbar-note {
+  margin: 0;
+}
+
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* ---------- Clip wall ---------- */
 
-.clip-grid-wrap {
-  margin-top: clamp(64px, 8vw, 112px);
-  scroll-margin-top: 24px;
-}
-
-.clip-grid-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
 .clip-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 36px 20px;
+  gap: 28px 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -588,12 +514,11 @@ body {
   overflow: hidden;
   background: var(--deep);
   border: 0;
-  border-radius: 18px;
+  border-radius: 16px;
   color: var(--paper);
   font: inherit;
   cursor: pointer;
   outline-offset: 4px;
-  transition: outline-color 0.15s ease;
 }
 
 .clip-frame:disabled {
@@ -616,15 +541,15 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  gap: 14px;
+  gap: 12px;
   height: 100%;
-  padding: 44px 16px 44px;
+  padding: 40px 14px;
   text-align: left;
 }
 
 .clip-missing-name {
   font-family: var(--display);
-  font-size: clamp(2rem, 3.2vw, 3rem);
+  font-size: clamp(1.8rem, 2.8vw, 2.6rem);
   font-weight: 900;
   line-height: 0.9;
 }
@@ -633,14 +558,13 @@ body {
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  height: 22px;
+  height: 20px;
 }
 
 .clip-missing-beats i {
   flex: 1;
   height: 40%;
   background: var(--line);
-  border-radius: 2px 2px 0 0;
 }
 
 .clip-missing-beats i:nth-child(4n + 1) {
@@ -660,14 +584,12 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 9px;
-  background: rgba(21, 18, 59, 0.78);
+  padding: 3px 9px;
+  background: rgba(21, 18, 59, 0.8);
   border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 600;
-  line-height: 1.3;
   pointer-events: none;
-  backdrop-filter: blur(6px);
 }
 
 .clip-badge {
@@ -692,7 +614,6 @@ body {
   color: var(--night);
 }
 
-/* Little equalizer next to "Sound on". */
 .eq {
   display: inline-flex;
   align-items: flex-end;
@@ -724,69 +645,72 @@ body {
 
 .clip-copy {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
-  padding: 14px 2px 0;
+  padding-top: 10px;
+}
+
+.clip-copy-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .clip-caption {
+  display: -webkit-box;
   margin: 0;
-  font-size: 0.95rem;
-  line-height: 1.4;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .clip-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  margin: 4px 0 0;
+  overflow: hidden;
   color: var(--signal);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.clip-copy-btn {
-  align-self: flex-start;
-  margin-top: 2px;
-  padding: 5px 12px;
+/* Icon-only copy button (icon swap after Watermelon UI copy-confirm). */
+.copy-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   background: transparent;
   color: var(--haze);
   border: 2px solid var(--line);
-  border-radius: 999px;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
+  border-radius: 50%;
   cursor: pointer;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 
-.clip-copy-btn:hover {
+.copy-btn:hover {
   color: var(--paper);
   border-color: var(--haze);
 }
 
+.copy-btn-done,
+.copy-btn-done:hover {
+  background: var(--signal);
+  color: var(--night);
+  border-color: var(--signal);
+}
+
 /* ---------- Posting calendar ---------- */
-
-.calendar-wrap {
-  margin-top: clamp(64px, 8vw, 112px);
-}
-
-.calendar-week + .calendar-week {
-  margin-top: 24px;
-}
-
-.calendar-week h3 {
-  margin: 0 0 10px;
-  font-family: var(--display);
-  font-size: 1.5rem;
-  font-weight: 800;
-  line-height: 1;
-}
 
 .calendar {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -796,47 +720,44 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 150px;
-  padding: 14px;
+  min-height: 116px;
+  padding: 12px;
   background: var(--deep);
   border: 2px solid transparent;
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
-.calendar-day-empty {
+.calendar-day-rest {
   background: transparent;
   border: 2px dashed var(--line);
 }
 
 .calendar-day-num {
   font-family: var(--display);
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   font-weight: 800;
   line-height: 1;
 }
 
-.calendar-day-empty .calendar-day-num {
+.calendar-day-rest .calendar-day-num,
+.calendar-rest {
   color: var(--haze);
 }
 
 .calendar-rest {
-  color: var(--haze);
   font-size: 0.85rem;
 }
 
-.calendar-posts {
+.calendar-post {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 6px;
 }
 
-.calendar-posts > li {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.calendar-post-clip {
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .calendar-post-meta {
@@ -845,12 +766,13 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  color: var(--haze);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
 
 .platform {
-  padding: 2px 8px;
+  padding: 1px 8px;
   border-radius: 999px;
   font-weight: 700;
 }
@@ -865,34 +787,9 @@ body {
   color: var(--hot);
 }
 
-.calendar-post-clip {
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-.calendar-post-caption {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--haze);
-  font-size: 0.82rem;
-  line-height: 1.35;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-}
-
 /* ---------- Responsive ---------- */
 
-@media (max-width: 1100px) {
-  .deck {
-    grid-template-columns: 1fr;
-  }
-
-  /* Before a job, the form comes first on narrow screens; while one runs,
-     the progress sidebar does. */
-  .deck-idle .deck-side {
-    order: 2;
-  }
-
+@media (max-width: 1000px) {
   .clip-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -903,31 +800,22 @@ body {
 }
 
 @media (max-width: 640px) {
-  .ruler {
-    height: 44px;
-  }
-
   .drops,
-  .fields {
+  .upload-row {
     grid-template-columns: 1fr;
   }
 
   .drop {
-    min-height: 180px;
+    min-height: 140px;
   }
 
-  .templates > div {
-    grid-template-columns: 1fr;
-    gap: 2px;
-  }
-
-  .btn-big {
-    width: 100%;
+  .jobbar .btn {
+    margin-left: 0;
   }
 
   .clip-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 28px 12px;
+    gap: 24px 12px;
   }
 
   .calendar {
