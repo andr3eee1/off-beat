@@ -320,7 +320,22 @@ def placement(
             if at is not None:
                 sync[path] = at
     found = {v: p for v, p in zip(videos, scans, strict=True) if p is not None}
-    return Placement(sync=sync, others=others & set(videos), vocals=vocals, people=found)
+    return Placement(
+        sync=sync, others=others & set(videos), vocals=vocals, people=found, hot=hot_parts(analysis)
+    )
+
+
+def hot_parts(analysis: dict) -> list[tuple[float, float]]:
+    """Song-time ranges of the choruses, drops and the hook."""
+    parts = [
+        (float(s["start"]), float(s["end"]))
+        for s in analysis.get("sections") or []
+        if s.get("label") in ("chorus", "drop")
+    ]
+    hook = analysis.get("hook") or None
+    if hook:
+        parts.append((float(hook["start"]), float(hook["end"])))
+    return sorted(parts)
 
 
 def plan_shots(
