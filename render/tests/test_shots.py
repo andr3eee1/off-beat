@@ -1,0 +1,103 @@
+from pathlib import Path
+
+from offbeat_render.ffmpeg import FILL, FIT, SPLIT
+from offbeat_render.footage import Take, View
+from offbeat_render.shots import ClipRequest, Song, pick_shots
+
+MV, OTHER, ARTIST = Path("mv.mp4"), Path("crowd.mp4"), Path("artist.mp4")
+SEG = [60] * 4  # four 2 s segments
+PHOTO = Path("p.jpg")
+
+
+def take(path: Path, **kw) -> Take:
+    return Take(path, length=kw.pop("length", 30.0), **kw)
+
+
+def clip(template: str = "base", start: float | None = 50.0, seg=SEG) -> list[ClipRequest]:
+    return [ClipRequest("c", template, seg, start)]
+
+
+def test_a_synced_video_plays_its_own_moment():
+    takes = [take(MV, sync=40.0), take(ARTIST)]
+    shots = pick_shots(clip(), [], takes, Song(vocals=[(50.0, 58.0)]))["c"]
+    assert [s.take for s in shots] == [MV] * 4
+    assert [s.offset for s in shots] == [10.0, 12.0, 14.0, 16.0]
+
+
+def test_the_artist_out_of_sync_stays_out_of_sung_segments():
+    takes = [take(ARTIST), take(OTHER, other=True)]
+    shots = pick_shots(clip(), [], takes, Song(vocals=[(50.0, 54.0)]))["c"]
+    assert [s.take for s in shots[:2]] == [OTHER, OTHER]
+    assert ARTIST in [s.take for s in shots[2:]]
+
+
+def test_without_lyrics_the_artist_goes_anywhere():
+    takes = [take(ARTIST), take(OTHER, other=True)]
+    shots = pick_shots(clip(), [], takes, Song())["c"]
+    assert {s.take for s in shots} == {ARTIST, OTHER}
+
+
+def test_photo_dump_shows_photos_others_end_on_one():
+    takes = [take(ARTIST)]
+    reqs = [ClipRequest("a", "photo_dump", SEG, 0.0), ClipRequest("b", "karaoke", SEG, 0.0)]
+    got = pick_shots(reqs, [PHOTO], takes, Song())
+    assert {s.path for s in got["a"]} == {PHOTO}
+    assert [s.path == PHOTO for s in got["b"]] == [False, False, False, True]
+
+
+def test_a_synced_video_off_its_moment_lends_only_its_hot_parts():
+    # the video holds the song from 100 s on, the clip plays 0-12 s: never in sync
+    takes = [take(MV, sync=100.0, length=60.0), take(ARTIST, other=True)]
+    song = Song(hot=[(120.0, 130.0)])  # 20-30 s into the video
+    shots = pick_shots(clip(start=0.0, seg=[60] * 6), [], takes, song)["c"]
+    lent = [s.offset for s in shots if s.take == MV]
+    assert lent and all(20.0 <= t <= 28.0 for t in lent)
+
+
+def test_long_takes_lend_footage_scene_by_scene():
+    long = take(ARTIST, length=60.0, cuts=[20.0, 40.0])
+    shots = pick_shots(clip(start=None, seg=[60] * 6), [], [long], Song())["c"]
+    for s in shots:
+        a, b = long.scene(s.offset)
+        assert s.offset + 2.0 <= b + 1e-6
+
+
+BAND = Take(
+    ARTIST,
+    length=60.0,
+    aspect=16 / 9,
+    views=[
+        View("singer", Path("singer.mp4")),
+        View("bass", Path("bass.mp4")),
+        View("drums", Path("drums.mp4"), seen=((0.0, 5.0),)),
+    ],
+)
+
+
+def test_the_lead_view_while_someone_sings():
+    shots = pick_shots(clip(), [], [BAND], Song(vocals=[(0.0, 100.0)]))["c"]
+    assert {s.path for s in shots if s.layout == FILL and s.zoom == 1.0} <= {Path("singer.mp4")}
+    assert all(s.take == ARTIST for s in shots)
+
+
+def test_between_vocals_the_template_cycles_members_full_frame_and_split():
+    shots = pick_shots(clip("base", start=None, seg=[60] * 8), [], [BAND], Song())["c"]
+    layouts = {s.layout for s in shots}
+    assert layouts == {FILL, FIT, SPLIT}
+    split = next(s for s in shots if s.layout == SPLIT)
+    assert Path("drums.mp4") not in split.split or split.offset + 2.0 <= 5.25
+    members = {s.path for s in shots if s.layout == FILL}
+    assert members & {Path("bass.mp4"), Path("drums.mp4")}
+
+
+def test_every_cut_shows_a_new_picture():
+    shots = pick_shots(clip("pov_lyrics", start=None, seg=[60] * 8), [], [BAND], Song())["c"]
+    for a, b in zip(shots, shots[1:], strict=False):
+        assert (a.layout, a.files, a.zoom) != (b.layout, b.files, b.zoom)
+
+
+def test_a_take_without_views_is_shown_whole():
+    wide = take(ARTIST, aspect=16 / 9)
+    shots = pick_shots(clip("base", start=None), [], [wide], Song())["c"]
+    assert {s.path for s in shots} == {ARTIST}
+    assert {s.layout for s in shots} <= {FILL, FIT}

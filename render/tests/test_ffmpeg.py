@@ -1,0 +1,71 @@
+from pathlib import Path
+
+import pytest
+from conftest import frame_rgb, needs_ffmpeg, probe
+from offbeat_render.ffmpeg import FILL, FIT, SPLIT, Shot, build_command, render_clip
+from offbeat_render.timeline import ClipPlan
+
+
+def _graph(cmd: list[str]) -> str:
+    return cmd[cmd.index("-filter_complex", 6) + 1]
+
+
+def test_split_decodes_every_view_at_the_same_offset():
+    views = (Path("a.mp4"), Path("b.mp4"), Path("c.mp4"))
+    shot = Shot(views[0], 3.5, SPLIT, split=views)
+    cmd = build_command(ClipPlan([0.0, 2.0]), Path("t.wav"), [shot], Path("o.mp4"), punches={})
+    assert [cmd[i + 1] for i, a in enumerate(cmd) if a == "-i"] == [
+        "a.mp4",
+        "b.mp4",
+        "c.mp4",
+        "t.wav",
+    ]
+    assert cmd.count("3.500") == 3
+    assert "vstack=inputs=3" in _graph(cmd)
+    assert "-map" in cmd and "3:a" in cmd
+
+
+def test_cuts_are_on_the_planned_frames_and_punches_follow_them():
+    plan = ClipPlan([0.0, 1.0, 2.5])
+    cmd = build_command(plan, Path("t.wav"), [Path("a.png"), Path("b.mp4")], Path("o.mp4"))
+    g = _graph(cmd)
+    assert "trim=end_frame=30" in g and "trim=end_frame=45" in g
+    assert "between(in,30,35)" in g
+    assert cmd[cmd.index("-frames:v") + 1] == "75"
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(
+    ("shot", "middle", "top"),
+    [
+        ("view", "blue", "blue"),
+        ("fit", "yellow", "dark"),
+        ("split", "blue", "blue"),
+        ("photo", "red", "red"),
+    ],
+)
+def test_layouts_render_full_size(assets, tmp_path, shot, middle, top):
+    singer, bass = assets / "views/singer.mp4", assets / "views/bass.mp4"
+    shots = {
+        "view": Shot(singer, 1.0, FILL, zoom=1.4, source=assets / "wide.mp4"),
+        "fit": Shot(assets / "wide.mp4", 1.0, FIT),
+        "split": Shot(singer, 1.0, SPLIT, split=(singer, bass)),
+        "photo": Shot(assets / "photo.png"),
+    }
+    out = render_clip(
+        ClipPlan([0.0, 1.0]), assets / "track.wav", [shots[shot]], tmp_path / "c.mp4", punches={}
+    )
+    info = probe(Path(out["path"]))
+    assert (info["width"], info["height"], info["frames"]) == (1080, 1920, 30)
+    colors = {"blue": (0, 0, 255), "yellow": (255, 255, 0), "red": (255, 0, 0)}
+
+    def near(rgb, name):
+        if name == "dark":
+            return 120 < rgb[0] < 235 and rgb[2] < 60  # the blurred copy, darker
+        return sum(abs(a - b) for a, b in zip(rgb, colors[name], strict=True)) < 90
+
+    assert near(frame_rgb(Path(out["path"]), 15, 0.5, 0.5 if shot != "split" else 0.25), middle)
+    assert near(frame_rgb(Path(out["path"]), 15, 0.5, 0.05), top)
+    if shot == "split":
+        g = frame_rgb(Path(out["path"]), 15, 0.5, 0.75)
+        assert g[1] > 100 and g[0] < 80 and g[2] < 80  # the bass below

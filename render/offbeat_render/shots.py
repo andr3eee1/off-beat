@@ -1,0 +1,306 @@
+"""Which footage each segment of each clip in a job shows.
+
+Two questions per segment, in this order:
+
+**When.** Which upload, and from which second of it.
+- A video placed in the song (`Take.sync`) that holds the segment's moment
+  plays exactly that moment, so the singer's lips match the vocals. When it
+  would show twice in a row, other allowed footage takes the segment in
+  between, so the cut shows.
+- While someone sings, the artist is never shown out of sync: only photos,
+  videos of someone else, or synced videos at their own moment.
+- Otherwise each segment takes the upload used least so far across the whole
+  job (ties at random, seeded with the clip name so a re-render is the same),
+  and every clip opens on different footage while there is enough of it.
+- photo_dump shows photos; the other templates show videos and end on one
+  photo, so photos never interrupt footage.
+- A synced video that does not play its own moment only lends its chorus,
+  drop and hook parts, so a calm verse never shows over a drop. Long takes
+  lend footage scene by scene, the scene used least first, never the scene the
+  last segment showed.
+
+**Which view.** A take with member views (from the API, see footage.py) is
+cut like a multi-camera edit: the lead while someone sings, and in between the
+template's `LAYOUTS` in turn: another member than the last shot showed, the
+whole frame over a blurred copy, or a split of the members. A take without
+views is shown whole: the middle crop, or the full frame when it is wide.
+
+Every cut shows a new picture: when a segment continues the same scene of the
+same take with the same framing, it is reframed (close-up, full frame, lead).
+"""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+from offbeat_render.ffmpeg import FILL, FIT, SPLIT, Shot
+from offbeat_render.footage import LONG_TAKE, Take, View
+from offbeat_render.timeline import FPS, is_image
+
+PHOTOS_FIRST = {"photo_dump"}
+FIT_SLACK = 0.05  # seconds a synced video may fall short at the end of a segment
+PERSON = "person"  # a member other than the last shot showed
+LAYOUTS = {
+    "pov_lyrics": [PERSON, FIT],
+    "karaoke": [FIT, PERSON],
+    "drop_transition": [PERSON, SPLIT, PERSON, FIT],
+    "behind_the_scenes": [PERSON, FIT, PERSON, SPLIT],
+    "base": [SPLIT, PERSON, FIT, PERSON],
+}
+DEFAULT_LAYOUTS = [PERSON, FIT]
+CLOSE_UP = 1.4
+
+
+@dataclass
+class Song:
+    """What shot picking needs from the analysis."""
+
+    vocals: list[tuple[float, float]] = field(default_factory=list)  # someone sings
+    hot: list[tuple[float, float]] = field(default_factory=list)  # chorus, drop, hook
+
+    @classmethod
+    def from_analysis(cls, analysis: dict) -> Song:
+        vocals = [(float(ly["start"]), float(ly["end"])) for ly in analysis.get("lyrics") or []]
+        hot = [
+            (float(s["start"]), float(s["end"]))
+            for s in analysis.get("sections") or []
+            if s.get("label") in ("chorus", "drop")
+        ]
+        hook = analysis.get("hook") or None
+        if hook:
+            hot.append((float(hook["start"]), float(hook["end"])))
+        return cls(vocals=vocals, hot=sorted(hot))
+
+    def sung(self, a: float, b: float) -> bool:
+        return any(v0 < b and v1 > a for v0, v1 in self.vocals)
+
+
+@dataclass(frozen=True)
+class ClipRequest:
+    """One clip to pick for: its name, template, segment lengths (frames) and song start."""
+
+    name: str
+    template: str
+    segment_frames: list[int]
+    start: float | None = None
+
+
+def fits(take: Take, a: float, b: float) -> bool:
+    """`take` holds the song from `a` to `b` at its own moment."""
+    if take.sync is None or take.length is None:
+        return False
+    return a - take.sync >= 0 and b - take.sync <= take.length + FIT_SLACK
+
+
+def hot_parts(take: Take, song: Song) -> list[tuple[float, float]] | None:
+    """Take-time ranges of a synced take that hold a chorus, drop or the hook."""
+    if take.sync is None or not song.hot or not take.length:
+        return None
+    parts = [(max(0.0, h0 - take.sync), min(take.length, h1 - take.sync)) for h0, h1 in song.hot]
+    return sorted((a, b) for a, b in parts if b > a)
+
+
+def overlap(
+    ranges: list[tuple[float, float]], allowed: list[tuple[float, float]]
+) -> list[tuple[float, float]]:
+    """The parts of `ranges` inside `allowed`."""
+    out = []
+    for a, b in ranges:
+        for c, d in allowed:
+            lo, hi = max(a, c), min(b, d)
+            if hi > lo:
+                out.append((lo, hi))
+    return out
+
+
+def scene_offset(
+    take: Take,
+    ranges: list[tuple[float, float]],
+    seconds: float,
+    avoid: tuple[float, float] | None,
+    used: dict[tuple, int],
+    rng: random.Random,
+) -> float | None:
+    """Start of `seconds` of footage inside one of `ranges`, least used first.
+
+    A range inside `avoid` (the scene the last segment showed) is not taken.
+    """
+    fit = [
+        s
+        for s in ranges
+        if s[1] - s[0] >= seconds and not (avoid and avoid[0] <= s[0] and s[1] <= avoid[1])
+    ]
+    if not fit:
+        return None
+    least = min(used.get((take.path, s), 0) for s in fit)
+    s0, s1 = rng.choice([s for s in fit if used.get((take.path, s), 0) == least])
+    used[(take.path, (s0, s1))] = least + 1
+    return round(rng.uniform(s0, s1 - seconds), 3)
+
+
+def _view_shot(take: Take, view: View, offset: float, zoom: float = 1.0) -> Shot:
+    return Shot(view.path, offset, FILL, zoom=zoom, source=take.path)
+
+
+def frame_shot(
+    take: Take,
+    offset: float,
+    seconds: float,
+    want: str,
+    sung: bool,
+    last: Shot | None,
+    rng: random.Random,
+) -> Shot:
+    """How a segment of `take` fills the picture, from who is in frame at that moment."""
+    whole = Shot(take.path, offset, FIT if take.wide else FILL)
+    views = take.visible(offset, offset + seconds)
+    if not views:
+        return whole if want == FIT else Shot(take.path, offset, FILL)
+    if sung:
+        return _view_shot(take, views[0], offset)
+    if want == SPLIT and len(views) >= 2:
+        paths = tuple(v.path for v in views[:3])
+        return Shot(paths[0], offset, SPLIT, split=paths, source=take.path)
+    if want in (FIT, SPLIT) and take.wide:
+        return Shot(take.path, offset, FIT)
+    # someone else than the last shot showed, the band before the lead
+    shown = set(last.files) if last is not None and last.take == take.path else set()
+    others = [v for v in views if v.path not in shown]
+    pick = rng.choice(others[1:] or others or views)
+    return _view_shot(take, pick, offset)
+
+
+def same_picture(a: Shot, b: Shot) -> bool:
+    """Two shots that would look alike back to back."""
+    return (a.layout, a.files, a.zoom) == (b.layout, b.files, b.zoom)
+
+
+def reframe(shot: Shot, take: Take, seconds: float) -> Shot:
+    """A different framing of `shot`, so a cut inside one continuous scene still shows."""
+    views = take.visible(shot.offset, shot.offset + seconds)
+    if shot.layout in (SPLIT, FIT):
+        if shot.layout == SPLIT and take.wide:
+            return Shot(take.path, shot.offset, FIT)
+        if views:
+            return _view_shot(take, views[0], shot.offset)
+        return Shot(take.path, shot.offset, FILL)
+    if shot.zoom <= 1.0:
+        return replace(shot, zoom=CLOSE_UP)
+    return Shot(take.path, shot.offset, FIT) if take.wide else replace(shot, zoom=1.0)
+
+
+def _pool(template: str, k: int, segments: int, photos: list[Path], videos: list[Path]):
+    """Files segment `k` of `segments` may show (see the module docstring)."""
+    if template in PHOTOS_FIRST:
+        return photos or videos
+    if photos and segments > 1 and k == segments - 1:
+        return photos
+    return videos or photos
+
+
+def pick_shots(
+    clips: Sequence[ClipRequest],
+    photos: Sequence[Path],
+    takes: Sequence[Take],
+    song: Song | None = None,
+    fps: int = FPS,
+) -> dict[str, list[Shot]]:
+    """One shot per segment for each clip, by clip name. Clips pick in the order given."""
+    photos = [Path(p) for p in photos]
+    by_path = {t.path: t for t in takes}
+    videos = list(by_path)
+    media = photos + videos
+    if not media:
+        return {}
+    song = song or Song()
+    used = dict.fromkeys(media, 0)
+    scenes_used: dict[tuple, int] = {}
+    openers: set[Path] = set()
+    picked: dict[str, list[Shot]] = {}
+
+    def may_show_while_sung(m: Path) -> bool:
+        return is_image(m) or by_path[m].other
+
+    for clip in clips:
+        rng = random.Random(clip.name)
+        styles = LAYOUTS.get(clip.template, DEFAULT_LAYOUTS)
+        shots: list[Shot] = []
+        frame = 0
+        free_k = 0  # segments of views nobody sings in, so far
+        n = len(clip.segment_frames)
+        for k, frames in enumerate(clip.segment_frames):
+            seconds = frames / fps
+            pool = _pool(clip.template, k, n, photos, videos)
+            prev = shots[-1].take if shots else None
+            in_time: list[Path] = []
+            sung = False
+            a = None
+            if clip.start is not None:
+                a = clip.start + frame / fps
+                b = a + seconds
+                in_time = [m for m in pool if m in by_path and fits(by_path[m], a, b)]
+                free = pool
+                sung = song.sung(a, b)
+                if sung:
+                    free = [m for m in pool if may_show_while_sung(m)]
+                if in_time and all(m == prev for m in in_time):
+                    other = [m for m in free if m != prev and m not in in_time]
+                    in_time = [] if other else in_time
+                    free = other or free
+                pool = in_time or free or pool
+            frame += frames
+            in_clip = {s.take for s in shots}
+            fresh = [m for m in pool if m not in in_clip] or [m for m in pool if m != prev] or pool
+            if k == 0:
+                fresh = [m for m in fresh if m not in openers] or fresh
+            least = min(used[m] for m in fresh)
+            path = rng.choice([m for m in fresh if used[m] == least])
+            used[path] += 1
+            if k == 0:
+                openers.add(path)
+            if is_image(path):
+                shots.append(Shot(path))
+                continue
+
+            take = by_path[path]
+            prior = shots[-1] if shots and shots[-1].take == path else None
+            offset = 0.0
+            if path in in_time:
+                offset = round(a - take.sync, 3)
+            elif take.length:
+                ranges = [(0.0, take.length)]
+                long = take.length > LONG_TAKE and bool(take.cuts)
+                if long:
+                    ranges = take.scenes()
+                hot = hot_parts(take, song)
+                if hot is not None:
+                    ranges = overlap(ranges, hot)
+                avoid = take.scene(prior.offset) if prior else None
+                found = None
+                if long or hot is not None:
+                    found = scene_offset(take, ranges, seconds, avoid, scenes_used, rng)
+                now = a - take.sync if a is not None and take.sync is not None else None
+                room = take.length - seconds
+                if found is not None:
+                    offset = found
+                elif hot is not None and now is not None and 0.0 <= now <= room:
+                    offset = round(now, 3)  # no chorus or drop fits: the song's own moment
+                else:
+                    offset = round(rng.uniform(0.0, room), 3) if room > 0 else 0.0
+
+            want = PERSON if sung else styles[free_k % len(styles)]
+            free_k += 0 if sung else 1
+            shot = frame_shot(take, offset, seconds, want, sung, shots[-1] if shots else None, rng)
+            if shot.layout == FIT and shots and shots[-1].layout == FIT:
+                # the full frame twice in a row: a crop in between
+                shot = reframe(shot, take, seconds)
+            if prior is not None and same_picture(shot, prior):
+                lo, hi = sorted((prior.offset, offset + seconds))
+                if take.steady(lo, hi):
+                    shot = reframe(shot, take, seconds)
+            shots.append(shot)
+        picked[clip.name] = shots
+    return picked
