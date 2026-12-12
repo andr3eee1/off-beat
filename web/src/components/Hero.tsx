@@ -90,6 +90,13 @@ export default function Hero() {
       </div>
 
       <div className={s.stageWrap}>
+        <p className={s.note}>
+          all five looks, every run
+          <svg className={s.noteArrow} viewBox="0 0 60 40" aria-hidden="true">
+            <path d="M3 6c14-3 30 2 40 14 4 5 6 9 7 14" />
+            <path d="M42 28l8 7 4-10" />
+          </svg>
+        </p>
         <div
           ref={stage}
           className={s.stage}

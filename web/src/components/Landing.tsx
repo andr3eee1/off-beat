@@ -137,9 +137,18 @@ export default function Landing() {
                   Off Beat maps the song first, then cuts. This is what it sees in a typical track.
                 </p>
               </div>
-              <InView className={`${s.sheetWatch} ${s.panel}`}>
-                <CutSheet />
-              </InView>
+              <div className={s.sheetWrap}>
+                <p className={`${s.note} ${s.noteDrop}`}>
+                  this cut lands right on the drop
+                  <svg className={s.noteArrow} viewBox="0 0 60 40" aria-hidden="true">
+                    <path d="M3 6c14-3 30 2 40 14 4 5 6 9 7 14" />
+                    <path d="M42 28l8 7 4-10" />
+                  </svg>
+                </p>
+                <InView className={`${s.sheetWatch} ${s.panel}`}>
+                  <CutSheet />
+                </InView>
+              </div>
             </section>
 
             <section id="how" className={s.block} aria-labelledby="how-title">
@@ -152,6 +161,9 @@ export default function Landing() {
                 {STEPS.map((step, i) => (
                   <li key={step.title}>
                     <span className={s.stepNum} aria-hidden="true">
+                      <svg viewBox="0 0 48 48">
+                        <path d="M25 4c11 .5 19 8.6 18.6 19.8C43 35 34.5 43.4 23.4 43 12 42.6 4.4 34 5 23 5.6 12.4 13.7 4.6 26.5 5.8c3 .3 5.6 1 7.6 2.1" />
+                      </svg>
                       {i + 1}
                     </span>
                     <h3>{step.title}</h3>

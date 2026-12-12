@@ -1,11 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
+import { Bricolage_Grotesque, Gaegu, Instrument_Sans } from "next/font/google";
+import Stars from "@/components/Stars";
 import "./globals.css";
 
 const display = Bricolage_Grotesque({
   subsets: ["latin"],
   axes: ["opsz", "wdth"],
   variable: "--font-display",
+  display: "swap",
+});
+
+// Handwriting, only for the few notes scribbled on the landing page.
+const hand = Gaegu({
+  subsets: ["latin"],
+  weight: "700",
+  variable: "--font-hand",
   display: "swap",
 });
 
@@ -34,11 +43,14 @@ const themeScript = `try{var t=localStorage.getItem("offbeat:theme");if(t==="lig
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${display.variable} ${body.variable} ${hand.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <Stars />
+        {children}
+      </body>
     </html>
   );
 }

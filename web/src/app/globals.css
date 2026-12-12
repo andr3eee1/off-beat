@@ -5,7 +5,11 @@
 :root {
   /* Dark theme (default). Dark grey surfaces rather than pure black. */
   --bg: #0f0f13;
-  --band: #15151b;
+  --band: rgba(21, 21, 27, 0.8);
+  --star-a: rgba(244, 244, 247, 0.6);
+  --star-b: #b9adff;
+  --star-c: #ffa48c;
+  --grain-opacity: 0.07;
   --surface: #1b1b22;
   --surface-2: #24242d;
   --line: #2e2e39;
@@ -26,6 +30,7 @@
 
   --display: var(--font-display), system-ui, sans-serif;
   --body: var(--font-body), system-ui, sans-serif;
+  --hand: var(--font-hand), cursive;
   --gutter: clamp(16px, 4vw, 48px);
   --radius: 18px;
   --radius-lg: 28px;
@@ -36,7 +41,11 @@
 
 :root[data-theme="light"] {
   --bg: #f5f5f8;
-  --band: #ffffff;
+  --band: rgba(255, 255, 255, 0.66);
+  --star-a: rgba(21, 21, 27, 0.55);
+  --star-b: #5b47e8;
+  --star-c: #e8573a;
+  --grain-opacity: 0.05;
   --surface: #ffffff;
   --surface-2: #ececf2;
   --line: #dedee7;
@@ -62,7 +71,11 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
     --bg: #f5f5f8;
-    --band: #ffffff;
+    --band: rgba(255, 255, 255, 0.66);
+  --star-a: rgba(21, 21, 27, 0.55);
+  --star-b: #5b47e8;
+  --star-c: #e8573a;
+  --grain-opacity: 0.05;
     --surface: #ffffff;
     --surface-2: #ececf2;
     --line: #dedee7;
@@ -94,10 +107,11 @@ html {
   scroll-behavior: smooth;
 }
 
+/* The page colour comes from html alone, so the star field (behind
+   everything, z-index -1) is not painted over by the body. */
 body {
   margin: 0;
   overflow-x: hidden;
-  background: var(--bg);
   color: var(--text);
   font-family: var(--body);
   font-size: 1rem;
@@ -122,6 +136,89 @@ body {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* ---------- Star field and paper grain ---------- */
+
+.stars {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.star {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  color: var(--tone);
+  animation: twinkle var(--twinkle) ease-in-out var(--delay) infinite;
+}
+
+.star svg,
+.star-dot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+  /* Boil: three hand-drawn poses swapped every few frames, like pencil
+     animation, instead of a smooth machine tween. */
+  animation: boil var(--boil) steps(1) var(--delay) infinite;
+}
+
+.star-dot {
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* A few stars pulse with the beat: one beat at 120 BPM is 0.5s. */
+.star-beat {
+  animation: beat 0.5s ease-out var(--delay) infinite;
+}
+
+@keyframes boil {
+  0% {
+    transform: rotate(var(--tilt)) translate(0, 0) scale(1);
+  }
+  33% {
+    transform: rotate(calc(var(--tilt) + 7deg)) translate(0.6px, -0.8px) scale(0.94);
+  }
+  66% {
+    transform: rotate(calc(var(--tilt) - 5deg)) translate(-0.7px, 0.5px) scale(1.06);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes beat {
+  0% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+}
+
+/* Faint paper grain over everything, so flat colour feels printed. */
+body::after {
+  content: "";
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* ---------- Header ---------- */
