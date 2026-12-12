@@ -34,9 +34,29 @@ def track_beats(y: np.ndarray, sr: int) -> tuple[float, np.ndarray]:
     )
     # trim=False: the default trim drops "weak" beats at both ends relative to the
     # loudest part, which cuts whole quiet intros/verses out of the grid.
-    bpm = float(np.atleast_1d(tempo)[0])
     beat_times = librosa.frames_to_time(beat_frames, sr=sr, hop_length=HOP)
-    return bpm, beat_times
+    return bpm_from_beats(beat_times, float(np.atleast_1d(tempo)[0])), beat_times
+
+
+# Fewer beats than this and the grid says little about the tempo; keep librosa's estimate.
+MIN_BEATS_FOR_BPM = 8
+
+
+def bpm_from_beats(beat_times: np.ndarray, fallback: float) -> float:
+    """Tempo implied by the beat grid: the slope of beat time against beat number.
+
+    librosa's own tempo estimate is quantized to whole autocorrelation lags, which around
+    120-140 BPM only allows ..., 117.45, 123.05, 129.2, 136.0 (a 121 BPM track reports
+    123.05). The beats themselves are tracked finely, so a line fitted through all of them
+    gives the real tempo, and averages out the frame rounding of each single beat (#103).
+    """
+    beats = np.asarray(beat_times, dtype=float)
+    if len(beats) < MIN_BEATS_FOR_BPM:
+        return fallback
+    seconds_per_beat = np.polyfit(np.arange(len(beats)), beats, 1)[0]
+    if seconds_per_beat <= 0:
+        return fallback
+    return 60.0 / seconds_per_beat
 
 
 def pick_downbeats(y: np.ndarray, sr: int, beat_times: np.ndarray) -> np.ndarray:

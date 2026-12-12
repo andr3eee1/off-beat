@@ -2,11 +2,12 @@ import json
 from pathlib import Path
 
 import jsonschema
+import librosa
 import numpy as np
 import pytest
 import soundfile as sf
 from offbeat_audio.__main__ import main
-from offbeat_audio.analyze import SR, analyze
+from offbeat_audio.analyze import SR, analyze, bpm_from_beats, track_beats
 
 SCHEMA = json.loads(
     (Path(__file__).resolve().parents[2] / "contracts/audio_analysis.schema.json").read_text()
@@ -86,3 +87,20 @@ def test_cli_writes_json_and_clicks(tmp_path):
     assert main([str(wav), "-o", str(out), "--clicks", str(clicks), "--no-lyrics"]) == 0
     jsonschema.validate(json.loads(out.read_text()), SCHEMA)
     assert clicks.stat().st_size > 0
+
+
+@pytest.mark.parametrize("bpm", [121.0, 125.0, 138.0])
+def test_bpm_between_librosa_tempo_steps(bpm):
+    # librosa's tempo estimate can only say 117.45, 123.05, 129.2 or 136.0 around here;
+    # the reported bpm must follow the beats instead (#103).
+    sr = 22050
+    clicks = librosa.clicks(
+        times=np.arange(0.5, 40.0, 60.0 / bpm), sr=sr, length=sr * 41, click_freq=1500.0
+    )
+    reported, beats = track_beats(clicks.astype(np.float32), sr)
+    assert reported == pytest.approx(bpm, abs=0.6)
+    assert len(beats) > 60
+
+
+def test_bpm_from_few_beats_keeps_fallback():
+    assert bpm_from_beats(np.array([0.5, 1.0, 1.5]), 123.05) == 123.05
