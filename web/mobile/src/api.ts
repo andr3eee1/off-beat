@@ -32,6 +32,8 @@ export interface CreateJobInput {
   media: PickedFile[];
   artistName?: string;
   trackTitle?: string;
+  // Optional release artwork or tour poster every clip ends on.
+  poster?: PickedFile;
 }
 
 // On a phone, React Native's FormData sends a file given as { uri, name,
@@ -51,6 +53,7 @@ export async function createJob(input: CreateJobInput): Promise<JobStatus> {
   for (const f of input.media) await appendFile(form, "media", f);
   if (input.artistName) form.append("artist_name", input.artistName);
   if (input.trackTitle) form.append("track_title", input.trackTitle);
+  if (input.poster) await appendFile(form, "poster", input.poster);
 
   const res = await fetch(`${API_BASE}/jobs`, { method: "POST", body: form });
   if (!res.ok) {

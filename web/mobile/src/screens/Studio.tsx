@@ -27,6 +27,7 @@ import type { ClipTemplate } from "../types";
 export interface StudioInput {
   audio: PickedFile | null;
   media: PickedFile[];
+  poster: PickedFile | null;
   artist: string;
   title: string;
 }
@@ -73,6 +74,9 @@ function addMedia(current: PickedFile[], picked: PickedFile[]): PickedFile[] {
   });
   return [...current, ...added];
 }
+
+// What render can put at the end of a clip; the API takes nothing else.
+const POSTER_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 function formatSize(bytes?: number) {
   if (!bytes) return "";
@@ -164,6 +168,33 @@ export default function Studio({ value, onChange, onSubmit, submitting, error, r
         })),
       ),
     });
+  }
+
+  async function pickPoster() {
+    tap();
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        quality: 1,
+        // iPhone photos are often HEIC: ask for a JPEG copy instead.
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      });
+      if (res.canceled || !res.assets?.[0]) return;
+      const a = res.assets[0];
+      const type = (a.mimeType ?? "image/jpeg").toLowerCase();
+      const ext = POSTER_TYPES[type];
+      if (!ext) {
+        fail();
+        setPickError("The poster needs to be a JPG, PNG or WEBP image.");
+        return;
+      }
+      setPickError(null);
+      const base = (a.fileName ?? "poster").replace(/\.[^.]+$/, "");
+      onChange({ ...value, poster: { uri: a.uri, name: `${base}.${ext}`, type, size: a.fileSize } });
+    } catch {
+      fail();
+      setPickError("Couldn't open your gallery. Check that Off Beat may access photos, then try again.");
+    }
   }
 
   function removeMedia(key: string) {
@@ -375,11 +406,69 @@ export default function Studio({ value, onChange, onSubmit, submitting, error, r
             <Text style={[styles.link, { color: t.muted }]}>Videos in Downloads? Add from files</Text>
           </Pressable>
         )}
+        {/* 3. Poster, optional: every clip ends on it. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={value.poster ? `Poster: ${value.poster.name}. Tap to replace` : "Add a poster, optional"}
+          onPress={pickPoster}
+          style={({ pressed }) => [
+            well,
+            styles.posterWell,
+            value.poster && styles.filled,
+            pressed && { borderColor: t.accent },
+          ]}
+        >
+          {value.poster ? (
+            <Image
+              source={{ uri: value.poster.uri }}
+              resizeMode="contain"
+              style={[styles.posterThumb, { backgroundColor: t.bg, borderColor: t.line }]}
+            />
+          ) : (
+            <View style={[styles.posterThumb, styles.posterEmpty, { borderColor: t.line }]}>
+              <Text style={[styles.addPlus, { color: t.muted }]}>+</Text>
+            </View>
+          )}
+          <View style={styles.posterText}>
+            <View style={styles.head}>
+              <StepMark n={3} size={34} done={!!value.poster} />
+              <Text style={[styles.stepTitle, { color: t.text }]}>Poster</Text>
+              <Text style={[styles.small, { color: t.muted }]}>optional</Text>
+            </View>
+            {value.poster ? (
+              <>
+                <Text style={[styles.hint, { color: t.text }]} numberOfLines={1}>
+                  {value.poster.name}
+                </Text>
+                <Text style={[styles.small, { color: t.muted }]}>Every clip ends on it. Tap to replace</Text>
+              </>
+            ) : (
+              <Text style={[styles.small, { color: t.muted }]}>
+                Shown at the end of every clip. Vertical 9:16 looks best; other sizes are shown whole over a blurred
+                background.
+              </Text>
+            )}
+          </View>
+        </Pressable>
+        {value.poster ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${value.poster.name}`}
+            onPress={() => {
+              tap();
+              onChange({ ...value, poster: null });
+            }}
+            hitSlop={8}
+            style={styles.fromFiles}
+          >
+            <Text style={[styles.link, { color: t.muted }]}>Remove poster</Text>
+          </Pressable>
+        ) : null}
         {pickError && <Text style={[styles.error, { color: t.danger }]}>{pickError}</Text>}
 
-        {/* 3. Details, both optional. */}
+        {/* 4. Details, both optional. */}
         <View style={[styles.head, { marginTop: 18 }]}>
-          <StepMark n={3} size={34} done={!!(value.artist.trim() || value.title.trim())} />
+          <StepMark n={4} size={34} done={!!(value.artist.trim() || value.title.trim())} />
           <Text style={[styles.stepTitle, { color: t.text }]}>Details</Text>
           <Text style={[styles.small, { color: t.muted }]}>optional</Text>
         </View>
@@ -504,6 +593,10 @@ const styles = StyleSheet.create({
   pickedBar: { flexDirection: "row", justifyContent: "space-between" },
   link: { fontFamily: font.bodyBold, fontSize: 13, textDecorationLine: "underline" },
   fromFiles: { marginTop: 10, alignSelf: "flex-start" },
+  posterWell: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 18 },
+  posterThumb: { width: 54, height: 96, borderRadius: 10, borderWidth: 1 },
+  posterEmpty: { borderStyle: "dashed", alignItems: "center", justifyContent: "center" },
+  posterText: { flex: 1, gap: 6 },
   fields: { gap: 10, marginTop: 12 },
   input: {
     minHeight: 50,

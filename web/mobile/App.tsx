@@ -27,7 +27,7 @@ type Screen = "studio" | "progress" | "results";
 // app goes on with system fonts, so a slow connection never stalls it.
 const FONT_WAIT_MS = 2500;
 
-const EMPTY: StudioInput = { audio: null, media: [], artist: "", title: "" };
+const EMPTY: StudioInput = { audio: null, media: [], poster: null, artist: "", title: "" };
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
@@ -84,6 +84,7 @@ export default function App() {
       const created = await createJob({
         audio: input.audio,
         media: input.media,
+        poster: input.poster ?? undefined,
         artistName: input.artist.trim() || undefined,
         trackTitle: input.title.trim() || undefined,
       });
@@ -138,7 +139,7 @@ export default function App() {
 
   const summary = `${input.title.trim() || input.audio?.name || "Your track"}, with ${input.media.length} photo${
     input.media.length === 1 ? "" : "s"
-  } and clip${input.media.length === 1 ? "" : "s"}`;
+  } and clip${input.media.length === 1 ? "" : "s"}${input.poster ? ", ending on your poster" : ""}`;
 
   return (
     <ThemeContext.Provider value={ctx}>
