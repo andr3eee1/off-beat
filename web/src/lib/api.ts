@@ -25,3 +25,15 @@ export async function createJob(input: CreateJobInput): Promise<JobStatus> {
   }
   return (await res.json()) as JobStatus;
 }
+
+export async function getJob(id: string, signal?: AbortSignal): Promise<JobStatus> {
+  const res = await fetch(`${API_BASE}/jobs/${encodeURIComponent(id)}`, {
+    cache: "no-store",
+    signal,
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`GET /jobs/${id} failed (${res.status})${detail ? `: ${detail}` : ""}`);
+  }
+  return (await res.json()) as JobStatus;
+}
