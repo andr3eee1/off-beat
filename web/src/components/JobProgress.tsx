@@ -7,12 +7,10 @@ import type { JobStage, JobStatus } from "@/lib/types";
 const POLL_MS = 1000;
 const MAX_POLL_ERRORS = 5;
 
-const STEPS: { stage: JobStage; label: string; detail: string }[] = [
-  { stage: "queued", label: "Queued", detail: "Upload received" },
-  { stage: "analyzing", label: "Listening", detail: "Beats, downbeats, hook, drop and lyrics" },
-  { stage: "rendering", label: "Cutting clips", detail: "Ten 9:16 clips, each cut on a downbeat" },
-  { stage: "generating_copy", label: "Writing captions", detail: "Captions, hashtags and a posting plan" },
-  { stage: "done", label: "Ready", detail: "Play them below" },
+const STEPS: { stage: JobStage; label: string }[] = [
+  { stage: "analyzing", label: "Listening" },
+  { stage: "rendering", label: "Cutting clips" },
+  { stage: "generating_copy", label: "Writing captions" },
 ];
 
 const FINAL: JobStage[] = ["done", "failed"];
@@ -22,8 +20,8 @@ interface Props {
   onUpdate?: (job: JobStatus) => void;
 }
 
-// Polls GET /jobs/{id} and shows where the pipeline is. The overall percentage
-// is drawn by the beat ruler at the top of the page.
+// Polls GET /jobs/{id} and shows the current step in one line. The overall
+// percentage is also drawn by the beat ruler at the top of the page.
 export default function JobProgress({ initial, onUpdate }: Props) {
   const [job, setJob] = useState<JobStatus>(initial);
   const [pollError, setPollError] = useState<string | null>(null);
@@ -66,36 +64,39 @@ export default function JobProgress({ initial, onUpdate }: Props) {
   }, [initial.id, initial.status]);
 
   const failed = job.status === "failed";
-  const currentIndex = STEPS.findIndex((s) => s.stage === job.status);
+  const done = job.status === "done";
+  const current = STEPS.findIndex((s) => s.stage === job.status);
   const progress = Math.min(100, Math.max(0, job.progress));
 
+  // While a step runs, the highlighted step names it; otherwise say the state.
+  let label: string | null = null;
+  if (failed) label = "Making clips failed";
+  else if (done) label = `${job.clips.length} clips ready`;
+  else if (current < 0) label = "Queued";
+
   return (
-    <section className="progress" aria-live="polite">
-      <div className="progress-num">
-        <span className="progress-pct">{failed ? "Stopped" : `${progress}%`}</span>
-        <span className="progress-label">
-          {failed ? "Making clips failed" : (STEPS[currentIndex]?.label ?? job.status)}
-        </span>
-      </div>
-      <ol className="steps">
-        {STEPS.map((step, i) => {
-          let state = "todo";
-          if (job.status === "done" || i < currentIndex) state = "done";
-          else if (i === currentIndex) state = "active";
-          return (
-            <li key={step.stage} className={`step step-${state}`}>
-              <span className="step-label">{step.label}</span>
-              <span className="step-detail">{step.detail}</span>
+    <div className="progress" aria-live="polite">
+      <span className="progress-pct">{failed ? "Stopped" : `${progress}%`}</span>
+      {label && <span className="progress-label">{label}</span>}
+      {!done && !failed && (
+        <ol className="steps" aria-label="Steps">
+          {STEPS.map((step, i) => (
+            <li
+              key={step.stage}
+              className={i < current ? "step-done" : i === current ? "step-active" : undefined}
+              aria-current={i === current ? "step" : undefined}
+            >
+              {step.label}
             </li>
-          );
-        })}
-      </ol>
+          ))}
+        </ol>
+      )}
       {failed && (
         <p className="error" role="alert">
-          {job.error || "The pipeline stopped before the clips were finished. Try the upload again."}
+          {job.error || "The pipeline stopped before the clips were finished. Try again."}
         </p>
       )}
       {pollError && <p className="error">{pollError}</p>}
-    </section>
+    </div>
   );
 }

@@ -22,13 +22,6 @@ export default function ClipGrid({ clips, exportUrl, jobId }: Props) {
   const [playing, setPlaying] = useState(false);
   const [soundOn, setSoundOn] = useState<string | null>(null);
   const [broken, setBroken] = useState<Set<string>>(new Set());
-  const section = useRef<HTMLElement>(null);
-
-  // Bring the finished clips into view; they appear below the upload form.
-  useEffect(() => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    section.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-  }, []);
 
   const playable = useCallback(
     () => videos.current.filter((v): v is HTMLVideoElement => v !== null && !v.error),
@@ -97,15 +90,10 @@ export default function ClipGrid({ clips, exportUrl, jobId }: Props) {
   if (clips.length === 0) return null;
 
   return (
-    <section ref={section} className="clip-grid-wrap" aria-labelledby="clips-heading">
-      <div className="section-head">
-        <div>
-          <h2 id="clips-heading" className="section-title">
-            {clips.length} clip{clips.length === 1 ? "" : "s"}
-          </h2>
-          <p className="section-note">Click a clip to hear it. The rest stay muted and in sync.</p>
-        </div>
-        <div className="clip-grid-actions">
+    <div className="clip-grid-wrap">
+      <div className="toolbar">
+        <p className="toolbar-note">Click a clip to hear it. The rest stay muted and in sync.</p>
+        <div className="toolbar-actions">
           <button
             type="button"
             className="btn"
@@ -185,6 +173,6 @@ export default function ClipGrid({ clips, exportUrl, jobId }: Props) {
           );
         })}
       </ul>
-    </section>
+    </div>
   );
 }

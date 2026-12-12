@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createJob } from "@/lib/api";
 import type { JobStatus } from "@/lib/types";
 import BeatRuler, { type RulerState } from "./BeatRuler";
@@ -8,17 +9,12 @@ import ClipGrid from "./ClipGrid";
 import DropZone from "./DropZone";
 import JobProgress from "./JobProgress";
 import PostingCalendar from "./PostingCalendar";
+import Tabs from "./Tabs";
 
 const AUDIO_ACCEPT = ".mp3,.wav,audio/mpeg,audio/wav";
 const MEDIA_ACCEPT = ".jpg,.jpeg,.png,.mp4,.mov,image/jpeg,image/png,video/mp4,video/quicktime";
 
-const TEMPLATES: { name: string; what: string }[] = [
-  { name: "POV lyrics", what: "Your lyric lines over your footage." },
-  { name: "Beat photo dump", what: "A new photo on every beat." },
-  { name: "Drop transition", what: "The cut lands right on the drop." },
-  { name: "Karaoke", what: "Words light up as they are sung." },
-  { name: "Behind the scenes", what: "Phone clips, cut to the bar." },
-];
+type View = "clips" | "plan";
 
 export default function Studio() {
   const [audio, setAudio] = useState<File[]>([]);
@@ -29,24 +25,29 @@ export default function Studio() {
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<JobStatus | null>(null);
   const [latest, setLatest] = useState<JobStatus | null>(null);
+  const [view, setView] = useState<View>("clips");
+  const results = useRef<HTMLElement>(null);
 
   const current = latest ?? job;
-  const running = current !== null && current.status !== "done" && current.status !== "failed";
-  const canSubmit = audio.length > 0 && media.length > 0 && !submitting && !running;
+  const finished = current?.status === "done" || current?.status === "failed";
+  const done = latest?.status === "done" ? latest : null;
+  const canSubmit = audio.length > 0 && media.length > 0 && !submitting;
 
   let rulerState: RulerState = "idle";
-  if (current) {
-    rulerState =
-      current.status === "done" ? "done" : current.status === "failed" ? "failed" : "running";
-  }
+  if (current) rulerState = current.status === "done" ? "done" : current.status === "failed" ? "failed" : "running";
+
+  // Bring the finished clips into view once, when they arrive.
+  useEffect(() => {
+    if (!done) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    results.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, [done]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!canSubmit) return;
     setSubmitting(true);
     setError(null);
-    setJob(null);
-    setLatest(null);
     try {
       const created = await createJob({
         audio: audio[0],
@@ -54,6 +55,8 @@ export default function Studio() {
         artistName: artistName.trim() || undefined,
         trackTitle: trackTitle.trim() || undefined,
       });
+      setLatest(null);
+      setView("clips");
       setJob(created);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed. Check the API and try again.");
@@ -62,43 +65,40 @@ export default function Studio() {
     }
   }
 
-  const done = latest?.status === "done" ? latest : null;
+  function startOver() {
+    setJob(null);
+    setLatest(null);
+  }
 
   return (
     <main className="studio">
       <header className="masthead">
         <h1 className="wordmark">
-          Off <span className="wordmark-off">Beat</span>
+          <Link href="/" className="wordmark-link">
+            Off <span className="wordmark-off">Beat</span>
+          </Link>
         </h1>
         <p className="tagline">One track in. Ten clips out, every cut on a downbeat.</p>
       </header>
 
       <BeatRuler state={rulerState} progress={current?.progress} />
 
-      <div className={`deck${job ? "" : " deck-idle"}`}>
-        <aside className="deck-side">
-          {job ? (
-            <JobProgress key={job.id} initial={job} onUpdate={setLatest} />
-          ) : (
-            <>
-              <p className="intro">
-                Drop your track and a handful of photos or phone clips. Off Beat finds the beats,
-                the hook and the drop, cuts vertical clips for TikTok and Reels, writes the
-                captions and plans two weeks of posts.
-              </p>
-              <h2 className="side-heading">Five ways to cut it</h2>
-              <dl className="templates">
-                {TEMPLATES.map((t) => (
-                  <div key={t.name}>
-                    <dt>{t.name}</dt>
-                    <dd>{t.what}</dd>
-                  </div>
-                ))}
-              </dl>
-            </>
+      {job ? (
+        <section className="jobbar">
+          <p className="jobbar-files">
+            {trackTitle.trim() || audio[0]?.name}
+            <span>
+              {media.length} photo{media.length === 1 ? "" : "s"} and clip{media.length === 1 ? "" : "s"}
+            </span>
+          </p>
+          <JobProgress key={job.id} initial={job} onUpdate={setLatest} />
+          {finished && (
+            <button type="button" className="btn" onClick={startOver}>
+              Start over
+            </button>
           )}
-        </aside>
-
+        </section>
+      ) : (
         <form className="upload" onSubmit={onSubmit}>
           <div className="drops">
             <DropZone
@@ -108,7 +108,6 @@ export default function Studio() {
               accept={AUDIO_ACCEPT}
               files={audio}
               onFiles={setAudio}
-              disabled={running}
             />
             <DropZone
               name="media"
@@ -118,11 +117,9 @@ export default function Studio() {
               multiple
               files={media}
               onFiles={setMedia}
-              disabled={running}
             />
           </div>
-
-          <div className="fields">
+          <div className="upload-row">
             <label className="field">
               <span>Artist name</span>
               <input
@@ -145,36 +142,37 @@ export default function Studio() {
                 autoComplete="off"
               />
             </label>
-          </div>
-
-          <div className="submit-row">
             <button type="submit" className="btn btn-primary btn-big" disabled={!canSubmit}>
-              {submitting ? "Uploading" : running ? "Making clips" : done ? "Make new clips" : "Make clips"}
+              {submitting ? "Uploading" : "Make clips"}
             </button>
-            {!canSubmit && !submitting && !running && (
-              <span className="submit-hint">
-                {audio.length === 0 && media.length === 0
-                  ? "Add a track and some photos to start."
-                  : audio.length === 0
-                    ? "Add the track."
-                    : "Add at least one photo or clip."}
-              </span>
-            )}
           </div>
-
           {error && (
             <p className="error" role="alert">
               {error}
             </p>
           )}
         </form>
-      </div>
+      )}
 
       {done && (
-        <>
-          <ClipGrid key={done.id} clips={done.clips} exportUrl={done.export_zip_url} jobId={done.id} />
-          <PostingCalendar calendar={done.calendar ?? []} clips={done.clips} />
-        </>
+        <section ref={results} className="results">
+          <Tabs
+            label="Results"
+            active={view}
+            onChange={(id) => setView(id as View)}
+            tabs={[
+              { id: "clips", label: `${done.clips.length} clips` },
+              { id: "plan", label: "Posting plan" },
+            ]}
+          />
+          <div role="tabpanel" id={`panel-${view}`} aria-labelledby={`tab-${view}`}>
+            {view === "clips" ? (
+              <ClipGrid key={done.id} clips={done.clips} exportUrl={done.export_zip_url} jobId={done.id} />
+            ) : (
+              <PostingCalendar calendar={done.calendar ?? []} clips={done.clips} />
+            )}
+          </div>
+        </section>
       )}
     </main>
   );

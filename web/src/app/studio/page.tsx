@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import MotionProvider from "@/components/MotionProvider";
 import Studio from "@/components/Studio";
 
 export const metadata: Metadata = {
@@ -6,5 +7,9 @@ export const metadata: Metadata = {
 };
 
 export default function StudioPage() {
-  return <Studio />;
+  return (
+    <MotionProvider>
+      <Studio />
+    </MotionProvider>
+  );
 }

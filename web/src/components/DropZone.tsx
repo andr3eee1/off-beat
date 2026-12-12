@@ -10,7 +10,6 @@ interface Props {
   multiple?: boolean;
   files: File[];
   onFiles: (files: File[]) => void;
-  disabled?: boolean;
 }
 
 // Matches a dropped file against an `accept` string (extensions and mime types),
@@ -42,7 +41,6 @@ export default function DropZone({
   multiple = false,
   files,
   onFiles,
-  disabled = false,
 }: Props) {
   const [over, setOver] = useState(false);
   const [rejected, setRejected] = useState(0);
@@ -74,11 +72,11 @@ export default function DropZone({
   function onDrop(e: DragEvent<HTMLLabelElement>) {
     e.preventDefault();
     setOver(false);
-    if (!disabled) take(e.dataTransfer.files);
+    take(e.dataTransfer.files);
   }
 
   const filled = files.length > 0;
-  const cls = ["drop", over ? "drop-over" : "", filled ? "drop-filled" : "", disabled ? "drop-disabled" : ""]
+  const cls = ["drop", over ? "drop-over" : "", filled ? "drop-filled" : ""]
     .filter(Boolean)
     .join(" ");
 
@@ -87,7 +85,7 @@ export default function DropZone({
       className={cls}
       onDragOver={(e) => {
         e.preventDefault();
-        if (!disabled) setOver(true);
+        setOver(true);
       }}
       onDragLeave={() => setOver(false)}
       onDrop={onDrop}
@@ -98,7 +96,6 @@ export default function DropZone({
         name={name}
         accept={accept}
         multiple={multiple}
-        disabled={disabled}
         onChange={(e) => take(e.target.files)}
       />
       <span className="drop-title">{title}</span>
