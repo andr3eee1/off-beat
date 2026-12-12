@@ -132,6 +132,63 @@ def test_clip_streams_with_range(client, samples):
     assert part.content == samples[0].read_bytes()[10:20]
 
 
+def test_clip_range_edge_cases(client, samples):
+    # What a <video> sends first: open-ended range from the start.
+    first = client.get("/clips/clip_01", headers={"Range": "bytes=0-"})
+    assert first.status_code == 206
+    assert first.headers["content-range"] == "bytes 0-999/1000"
+    assert first.headers["accept-ranges"] == "bytes"
+
+    tail = client.get("/clips/clip_01", headers={"Range": "bytes=-100"})
+    assert tail.status_code == 206
+    assert tail.content == samples[0].read_bytes()[-100:]
+
+    assert client.get("/clips/clip_01", headers={"Range": "bytes=5000-"}).status_code == 416
+
+
+def test_clip_head(client, samples):
+    res = client.head("/clips/clip_03")
+    assert res.status_code == 200
+    assert res.headers["content-length"] == "1000"
+    assert res.headers["accept-ranges"] == "bytes"
+    assert res.content == b""
+
+
+def test_clip_can_be_cached_and_revalidated(client, samples):
+    res = client.get("/clips/clip_01")
+    assert "no-store" not in res.headers["cache-control"]
+    etag = res.headers["etag"]
+
+    again = client.get("/clips/clip_01", headers={"If-None-Match": etag})
+    assert again.status_code == 304
+    assert again.content == b""
+    assert again.headers["etag"] == etag
+
+    # A stale ETag gets the file again.
+    other = client.get("/clips/clip_01", headers={"If-None-Match": '"stale"'})
+    assert other.status_code == 200
+    assert other.content == samples[0].read_bytes()
+
+    # If-Range with the current ETag keeps the range; a stale one gets the whole file.
+    ok = client.get("/clips/clip_01", headers={"Range": "bytes=0-9", "If-Range": etag})
+    assert ok.status_code == 206
+    stale = client.get("/clips/clip_01", headers={"Range": "bytes=0-9", "If-Range": '"stale"'})
+    assert stale.status_code == 200
+
+
+def test_ten_clips_stream_at_once(client, samples):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def fetch(n: int) -> bytes:
+        res = client.get(f"/clips/clip_{n:02d}", headers={"Range": "bytes=0-"})
+        assert res.status_code == 206
+        return res.content
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        bodies = list(pool.map(fetch, range(1, 11)))
+    assert bodies == [samples[(n - 1) % 3].read_bytes() for n in range(1, 11)]
+
+
 def test_export_waits_for_done(client, clock):
     job_id = upload(client).json()["id"]
     assert client.get(f"/jobs/{job_id}/export").status_code == 409
