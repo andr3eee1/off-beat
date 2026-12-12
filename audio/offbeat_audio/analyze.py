@@ -7,6 +7,8 @@ from pathlib import Path
 import librosa
 import numpy as np
 
+from offbeat_audio.structure import detect_structure
+
 SR = 22050
 HOP = 512
 BEATS_PER_BAR = 4
@@ -26,8 +28,10 @@ def track_beats(y: np.ndarray, sr: int) -> tuple[float, np.ndarray]:
     """Return (bpm, beat times in seconds)."""
     onset_env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=HOP)
     tempo, beat_frames = librosa.beat.beat_track(
-        onset_envelope=onset_env, sr=sr, hop_length=HOP, units="frames"
+        onset_envelope=onset_env, sr=sr, hop_length=HOP, units="frames", trim=False
     )
+    # trim=False: the default trim drops "weak" beats at both ends relative to the
+    # loudest part, which cuts whole quiet intros/verses out of the grid.
     bpm = float(np.atleast_1d(tempo)[0])
     beat_times = librosa.frames_to_time(beat_frames, sr=sr, hop_length=HOP)
     return bpm, beat_times
@@ -76,7 +80,7 @@ def pick_downbeats(y: np.ndarray, sr: int, beat_times: np.ndarray) -> np.ndarray
 
 
 def placeholder_hook(downbeats: np.ndarray, duration: float) -> dict:
-    """Bar-aligned hook guess until real hook detection lands (#2). Confidence 0."""
+    """Bar-aligned hook guess for tracks too short or flat to find structure. Confidence 0."""
     if len(downbeats) == 0:
         return {"start": 0.0, "end": _r(min(duration, 15.0)), "confidence": 0.0}
     i = int(np.searchsorted(downbeats, duration / 3))
@@ -91,14 +95,16 @@ def analyze(y: np.ndarray, sr: int) -> dict:
     duration = len(y) / sr
     bpm, beat_times = track_beats(y, sr)
     downbeats = pick_downbeats(y, sr, beat_times)
+    structure = detect_structure(y, sr, downbeats, duration)
+    sections, hook = structure or ([], placeholder_hook(downbeats, duration))
     return {
         "duration_sec": _r(duration),
         "bpm": round(bpm, 2),
         "beats": [_r(t) for t in beat_times],
         "downbeats": [_r(t) for t in downbeats],
-        # Filled by later audio tasks: sections/hook (#2), lyrics (#3), drops/energy (#4).
-        "sections": [],
-        "hook": placeholder_hook(downbeats, duration),
+        # Filled by later audio tasks: lyrics (#3), drops/energy (#4).
+        "sections": sections,
+        "hook": hook,
         "drops": [],
         "lyrics": [],
         "energy_per_sec": [],
