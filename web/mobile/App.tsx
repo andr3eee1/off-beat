@@ -1,100 +1,170 @@
-import Constants from "expo-constants";
+import { BricolageGrotesque_600SemiBold } from "@expo-google-fonts/bricolage-grotesque/600SemiBold";
+import { BricolageGrotesque_700Bold } from "@expo-google-fonts/bricolage-grotesque/700Bold";
+import { Gaegu_700Bold } from "@expo-google-fonts/gaegu/700Bold";
+import { InstrumentSans_400Regular } from "@expo-google-fonts/instrument-sans/400Regular";
+import { InstrumentSans_500Medium } from "@expo-google-fonts/instrument-sans/500Medium";
+import { InstrumentSans_700Bold } from "@expo-google-fonts/instrument-sans/700Bold";
+import { useFonts } from "expo-font";
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState } from "react";
-import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, BackHandler, Easing, useColorScheme } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { WebView } from "react-native-webview";
+import { createJob } from "./src/api";
+import Stars from "./src/components/Stars";
+import { fail } from "./src/haptics";
+import Home from "./src/screens/Home";
+import Progress from "./src/screens/Progress";
+import Results from "./src/screens/Results";
+import Studio, { type StudioInput } from "./src/screens/Studio";
+import { load, save } from "./src/store";
+import { ThemeContext, dark, light } from "./src/theme";
+import type { JobStatus } from "./src/types";
 
-const BG = "#0f0f13";
-const ACCENT = "#8b7bff";
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// Where the Off Beat site lives. EXPO_PUBLIC_SITE_URL wins; otherwise the app
-// assumes the site runs on the same laptop as the Expo server, on port 3471,
-// so a phone on the same Wi-Fi finds it without any IP typed in.
-function siteUrl(): string {
-  const fromEnv = process.env.EXPO_PUBLIC_SITE_URL;
-  if (fromEnv) return fromEnv;
-  const host = Constants.expoConfig?.hostUri?.split(":")[0];
-  return host ? `http://${host}:3471` : "http://localhost:3471";
-}
+type Screen = "home" | "studio" | "progress" | "results";
 
-const SITE = siteUrl();
+const EMPTY: StudioInput = { audio: null, media: [], artist: "", title: "" };
 
 export default function App() {
-  const web = useRef<WebView<object>>(null);
-  const [canGoBack, setCanGoBack] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [fontsLoaded, fontError] = useFonts({
+    Display: BricolageGrotesque_700Bold,
+    DisplayMedium: BricolageGrotesque_600SemiBold,
+    Body: InstrumentSans_400Regular,
+    BodyMedium: InstrumentSans_500Medium,
+    BodyBold: InstrumentSans_700Bold,
+    Hand: Gaegu_700Bold,
+  });
 
-  // Android back button steps back through the site before leaving the app.
+  // Theme follows the phone until the artist picks one; the pick is saved.
+  const system = useColorScheme();
+  const saved = useMemo(load, []);
+  const [themeChoice, setThemeChoice] = useState<"light" | "dark" | undefined>(saved.theme);
+  const t = (themeChoice ?? (system === "light" ? "light" : "dark")) === "light" ? light : dark;
+
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    return () => sub.remove();
+  }, []);
+
+  const [screen, setScreen] = useState<Screen>("home");
+  const [artist, setArtist] = useState(saved.artist);
+  const [input, setInput] = useState<StudioInput>(EMPTY);
+  const [job, setJob] = useState<JobStatus | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const startOver = useCallback(() => {
+    setJob(null);
+    setInput(EMPTY);
+    setScreen("studio");
+  }, []);
+
+  // Android back steps back through the flow before leaving the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (!canGoBack) return false;
-      web.current?.goBack();
+      if (screen === "home") return false;
+      if (screen === "studio") setScreen("home");
+      else startOver();
       return true;
     });
     return () => sub.remove();
-  }, [canGoBack]);
+  }, [screen, startOver]);
+
+  async function submit() {
+    if (!input.audio || !input.media.length) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const created = await createJob({
+        audio: input.audio,
+        media: input.media,
+        artistName: input.artist.trim() || undefined,
+        trackTitle: input.title.trim() || undefined,
+      });
+      if (input.artist.trim()) {
+        setArtist(input.artist.trim());
+        save({ artist: input.artist.trim() });
+      }
+      setJob(created);
+      setScreen("progress");
+    } catch (e) {
+      fail();
+      setError(e instanceof Error ? `${e.message}. Check the connection and try again.` : "Upload failed. Try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // Each screen arrives with a short rise and fade, so the change reads.
+  const enter = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (reduceMotion) return;
+    enter.setValue(0);
+    Animated.timing(enter, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [screen, enter, reduceMotion]);
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) SplashScreen.hideAsync().catch(() => {});
+  }, [fontsLoaded, fontError]);
+  if (!fontsLoaded && !fontError) return null;
+
+  const ctx = {
+    t,
+    reduceMotion,
+    toggle: () => {
+      const next = t.scheme === "dark" ? "light" : "dark";
+      setThemeChoice(next);
+      save({ theme: next });
+    },
+  };
+
+  const summary = `${input.title.trim() || input.audio?.name || "Your track"}, with ${input.media.length} photo${
+    input.media.length === 1 ? "" : "s"
+  } and clip${input.media.length === 1 ? "" : "s"}`;
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.root} edges={["top", "bottom"]}>
-        <StatusBar style="light" />
-        {failed ? (
-          <View style={styles.error}>
-            <Text style={styles.errorTitle}>Can’t reach Off Beat</Text>
-            <Text style={styles.errorBody}>
-              Check that the phone and the laptop are on the same Wi-Fi and that the site is running at {SITE}.
-            </Text>
-            <Pressable
-              style={styles.retry}
-              onPress={() => {
-                setFailed(false);
-                web.current?.reload();
-              }}
-            >
-              <Text style={styles.retryText}>Try again</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <WebView<object>
-            ref={web}
-            source={{ uri: SITE }}
-            style={styles.web}
-            onNavigationStateChange={(s) => setCanGoBack(s.canGoBack)}
-            onError={() => setFailed(true)}
-            onHttpError={(e) => {
-              if (e.nativeEvent.statusCode >= 500) setFailed(true);
+    <ThemeContext.Provider value={ctx}>
+      <SafeAreaProvider>
+        <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={["top", "left", "right"]}>
+          <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
+          <Stars />
+          <Animated.View
+            style={{
+              flex: 1,
+              opacity: enter,
+              transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
             }}
-            // Clips play inline and muted together, as on the site.
-            allowsInlineMediaPlayback
-            mediaPlaybackRequiresUserAction={false}
-            // Lets the studio's upload zones open the gallery or files.
-            allowFileAccess
-            setSupportMultipleWindows={false}
-            pullToRefreshEnabled
-            startInLoadingState
-            renderLoading={() => <View style={styles.loading} />}
-          />
-        )}
-      </SafeAreaView>
-    </SafeAreaProvider>
+          >
+            {screen === "home" && <Home artist={artist} onStart={() => setScreen("studio")} />}
+            {screen === "studio" && (
+              <Studio
+                value={input}
+                onChange={setInput}
+                onSubmit={submit}
+                onBack={() => setScreen("home")}
+                submitting={submitting}
+                error={error}
+              />
+            )}
+            {screen === "progress" && job && (
+              <Progress
+                initial={job}
+                summary={summary}
+                onDone={(done) => {
+                  setJob(done);
+                  setScreen("results");
+                }}
+                onCancel={startOver}
+              />
+            )}
+            {screen === "results" && job && <Results job={job} onStartOver={startOver} />}
+          </Animated.View>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </ThemeContext.Provider>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: BG },
-  web: { flex: 1, backgroundColor: BG },
-  loading: { ...StyleSheet.absoluteFill, backgroundColor: BG },
-  error: { flex: 1, justifyContent: "center", padding: 28, gap: 14 },
-  errorTitle: { color: "#f4f4f7", fontSize: 26, fontWeight: "700" },
-  errorBody: { color: "#a3a3b0", fontSize: 16, lineHeight: 23 },
-  retry: {
-    alignSelf: "flex-start",
-    marginTop: 8,
-    paddingHorizontal: 22,
-    paddingVertical: 13,
-    borderRadius: 999,
-    backgroundColor: ACCENT,
-  },
-  retryText: { color: BG, fontSize: 16, fontWeight: "700" },
-});

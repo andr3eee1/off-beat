@@ -27,6 +27,12 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-video",
+      "expo-sharing",
+      "expo-font",
+      "expo-splash-screen"
+    ]
   }
 }
