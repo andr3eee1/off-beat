@@ -38,7 +38,7 @@ def fake_analyze(audio, out, tick):
     return ANALYSIS
 
 
-def fake_render(analysis, audio, media, out_dir, tick, tags):
+def fake_render(analysis, audio, media, out_dir, tick, tags, poster=None):
     assert analysis.is_file() and audio.is_file() and all(m.is_file() for m in media)
     jsonschema.validate(json.loads(tags.read_text(encoding="utf-8")), TAGS_SCHEMA)
     tick()

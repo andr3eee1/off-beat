@@ -114,16 +114,24 @@ def analyze_track(audio: Path, out: Path, tick: Tick) -> dict:
 
 
 def render_clips(
-    analysis: Path, audio: Path, media: list[Path], out_dir: Path, tick: Tick, tags: Path
+    analysis: Path,
+    audio: Path,
+    media: list[Path],
+    out_dir: Path,
+    tick: Tick,
+    tags: Path,
+    poster: Path | None = None,
 ) -> dict:
     """Run the render area's batch CLI and return its summary (`clips`, `rendered`, ...).
 
     `tags` says who each upload shows and where the views of its band members are
-    (contracts/media_tags.schema.json).
+    (contracts/media_tags.schema.json). Every clip ends on the `poster`, if there is one.
     """
     cmd = [uv_bin(), "run", "--directory", str(RENDER_DIR), "python", "-m", "offbeat_render"]
     cmd += [str(analysis), str(audio), *map(str, media), "-o", str(out_dir), "--batch"]
     cmd += ["--media-tags", str(tags)]
+    if poster:
+        cmd += ["--poster", str(poster)]
     stdout = run_stage(cmd, out_dir.parent / "render.log", tick)
     return json.loads(stdout)
 
@@ -136,6 +144,7 @@ class Job:
     media: list[Path]
     artist_name: str | None = None
     track_title: str | None = None
+    poster: Path | None = None  # shown at the end of every clip, never as a shot
     status: str = "queued"
     progress: int = 0
     error: str | None = None
@@ -179,6 +188,7 @@ class Pipeline:
         media: list[tuple[str, BinaryIO]],
         artist_name: str | None = None,
         track_title: str | None = None,
+        poster: tuple[str, BinaryIO] | None = None,
     ) -> Job:
         """Save the uploads under a new job folder and queue the job."""
         job_id = f"job_{secrets.token_hex(6)}"
@@ -190,7 +200,10 @@ class Pipeline:
             save(f, inputs / f"media_{i:02d}{Path(name).suffix.lower()}")
             for i, (name, f) in enumerate(media, start=1)
         ]
-        job = Job(job_id, job_dir, audio_path, media_paths, artist_name, track_title)
+        poster_path = None
+        if poster:
+            poster_path = save(poster[1], inputs / f"poster{Path(poster[0]).suffix.lower()}")
+        job = Job(job_id, job_dir, audio_path, media_paths, artist_name, track_title, poster_path)
         with self.lock:
             self.jobs[job_id] = job
         self.save_job(job)
@@ -212,6 +225,7 @@ class Pipeline:
                 "media": [inside(m) for m in job.media],
                 "artist_name": job.artist_name,
                 "track_title": job.track_title,
+                "poster": inside(job.poster) if job.poster else None,
                 "status": job.status,
                 "progress": job.progress,
                 "error": job.error,
@@ -286,7 +300,8 @@ class Pipeline:
             media = framed.result(tick)
             tags = job.work / "media_tags.json"
             tags.write_text(json.dumps(framed.tags(media, job.work), indent=1), encoding="utf-8")
-            result = render_clips(job.analysis, job.audio, media, job.work / "clips", tick, tags)
+            out = job.work / "clips"
+            result = render_clips(job.analysis, job.audio, media, out, tick, tags, job.poster)
             for c in result.get("clips", []):
                 if c.get("error"):
                     log.warning("%s: clip %s failed: %s", job.id, c.get("name"), c["error"][-300:])
@@ -387,6 +402,8 @@ def read_job(path: Path) -> tuple[Job, dict[str, Path]]:
         media=[folder / m for m in state["media"]],
         artist_name=state["artist_name"],
         track_title=state["track_title"],
+        # jobs saved before posters existed have no such field
+        poster=folder / state["poster"] if state.get("poster") else None,
         status=state["status"] if finished else "queued",
         progress=state["progress"],
         error=state["error"],

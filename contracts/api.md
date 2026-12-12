@@ -8,9 +8,11 @@ Base URL (local): `http://localhost:8000`
 - **Fields:**
   - `audio`: audio file (`.mp3` / `.wav`)
   - `media`: 1+ artist photos or video clips (`.jpg`, `.png`, `.mp4`, `.mov`)
+  - `poster` (optional): one image every clip ends on, such as the release artwork or a tour poster (`.jpg`, `.png`, `.webp`). It is never used as a normal shot.
   - `artist_name` (optional): string
   - `track_title` (optional): string
 - **Response (`202 Accepted`):** Matches `contracts/job_status.schema.json` (initial state `queued`).
+- **Errors:** `422` when the audio or media is missing, a file has another type, or the poster cannot be opened as an image.
 
 ## 2. Get Job Status & Results
 `GET /jobs/{id}`
