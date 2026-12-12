@@ -123,6 +123,8 @@ class Job:
     error: str | None = None
     clips: list[dict] = field(default_factory=list)
     calendar: list[dict] = field(default_factory=list)
+    # clip id -> (start, end) seconds in the track, for the copy prompt
+    windows: dict[str, tuple[float, float]] = field(default_factory=dict)
     stage_started: float = 0.0
 
 
@@ -198,7 +200,11 @@ class Pipeline:
 
             self.set_stage(job, "generating_copy")
             copy = copywriting.write_copy(
-                clips, analysis, artist_name=job.artist_name, track_title=job.track_title
+                clips,
+                analysis,
+                artist_name=job.artist_name,
+                track_title=job.track_title,
+                windows=job.windows,
             )
             with self.lock:
                 for clip in clips:
@@ -222,6 +228,8 @@ class Pipeline:
             clip_id = f"{job.id}_c{len(clips) + 1:02d}"
             with self.lock:
                 self.clip_paths[clip_id] = Path(path)
+            if item.get("start") is not None and item.get("end") is not None:
+                job.windows[clip_id] = (float(item["start"]), float(item["end"]))
             clips.append(
                 {
                     "id": clip_id,
