@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Media tags",
+  "description": "Optional file the API passes to render with --media-tags. Says who each upload shows. Keys of `media` are the file names of the media paths passed to render. A missing file, entry or unknown value counts as the artist.",
+  "type": "object",
+  "required": ["media"],
+  "properties": {
+    "media": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["subject"],
+        "properties": {
+          "subject": {
+            "description": "artist: the framing centres on the artist (singer). other: on someone else, or on no one (crowd, venue).",
+            "enum": ["artist", "other"]
+          }
+        }
+      }
+    }
+  }
+}

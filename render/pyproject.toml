@@ -3,7 +3,9 @@ name = "off-beat-render"
 version = "0.1.0"
 description = "Off Beat clip rendering: beat-synced 9:16 clips with ffmpeg"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "numpy>=2.4.6",
+]
 
 [dependency-groups]
 dev = ["pytest>=8"]

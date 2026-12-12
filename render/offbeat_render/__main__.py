@@ -36,6 +36,11 @@ def main(argv: list[str] | None = None) -> int:
         "--batch", action="store_true", help="render the default 10+ clips in parallel"
     )
     parser.add_argument("--workers", type=int, help="clips rendered at once (--batch)")
+    parser.add_argument(
+        "--media-tags",
+        type=Path,
+        help="media tags JSON (contracts/media_tags.schema.json): who each upload shows (--batch)",
+    )
     parser.add_argument("--start", type=float, help="clip start in seconds (snaps to a downbeat)")
     parser.add_argument("--length", type=float, default=12.0, help="target length in seconds")
     parser.add_argument("--bars-per-cut", type=int, default=1, help="downbeats per segment")
@@ -68,7 +73,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fontfile", type=Path, help="TTF/OTF font for on-screen text")
     args = parser.parse_args(argv)
 
-    for p in [args.analysis, args.audio, *args.media]:
+    tags_file = [args.media_tags] if args.media_tags else []
+    for p in [args.analysis, args.audio, *args.media, *tags_file]:
         if not p.is_file():
             parser.error(f"file not found: {p}")
 
@@ -82,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
             args.out,
             workers=args.workers,
             fontfile=args.fontfile,
+            tags=json.loads(args.media_tags.read_text()) if args.media_tags else None,
         )
     elif args.template == "pov_lyrics":
         result = pov_lyrics.render(
