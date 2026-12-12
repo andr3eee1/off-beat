@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Off Beat orchestrator: jobs, clips and export over HTTP"
 requires-python = ">=3.11"
 dependencies = [
+    "anthropic>=0.40",
     "fastapi>=0.115",
     "python-multipart>=0.0.18",
     "starlette>=0.40",
