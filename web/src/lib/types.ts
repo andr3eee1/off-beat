@@ -34,3 +34,11 @@ export interface JobStatus {
   calendar?: CalendarEntry[];
   export_zip_url?: string | null;
 }
+
+// SyncScout (brand track matching), from the #157 contract:
+// `POST /brand/matches` answers with the id of the match it started.
+export type BrandLength = 30 | 15 | 6;
+
+export interface BrandMatchCreated {
+  match_id: string;
+}

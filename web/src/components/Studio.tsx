@@ -5,6 +5,7 @@ import { createJob } from "@/lib/api";
 import { rememberSession } from "@/lib/session";
 import type { JobStatus } from "@/lib/types";
 import BeatRuler, { type RulerState } from "./BeatRuler";
+import BrandBrief from "./BrandBrief";
 import ClipGrid from "./ClipGrid";
 import DropZone from "./DropZone";
 import StepMark from "./StepMark";
@@ -17,6 +18,7 @@ const AUDIO_ACCEPT = ".mp3,.wav,audio/mpeg,audio/wav";
 const MEDIA_ACCEPT = ".jpg,.jpeg,.png,.mp4,.mov,image/jpeg,image/png,video/mp4,video/quicktime";
 
 type View = "clips" | "plan";
+type Mode = "artist" | "brand";
 
 export default function Studio() {
   const [audio, setAudio] = useState<File[]>([]);
@@ -28,6 +30,8 @@ export default function Studio() {
   const [job, setJob] = useState<JobStatus | null>(null);
   const [latest, setLatest] = useState<JobStatus | null>(null);
   const [view, setView] = useState<View>("clips");
+  const [mode, setMode] = useState<Mode>("artist");
+  const [matchId, setMatchId] = useState<string | null>(null);
   const results = useRef<HTMLElement>(null);
 
   const current = latest ?? job;
@@ -78,10 +82,43 @@ export default function Studio() {
     <SiteHeader page="studio" />
     <main className="studio">
       <div className="studio-head">
-        <h1 className="studio-title">Make your clips</h1>
-        <p className="studio-lede">A track and a few photos or phone clips. Ten beat-synced clips come back.</p>
+        <h1 className="studio-title">{mode === "artist" ? "Make your clips" : "Find a track for an ad"}</h1>
+        <p className="studio-lede">
+          {mode === "artist"
+            ? "A track and a few photos or phone clips. Ten beat-synced clips come back."
+            : "Describe the ad. Tracks that fit come back, cut to length and checked for lyrics and rights."}
+        </p>
+        <Tabs
+          label="What to make"
+          group="mode"
+          active={mode}
+          onChange={(id) => setMode(id as Mode)}
+          tabs={[
+            { id: "artist", label: "Artist clips" },
+            { id: "brand", label: "Brand match" },
+          ]}
+        />
       </div>
 
+      <div className="desk" role="tabpanel" id="panel-brand" aria-labelledby="tab-brand" hidden={mode !== "brand"}>
+          {matchId && (
+            <section className="jobbar">
+              <p className="jobbar-files">
+                Finding tracks for your brief
+                <span>Match {matchId}</span>
+              </p>
+              <button type="button" className="btn" onClick={() => setMatchId(null)}>
+                Edit the brief
+              </button>
+            </section>
+          )}
+          {/* stays mounted, so "Edit the brief" comes back to what was typed */}
+          <div hidden={matchId !== null}>
+            <BrandBrief onStarted={setMatchId} />
+          </div>
+      </div>
+
+      <div role="tabpanel" id="panel-artist" aria-labelledby="tab-artist" hidden={mode !== "artist"}>
       <div className="desk">
       <BeatRuler state={rulerState} progress={current?.progress} />
 
@@ -178,6 +215,7 @@ export default function Studio() {
         <section ref={results} className="results">
           <Tabs
             label="Results"
+            group="results"
             active={view}
             onChange={(id) => setView(id as View)}
             tabs={[
@@ -194,6 +232,7 @@ export default function Studio() {
           </div>
         </section>
       )}
+      </div>
     </main>
     </>
   );
