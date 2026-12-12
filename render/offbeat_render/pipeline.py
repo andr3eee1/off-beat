@@ -1,9 +1,9 @@
 """Base render pipeline: one 1080x1920 MP4 whose every cut lands on a downbeat.
 
 The clip is a sequence of segments. Each segment shows one media item (photo or
-video, cycled) and starts and ends on a downbeat. Cut times are converted to
-frame indices relative to the clip start, so rounding never accumulates drift:
-cut k is always at frame round((downbeat_k - start) * fps).
+video, cycled; a `Shot` starts a video partway in) and starts and ends on a
+downbeat. Cut times are converted to frame indices relative to the clip start,
+so rounding never accumulates drift: cut k is always at frame round((downbeat_k - start) * fps).
 """
 
 from __future__ import annotations
@@ -105,6 +105,19 @@ def is_image(path: Path) -> bool:
     return path.suffix.lower() in IMAGE_EXTS
 
 
+@dataclass(frozen=True)
+class Shot:
+    """One segment's media file; a video starts `offset` seconds into the file."""
+
+    path: Path
+    offset: float = 0.0
+
+
+def as_shot(item: Path | str | Shot) -> Shot:
+    """A plain path is a shot from the start of the file."""
+    return item if isinstance(item, Shot) else Shot(Path(item))
+
+
 def _ffmpeg() -> str:
     exe = shutil.which("ffmpeg")
     if exe is None:
@@ -115,7 +128,7 @@ def _ffmpeg() -> str:
 def build_command(
     plan: ClipPlan,
     audio: Path,
-    media: list[Path],
+    media: list[Path | Shot],
     out: Path,
     preset: str = "veryfast",
     overlay: str | None = None,
@@ -137,7 +150,8 @@ def build_command(
     filters = []
     seg_frames = plan.segment_frames
     for i, n in enumerate(seg_frames):
-        path = media[i % len(media)]
+        shot = as_shot(media[i % len(media)])
+        path = shot.path
         fit = (
             f"[{i}:v]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
             f"crop={WIDTH}:{HEIGHT},setsar=1,"
@@ -151,6 +165,8 @@ def build_command(
                 f"setpts=N/({plan.fps}*TB),trim=end_frame={n}[v{i}]"
             )
         else:
+            if shot.offset > 0:
+                cmd += ["-ss", f"{shot.offset:.3f}"]
             cmd += ["-stream_loop", "-1", "-i", str(path)]
             filters.append(f"{fit}fps={plan.fps},trim=end_frame={n},setpts=PTS-STARTPTS[v{i}]")
 
@@ -196,7 +212,7 @@ def build_command(
 def render_clip(
     plan: ClipPlan,
     audio: Path,
-    media: list[Path],
+    media: list[Path | Shot],
     out: Path,
     preset: str = "veryfast",
     overlay: str | None = None,
@@ -205,7 +221,9 @@ def render_clip(
     """Render one clip and return a summary of what was written."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    cmd = build_command(plan, Path(audio), [Path(m) for m in media], out, preset, overlay, threads)
+    cmd = build_command(
+        plan, Path(audio), [as_shot(m) for m in media], out, preset, overlay, threads
+    )
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {proc.stderr.strip()}")

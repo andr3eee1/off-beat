@@ -18,7 +18,15 @@ from bisect import bisect_right
 from itertools import pairwise, zip_longest
 from pathlib import Path
 
-from offbeat_render.pipeline import HEIGHT, ClipPlan, is_image, plan_cuts, render_clip
+from offbeat_render.pipeline import (
+    HEIGHT,
+    ClipPlan,
+    Shot,
+    as_shot,
+    is_image,
+    plan_cuts,
+    render_clip,
+)
 from offbeat_render.text import drawtext_block
 
 NAME = "behind_the_scenes"
@@ -67,10 +75,10 @@ def plan(
         return plan_cuts(bars, target_len=target_len, bars_per_cut=bars_per_cut)
 
 
-def order_media(media: list[Path]) -> list[Path]:
+def order_media(media: list[Path | Shot]) -> list[Path | Shot]:
     """Videos and photos alternating, video first; order within each kind is kept."""
-    videos = [m for m in media if not is_image(Path(m))]
-    photos = [m for m in media if is_image(Path(m))]
+    videos = [m for m in media if not is_image(as_shot(m).path)]
+    photos = [m for m in media if is_image(as_shot(m).path)]
     return [m for pair in zip_longest(videos, photos) for m in pair if m is not None]
 
 
@@ -123,7 +131,7 @@ def render(
 ) -> dict:
     """Render one behind_the_scenes clip and return the render summary."""
     clip = plan(analysis, target_len=target_len, bars_per_cut=bars_per_cut, start=start)
-    shots = order_media([Path(m) for m in media])
+    shots = order_media(list(media))
     with tempfile.TemporaryDirectory(prefix="offbeat_text_") as tmp:
         chain = overlay(clip, Path(tmp), captions=captions, fontfile=fontfile)
         result = render_clip(clip, audio, shots, out, overlay=chain, threads=threads)
