@@ -5,6 +5,7 @@ import { createJob } from "@/lib/api";
 import type { JobStatus } from "@/lib/types";
 import ClipGrid from "./ClipGrid";
 import JobProgress from "./JobProgress";
+import PostingCalendar from "./PostingCalendar";
 
 const AUDIO_ACCEPT = ".mp3,.wav,audio/mpeg,audio/wav";
 const MEDIA_ACCEPT = ".jpg,.jpeg,.png,.mp4,.mov,image/jpeg,image/png,video/mp4,video/quicktime";
@@ -108,7 +109,12 @@ export default function UploadForm() {
         )}
         {job && <JobProgress key={job.id} initial={job} onUpdate={setResult} />}
       </form>
-      {result?.status === "done" && <ClipGrid key={result.id} clips={result.clips} />}
+      {result?.status === "done" && (
+        <>
+          <ClipGrid key={result.id} clips={result.clips} />
+          <PostingCalendar calendar={result.calendar ?? []} clips={result.clips} />
+        </>
+      )}
     </>
   );
 }

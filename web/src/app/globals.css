@@ -291,9 +291,185 @@ body {
   background: var(--accent);
 }
 
+/* Caption and hashtags under each clip. */
+.clip-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 2px 0;
+}
+
+.clip-caption {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.clip-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  color: var(--accent);
+}
+
+.clip-copy-btn {
+  align-self: flex-start;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.clip-copy-btn:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+
+/* Posting calendar: same full-width breakout as the clip grid. */
+.calendar-wrap {
+  position: relative;
+  left: 50%;
+  width: min(1400px, calc(100vw - 40px));
+  margin-top: 40px;
+  transform: translateX(-50%);
+}
+
+.calendar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.calendar-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.calendar-head span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.calendar-week + .calendar-week {
+  margin-top: 16px;
+}
+
+.calendar-week h3 {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 120px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.calendar-day-empty {
+  background: transparent;
+}
+
+.calendar-day-num {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.calendar-rest {
+  color: var(--line);
+  font-size: 0.8rem;
+}
+
+.calendar-posts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-posts > li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.calendar-post-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.platform {
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-weight: 600;
+}
+
+.platform-tiktok {
+  background: #25f4ee22;
+  color: #25f4ee;
+}
+
+.platform-instagram_reels {
+  background: #ff4f6d22;
+  color: var(--accent);
+}
+
+.calendar-post-clip {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.calendar-post-caption {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.3;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
 @media (max-width: 1000px) {
   .clip-grid {
     grid-template-columns: repeat(3, 1fr);
+  }
+
+  .calendar {
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 
@@ -303,6 +479,10 @@ body {
   }
 
   .clip-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .calendar {
     grid-template-columns: repeat(2, 1fr);
   }
 }

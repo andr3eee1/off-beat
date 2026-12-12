@@ -2,19 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clipSrc } from "@/lib/api";
-import type { Clip, ClipTemplate } from "@/lib/types";
+import { TEMPLATE_LABELS } from "@/lib/labels";
+import type { Clip } from "@/lib/types";
+import ClipCopy from "./ClipCopy";
 
 // Start everything together once all clips can play, but never wait longer
 // than this for a slow one: the grid should come alive right away on stage.
 const READY_TIMEOUT_MS = 4000;
-
-const TEMPLATE_LABELS: Record<ClipTemplate, string> = {
-  pov_lyrics: "POV lyrics",
-  photo_dump: "Beat photo dump",
-  drop_transition: "Drop transition",
-  karaoke: "Karaoke",
-  behind_the_scenes: "Behind the scenes",
-};
 
 interface Props {
   clips: Clip[];
@@ -139,6 +133,7 @@ export default function ClipGrid({ clips }: Props) {
                 <span className="clip-duration">{clip.duration_sec.toFixed(1)}s</span>
                 {!isBroken && <span className="clip-sound">{hasSound ? "Sound on" : "Muted"}</span>}
               </button>
+              <ClipCopy clip={clip} />
             </li>
           );
         })}

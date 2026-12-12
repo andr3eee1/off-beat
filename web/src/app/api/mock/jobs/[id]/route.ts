@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import doneJob from "../../../../../../../contracts/mocks/job_status.mock.json";
-import type { Clip, ClipTemplate, JobStage, JobStatus } from "@/lib/types";
+import type { CalendarEntry, Clip, ClipTemplate, JobStage, JobStatus } from "@/lib/types";
 
 // Mock of `GET /jobs/{id}` from contracts/api.md. The job id created by the
 // POST mock carries its creation time, so each poll can work out how far the
@@ -42,10 +42,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     start = step.until;
   }
 
+  const base = doneJob as JobStatus;
+  const clips = tenClips(base.clips);
   const job: JobStatus = {
-    ...(doneJob as JobStatus),
+    ...base,
     id,
-    clips: tenClips((doneJob as JobStatus).clips),
+    clips,
+    calendar: twoWeekPlan(base.calendar ?? [], clips),
     export_zip_url: `/jobs/${id}/export`,
   };
   return NextResponse.json(job);
@@ -71,9 +74,49 @@ function tenClips(base: Clip[]): Clip[] {
       template,
       url: `/clips/clip_${n}`,
       duration_sec: Math.round((7 + ((i * 3.7) % 13)) * 10) / 10,
-      caption: `Clip ${i + 1} from the new single.`,
-      hashtags: ["#newmusic", "#fyp"],
+      caption: CAPTIONS[i % CAPTIONS.length],
+      hashtags: ["#newmusic", "#fyp", HASHTAGS[template]],
     });
   }
   return clips;
+}
+
+const CAPTIONS = [
+  "Turn it up for the second verse.",
+  "Shot every frame of this on one phone.",
+  "Sing the chorus back to me.",
+  "The night we finished this one.",
+  "This beat lives in my head rent free.",
+];
+
+const HASHTAGS: Record<ClipTemplate, string> = {
+  pov_lyrics: "#pov",
+  photo_dump: "#photodump",
+  drop_transition: "#beatdrop",
+  karaoke: "#singalong",
+  behind_the_scenes: "#bts",
+};
+
+// Keep the contract mock's entries and give every other clip a slot, spread
+// over the 14 days and alternating platforms.
+function twoWeekPlan(base: CalendarEntry[], clips: Clip[]): CalendarEntry[] {
+  const plan = [...base];
+  const planned = new Set(base.map((e) => e.clip_id));
+  const usedDays = new Set(base.map((e) => e.day));
+  const freeDays = Array.from({ length: 14 }, (_, i) => i + 1).filter((d) => !usedDays.has(d));
+  const times = ["12:00", "18:30", "19:00", "21:00"];
+  let n = 0;
+  for (const clip of clips) {
+    if (planned.has(clip.id)) continue;
+    // Spread the extra posts evenly over the free days, leaving some rest days.
+    const day = freeDays[Math.min(freeDays.length - 1, Math.round((n * freeDays.length) / 8))];
+    plan.push({
+      day,
+      clip_id: clip.id,
+      platform: n % 2 === 0 ? "instagram_reels" : "tiktok",
+      best_time: times[n % times.length],
+    });
+    n += 1;
+  }
+  return plan.sort((a, b) => a.day - b.day);
 }
