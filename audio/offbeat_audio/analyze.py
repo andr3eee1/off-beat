@@ -44,8 +44,13 @@ def pick_downbeats(y: np.ndarray, sr: int, beat_times: np.ndarray) -> np.ndarray
         return beat_times.copy()
 
     mel = librosa.feature.melspectrogram(y=y, sr=sr, hop_length=HOP, n_mels=64, fmax=8000)
-    low = librosa.power_to_db(mel[:8])  # roughly < 150 Hz: kick and bass
-    low_onset = np.maximum(0.0, np.diff(low, axis=1, prepend=low[:, :1])).mean(axis=0)
+    # Bottom 8 bands (roughly < 300 Hz: kick and bass). Log1p compression rather than dB:
+    # in dB the faint low-frequency leakage of a hi-hat or click rising from the noise
+    # floor looks as big as a kick, which picks the wrong bar phase.
+    low_pow = mel[:8].sum(axis=0)
+    peak = low_pow.max()
+    low = np.log1p(100.0 * low_pow / peak) if peak > 0 else np.zeros_like(low_pow)
+    low_onset = np.maximum(0.0, np.diff(low, prepend=low[:1]))
 
     chroma = librosa.feature.chroma_stft(y=y, sr=sr, hop_length=HOP)
     beat_frames = librosa.time_to_frames(beat_times, sr=sr, hop_length=HOP)

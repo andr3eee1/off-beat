@@ -5,7 +5,6 @@ import jsonschema
 import numpy as np
 import pytest
 import soundfile as sf
-
 from offbeat_audio.__main__ import main
 from offbeat_audio.analyze import SR, analyze
 
