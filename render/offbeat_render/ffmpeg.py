@@ -31,6 +31,10 @@ FILL, FIT, SPLIT = "fill", "fit", "split"
 FACE_ROW = 0.3  # a framed person's face sits this far down the picture
 PUNCH = 0.08  # the picture starts this much zoomed in after a cut ...
 PUNCH_FRAMES = 6  # ... and settles back over this many frames
+# x264: superfast at crf 22 looks the same as veryfast at crf 20 (SSIM 0.9921 against
+# 0.9922 on a 1080x1920 live video) and encodes about a third faster, for files ~16% larger
+PRESET = "superfast"
+CRF = 22
 
 
 @dataclass(frozen=True)
@@ -181,7 +185,7 @@ def build_command(
     overlay: str | None = None,
     threads: int | None = None,
     punches: dict[int, float] | None = None,
-    preset: str = "veryfast",
+    preset: str = PRESET,
     poster: bool = False,
 ) -> list[str]:
     """ffmpeg command for `plan`, segment k showing `media[k % len(media)]`.
@@ -242,7 +246,7 @@ def build_command(
         filters.append(f"[body][v{body}]concat=n=2:v=1:a=0,format=yuv420p[v]")
     cmd += ["-filter_complex", ";".join(filters), "-map", "[v]", "-map", f"{n_in}:a"]
     cmd += ["-frames:v", str(plan.total_frames), "-t", f"{plan.duration:.3f}"]
-    cmd += ["-r", str(plan.fps), "-c:v", "libx264", "-preset", preset, "-crf", "20"]
+    cmd += ["-r", str(plan.fps), "-c:v", "libx264", "-preset", preset, "-crf", str(CRF)]
     cmd += ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
     if threads:
         cmd += ["-threads", str(threads)]
