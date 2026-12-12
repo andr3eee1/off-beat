@@ -5,12 +5,12 @@ what the audio analysis knows about each clip (section, lyrics, drop, mood).
 The answer comes back through a forced tool call, so it is plain JSON, and is
 then cleaned up to fit the contract.
 
-Anything the model leaves out or gets wrong falls back to fixed copy per
-template, so a job never fails here: no key, a timeout or a bad answer only
-means plainer captions.
+Anything the model leaves out or gets wrong falls back to copy built from the
+analysis (songcopy.py), so a job never fails here: no key, a timeout or a bad
+answer only means plainer captions.
 
 Settings (env):
-- ANTHROPIC_API_KEY: without it the fixed copy is used.
+- ANTHROPIC_API_KEY: without it the fallback copy is used.
 - OFFBEAT_LLM: "0" turns the LLM off.
 - OFFBEAT_LLM_MODEL: model id (default claude-sonnet-5-5).
 - OFFBEAT_LLM_TIMEOUT: seconds before giving up on the call (default 45).
@@ -24,7 +24,7 @@ import os
 import re
 from collections import Counter
 
-from .mock import CAPTIONS, TEMPLATE_HASHTAG, two_week_plan
+from .songcopy import song_copy
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +46,8 @@ SYSTEM = """You write social posts for music artists promoting a new track on \
 TikTok and Instagram Reels. Write in the artist's own voice: first person, \
 casual, short, the way an artist actually posts. No corporate tone, no \
 "check out", no emoji spam (at most one emoji per caption), never invent \
-facts about the artist (tour dates, collabs, labels).
+facts about the artist (tour dates, collabs, labels). Write in the language of \
+the lyrics.
 
 Each caption fits its clip: quote or play on the lyric the clip shows, tease \
 the drop on drop clips, invite people to sing along on karaoke clips, and so \
@@ -117,13 +118,13 @@ def write_copy(
     `windows` maps a clip id to the (start, end) seconds it covers in the track.
     `client` is an Anthropic client; tests pass a fake one.
     """
-    fallback = fixed_copy(clips, artist_name, track_title)
+    fallback = fallback_copy(clips, analysis, artist_name, track_title, windows)
     if not clips or not llm_enabled(client):
         return fallback
     try:
         answer = ask_llm(clips, analysis, artist_name, track_title, windows or {}, client)
-    except Exception as e:  # network, auth, timeout, rate limit: keep the fixed copy
-        log.warning("copy LLM call failed, using fixed copy: %s", e)
+    except Exception as e:  # network, auth, timeout, rate limit: keep the fallback copy
+        log.warning("copy LLM call failed, using the fallback copy: %s", e)
         return fallback
     return merge(answer, fallback, clips, artist_name, track_title)
 
@@ -136,19 +137,9 @@ def llm_enabled(client) -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY"))
 
 
-def fixed_copy(clips: list[dict], artist_name: str | None, track_title: str | None) -> dict:
+def fallback_copy(clips, analysis, artist_name=None, track_title=None, windows=None) -> dict:
     extra = [t for t in (tag(artist_name), tag(track_title)) if t]
-    title = f'"{track_title}"' if track_title else "the new track"
-    per_clip = {}
-    for i, clip in enumerate(clips):
-        caption = CAPTIONS[i % len(CAPTIONS)]
-        if i == 0:
-            caption = f"{title} is out now. {caption}"
-        per_clip[clip["id"]] = {
-            "caption": caption,
-            "hashtags": ["#newmusic", "#fyp", TEMPLATE_HASHTAG[clip["template"]], *extra],
-        }
-    return {"clips": per_clip, "calendar": two_week_plan([], clips)}
+    return song_copy(clips, analysis, windows or {}, track_title, extra)
 
 
 # -- prompt -------------------------------------------------------------------
