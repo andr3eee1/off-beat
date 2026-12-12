@@ -12,7 +12,7 @@ and the web app on :3000, waits until both answer and prints the URL to open.
 Ctrl+C stops both.
 
 Needs: uv, node 20+, ffmpeg. pnpm is used if installed, otherwise corepack or npx.
-`ANTHROPIC_API_KEY` in `.env` turns on the AI captions and calendar; without it
+`GEMINI_API_KEY` in `.env` turns on the AI captions and calendar; without it
 the built-in fallback copy is used.
 
 ## Flags
@@ -38,6 +38,8 @@ an interrupted job continues by itself. This does not apply to `--mock`.
 1. On the demo machine: `git pull`, then run with `--check` twice.
 2. `uv run --directory api python -m offbeat_api.faces` downloads the face recognition
    model (37 MB). Without it the largest face in a group photo is taken as the artist.
-3. Run one real job with the demo track, so Whisper and the Python caches are warm.
-4. On the fallback machine: same steps, plus `--mock --check` with sample clips in place.
-5. If the live run fails on stage: restart with `--skip-setup --mock`, or play the backup video.
+3. `uv run --directory api python -m offbeat_api.copywriting` tries the Gemini key in a few
+   seconds and prints sample captions.
+4. Run one real job with the demo track, so Whisper and the Python caches are warm.
+5. On the fallback machine: same steps, plus `--mock --check` with sample clips in place.
+6. If the live run fails on stage: restart with `--skip-setup --mock`, or play the backup video.

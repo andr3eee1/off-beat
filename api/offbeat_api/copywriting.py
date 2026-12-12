@@ -1,18 +1,18 @@
 """Captions, hashtags and the 2-week posting calendar for a job's clips.
 
-One Claude call writes the copy for every clip and plans the 14 days, using
+One Gemini call writes the copy for every clip and plans the 14 days, using
 what the audio analysis knows about each clip (section, lyrics, drop, mood).
-The answer comes back through a forced tool call, so it is plain JSON, and is
-then cleaned up to fit the contract.
+The answer is JSON that follows ANSWER_SCHEMA, and is then cleaned up to fit
+the contract.
 
 Anything the model leaves out or gets wrong falls back to copy built from the
 analysis (songcopy.py), so a job never fails here: no key, a timeout or a bad
 answer only means plainer captions.
 
 Settings (env):
-- ANTHROPIC_API_KEY: without it the fallback copy is used.
+- GEMINI_API_KEY: without it the fallback copy is used.
 - OFFBEAT_LLM: "0" turns the LLM off.
-- OFFBEAT_LLM_MODEL: model id (default claude-sonnet-5-5).
+- OFFBEAT_LLM_MODEL: model id (default gemini-3.5-flash-lite).
 - OFFBEAT_LLM_TIMEOUT: seconds before giving up on the call (default 45).
 """
 
@@ -22,13 +22,20 @@ import json
 import logging
 import os
 import re
+import sys
+import time
+import urllib.error
+import urllib.request
 from collections import Counter
 
 from .songcopy import song_copy
 
 log = logging.getLogger(__name__)
 
-DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+API_URL = "https://generativelanguage.googleapis.com/v1beta"
+RETRY_CODES = (429, 500, 503)  # busy or over the limit: one more try
+RETRY_SEC = 3.0
 PLATFORMS = ("tiktok", "instagram_reels")
 MAX_HASHTAGS = 8
 MAX_CAPTION = 300
@@ -61,43 +68,70 @@ Calendar: plan days 1 to 14 of the release. Every clip is posted exactly once; \
 day 1 opens with the strongest clip (the hook or the drop). Spread the rest so \
 there are no long gaps, use at most two posts on one day, alternate tiktok and \
 instagram_reels, and pick evening or lunch times (HH:MM, 24h) when the \
-audience is online. Answer only by calling the tool."""
+audience is online."""
 
-TOOL = {
-    "name": "save_posts",
-    "description": "Save the caption and hashtags for every clip and the 14-day plan.",
-    "input_schema": {
-        "type": "object",
-        "required": ["clips", "calendar"],
-        "properties": {
-            "clips": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "required": ["id", "caption", "hashtags"],
-                    "properties": {
-                        "id": {"type": "string"},
-                        "caption": {"type": "string"},
-                        "hashtags": {"type": "array", "items": {"type": "string"}},
-                    },
+ANSWER_SCHEMA = {
+    "type": "object",
+    "required": ["clips", "calendar"],
+    "properties": {
+        "clips": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["id", "caption", "hashtags"],
+                "properties": {
+                    "id": {"type": "string"},
+                    "caption": {"type": "string"},
+                    "hashtags": {"type": "array", "items": {"type": "string"}},
                 },
             },
-            "calendar": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "required": ["day", "clip_id", "platform", "best_time"],
-                    "properties": {
-                        "day": {"type": "integer", "minimum": 1, "maximum": 14},
-                        "clip_id": {"type": "string"},
-                        "platform": {"type": "string", "enum": list(PLATFORMS)},
-                        "best_time": {"type": "string", "description": "HH:MM, 24h"},
-                    },
+        },
+        "calendar": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["day", "clip_id", "platform", "best_time"],
+                "properties": {
+                    "day": {"type": "integer", "minimum": 1, "maximum": 14},
+                    "clip_id": {"type": "string"},
+                    "platform": {"type": "string", "enum": list(PLATFORMS)},
+                    "best_time": {"type": "string", "description": "HH:MM, 24h"},
                 },
             },
         },
     },
 }
+
+
+class Gemini:
+    """The one Gemini API call this needs, so no SDK has to be installed."""
+
+    def __init__(self, key: str, timeout: float) -> None:
+        self.key = key
+        self.timeout = timeout
+
+    def generate(self, model: str, body: dict) -> dict:
+        request = urllib.request.Request(
+            f"{API_URL}/models/{model}:generateContent",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json", "x-goog-api-key": self.key},
+        )
+        for last_try in (False, True):
+            try:
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    return json.load(response)
+            except urllib.error.HTTPError as e:
+                if last_try or e.code not in RETRY_CODES:
+                    raise RuntimeError(f"Gemini answered {e.code}: {error_text(e)}") from None
+            time.sleep(RETRY_SEC)
+        raise AssertionError("unreachable")
+
+
+def error_text(e: urllib.error.HTTPError) -> str:
+    try:
+        return str(json.load(e)["error"]["message"])[:300]
+    except Exception:
+        return str(e.reason)
 
 
 def tag(text: str | None) -> str | None:
@@ -116,11 +150,11 @@ def write_copy(
     """Return {"clips": {clip_id: {"caption", "hashtags"}}, "calendar": [...]}.
 
     `windows` maps a clip id to the (start, end) seconds it covers in the track.
-    `client` is an Anthropic client; tests pass a fake one.
+    `client` stands in for `Gemini` in tests.
     """
     fallback = fallback_copy(clips, analysis, artist_name, track_title, windows)
     if not clips or not llm_enabled(client):
-        log.warning("captions are written without the LLM (no ANTHROPIC_API_KEY or OFFBEAT_LLM=0)")
+        log.warning("captions are written without the LLM (no GEMINI_API_KEY or OFFBEAT_LLM=0)")
         return fallback
     try:
         answer = ask_llm(clips, analysis, artist_name, track_title, windows or {}, client)
@@ -135,7 +169,7 @@ def llm_enabled(client) -> bool:
         return True
     if os.environ.get("OFFBEAT_LLM", "1") == "0":
         return False
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return bool((os.environ.get("GEMINI_API_KEY") or "").strip())
 
 
 def fallback_copy(clips, analysis, artist_name=None, track_title=None, windows=None) -> dict:
@@ -148,28 +182,37 @@ def fallback_copy(clips, analysis, artist_name=None, track_title=None, windows=N
 
 def ask_llm(clips, analysis, artist_name, track_title, windows, client) -> dict:
     if client is None:
-        import anthropic
-
-        client = anthropic.Anthropic(
-            timeout=float(os.environ.get("OFFBEAT_LLM_TIMEOUT", "45")), max_retries=1
-        )
-    resp = client.messages.create(
-        model=os.environ.get("OFFBEAT_LLM_MODEL", DEFAULT_MODEL),
-        max_tokens=4096,
-        system=SYSTEM,
-        tools=[TOOL],
-        tool_choice={"type": "tool", "name": TOOL["name"]},
-        messages=[
-            {
-                "role": "user",
-                "content": prompt(clips, analysis, artist_name, track_title, windows),
-            }
-        ],
+        timeout = float(os.environ.get("OFFBEAT_LLM_TIMEOUT") or 45)
+        client = Gemini(os.environ["GEMINI_API_KEY"].strip(), timeout)
+    text = prompt(clips, analysis, artist_name, track_title, windows)
+    response = client.generate(
+        os.environ.get("OFFBEAT_LLM_MODEL") or DEFAULT_MODEL,
+        {
+            "systemInstruction": {"parts": [{"text": SYSTEM}]},
+            "contents": [{"role": "user", "parts": [{"text": text}]}],
+            "generationConfig": {
+                "maxOutputTokens": 8192,
+                "responseMimeType": "application/json",
+                "responseJsonSchema": ANSWER_SCHEMA,
+                "thinkingConfig": {"thinkingLevel": "low"},
+            },
+        },
     )
-    for block in resp.content:
-        if getattr(block, "type", None) == "tool_use" and block.name == TOOL["name"]:
-            return block.input if isinstance(block.input, dict) else {}
-    raise ValueError(f"no {TOOL['name']} call in the answer (stop: {resp.stop_reason})")
+    return read_answer(response)
+
+
+def read_answer(response: dict) -> dict:
+    candidate = (response.get("candidates") or [{}])[0]
+    parts = (candidate.get("content") or {}).get("parts") or []
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    try:
+        answer = json.loads(text)
+    except ValueError:
+        why = candidate.get("finishReason") or response.get("promptFeedback")
+        raise ValueError(f"no usable answer (stop: {why})") from None
+    if not isinstance(answer, dict):
+        raise ValueError("the answer is not an object")
+    return answer
 
 
 def prompt(clips, analysis, artist_name, track_title, windows) -> str:
@@ -330,3 +373,42 @@ def clean_time(value) -> str:
     if not m:
         return "19:00"
     return f"{int(m.group(1)):02d}:{m.group(2)}"
+
+
+def main() -> int:
+    """Try the key and the model on the sample song and print the captions."""
+    from .demo import REPO_ROOT, parse_env_file
+
+    sys.stdout.reconfigure(errors="replace")  # a Windows console may not have the emoji
+    env_file = REPO_ROOT / ".env"
+    if env_file.is_file():
+        for name, value in parse_env_file(env_file.read_text(encoding="utf-8")).items():
+            if value:
+                os.environ.setdefault(name, value)
+    if not llm_enabled(None):
+        print("GEMINI_API_KEY is not set (or OFFBEAT_LLM=0): jobs use the fallback copy")
+        return 1
+    mocks = REPO_ROOT / "contracts" / "mocks"
+    analysis = json.loads((mocks / "audio_analysis.mock.json").read_text(encoding="utf-8"))
+    clips = [
+        {"id": f"c{i:02d}", "template": template, "duration_sec": 12.0}
+        for i, template in enumerate([*TEMPLATE_NOTES] * 2, start=1)
+    ]
+    windows = {c["id"]: (i * 8.0, i * 8.0 + 12) for i, c in enumerate(clips)}
+    started = time.monotonic()
+    try:
+        answer = ask_llm(clips, analysis, None, None, windows, None)
+    except Exception as e:
+        print(f"failed, jobs would use the fallback copy: {e}")
+        return 1
+    fallback = fallback_copy(clips, analysis, windows=windows)
+    copy = merge(answer, fallback, clips, None, None)
+    for clip_id, item in copy["clips"].items():
+        print(clip_id, item["caption"], *item["hashtags"])
+    own = sum(copy["clips"][c["id"]] != fallback["clips"][c["id"]] for c in clips)
+    print(f"{own} of {len(clips)} captions by the LLM in {time.monotonic() - started:.1f} s")
+    return 0 if own else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

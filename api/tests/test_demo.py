@@ -12,7 +12,7 @@ def args(*argv):
 def test_parse_env_file():
     text = """
 # comment
-ANTHROPIC_API_KEY=sk-123
+GEMINI_API_KEY=sk-123
 export STORAGE_DIR="./my storage"
 QUOTED='a # b'
 TRAILING=value # note
@@ -20,7 +20,7 @@ EMPTY=
 not a line
 """
     assert demo.parse_env_file(text) == {
-        "ANTHROPIC_API_KEY": "sk-123",
+        "GEMINI_API_KEY": "sk-123",
         "STORAGE_DIR": "./my storage",
         "QUOTED": "a # b",
         "TRAILING": "value",
@@ -30,11 +30,11 @@ not a line
 
 def test_build_env_shell_wins_and_paths_resolve():
     env = demo.build_env(
-        {"ANTHROPIC_API_KEY": "shell", "VIRTUAL_ENV": "/x"},
-        {"ANTHROPIC_API_KEY": "file", "STORAGE_DIR": "./storage", "OPENAI_API_KEY": ""},
+        {"GEMINI_API_KEY": "shell", "VIRTUAL_ENV": "/x"},
+        {"GEMINI_API_KEY": "file", "STORAGE_DIR": "./storage", "OPENAI_API_KEY": ""},
         args(),
     )
-    assert env["ANTHROPIC_API_KEY"] == "shell"
+    assert env["GEMINI_API_KEY"] == "shell"
     assert "OPENAI_API_KEY" not in env
     assert "VIRTUAL_ENV" not in env
     assert Path(env["STORAGE_DIR"]) == (demo.REPO_ROOT / "storage").resolve()

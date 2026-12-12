@@ -4,7 +4,6 @@ version = "0.1.0"
 description = "Off Beat orchestrator: jobs, clips and export over HTTP"
 requires-python = ">=3.11"
 dependencies = [
-    "anthropic>=0.40",
     "fastapi>=0.115",
     "numpy>=1.26",
     "opencv-python-headless>=4.10",
