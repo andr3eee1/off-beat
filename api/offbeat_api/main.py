@@ -21,6 +21,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
+import cv2
+import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -29,6 +31,7 @@ from . import brand, matching, mock, mock_brand, pipeline
 
 AUDIO_EXTS = {".mp3", ".wav"}
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".mp4", ".mov"}
+POSTER_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 AD_EXTS = {".mp4", ".mov"}
 MAX_BRIEF = 2000  # characters
 MAX_AD_MB = 200
@@ -108,6 +111,15 @@ def ext(upload: UploadFile) -> str:
     return Path(upload.filename or "").suffix.lower()
 
 
+def is_image(upload: UploadFile) -> bool:
+    data = np.frombuffer(upload.file.read(), np.uint8)
+    upload.file.seek(0)
+    try:
+        return len(data) > 0 and cv2.imdecode(data, cv2.IMREAD_REDUCED_GRAYSCALE_8) is not None
+    except cv2.error:
+        return False
+
+
 @app.get("/health")
 def health() -> dict:
     return {"ok": True}
@@ -119,6 +131,7 @@ def create_job(
     media: Annotated[list[UploadFile] | None, File()] = None,
     artist_name: Annotated[str | None, Form()] = None,
     track_title: Annotated[str | None, Form()] = None,
+    poster: Annotated[UploadFile | None, File()] = None,
 ) -> dict:
     if audio is None or not audio.filename:
         raise HTTPException(422, "audio file is required")
@@ -130,6 +143,12 @@ def create_job(
     bad = [m.filename for m in media if ext(m) not in MEDIA_EXTS]
     if bad:
         raise HTTPException(422, f"unsupported media files: {bad}")
+    poster = poster if poster is not None and poster.filename else None
+    if poster:
+        if ext(poster) not in POSTER_EXTS:
+            raise HTTPException(422, f"poster must be one of {sorted(POSTER_EXTS)}")
+        if not is_image(poster):  # or every clip of the job would fail on it
+            raise HTTPException(422, "the poster is not an image that can be opened")
 
     if not use_mock():
         job = runner().create(
@@ -137,6 +156,7 @@ def create_job(
             [(m.filename, m.file) for m in media],
             artist_name=artist_name,
             track_title=track_title,
+            poster=(poster.filename, poster.file) if poster else None,
         )
         return runner().status(job)
 
