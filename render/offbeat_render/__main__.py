@@ -13,7 +13,7 @@ from pathlib import Path
 
 from offbeat_render.batch import render_batch
 from offbeat_render.pipeline import plan_cuts, render_clip
-from offbeat_render.templates import drop_transition, photo_dump, pov_lyrics
+from offbeat_render.templates import drop_transition, karaoke, photo_dump, pov_lyrics
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bars-per-cut", type=int, default=1, help="downbeats per segment")
     parser.add_argument(
         "--template",
-        choices=["base", "pov_lyrics", "photo_dump", "drop_transition"],
+        choices=["base", "pov_lyrics", "photo_dump", "drop_transition", "karaoke"],
         default="base",
         help="clip template",
     )
@@ -65,6 +65,15 @@ def main(argv: list[str] | None = None) -> int:
             args.out,
             target_len=args.length,
             pov=args.pov,
+            fontfile=args.fontfile,
+        )
+    elif args.template == "karaoke":
+        result = karaoke.render(
+            analysis,
+            args.audio,
+            args.media,
+            args.out,
+            target_len=args.length,
             fontfile=args.fontfile,
         )
     elif args.template == "photo_dump":

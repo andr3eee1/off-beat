@@ -8,7 +8,7 @@ Each wrapped line is its own drawtext so every line is centred on its own.
 from __future__ import annotations
 
 import textwrap
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from offbeat_render.pipeline import HEIGHT, ClipPlan
@@ -23,6 +23,9 @@ class Cue:
     first: int
     last: int
     text: str
+    # the source line's start and end in the track (seconds), before clipping
+    start: float = field(default=0.0, compare=False)
+    end: float = field(default=0.0, compare=False)
 
 
 def lyric_cues(lyrics: list[dict], plan: ClipPlan) -> list[Cue]:
@@ -46,8 +49,8 @@ def lyric_cues(lyrics: list[dict], plan: ClipPlan) -> list[Cue]:
             if first <= prev.first:
                 cues.pop()
             else:
-                cues[-1] = Cue(prev.first, first - 1, prev.text)
-        cues.append(Cue(first, end - 1, text))
+                cues[-1] = replace(prev, last=first - 1)
+        cues.append(Cue(first, end - 1, text, float(line["start"]), float(line["end"])))
     return cues
 
 
@@ -62,6 +65,47 @@ def _quote(value: str) -> str:
     return "'" + value.replace("\\", "\\\\").replace(":", "\\:") + "'"
 
 
+def line_step(fontsize: int) -> int:
+    """Vertical distance between two wrapped lines."""
+    return round(fontsize * 1.35)
+
+
+def block_top(n_lines: int, y_center: float, fontsize: int) -> int:
+    """y of the first of `n_lines` lines centred around `y_center` (0-1 of height)."""
+    return round(HEIGHT * y_center - line_step(fontsize) * n_lines / 2)
+
+
+def drawtext_line(
+    text: str,
+    path: Path,
+    y: int,
+    fontsize: int,
+    x: str = "(w-text_w)/2",
+    color: str = "white",
+    box: bool = True,
+    enable: str | None = None,
+    fontfile: Path | None = None,
+) -> str:
+    """One drawtext filter drawing `text` (written to `path`) at (x, y)."""
+    path.write_text(text, encoding="utf-8")
+    font = f"fontfile={_quote(str(fontfile))}" if fontfile else f"font={_quote(FONT)}"
+    opts = [
+        font,
+        f"textfile={_quote(str(path))}",
+        "expansion=none",
+        f"fontsize={fontsize}",
+        f"fontcolor={color}",
+        "borderw=4",
+        "bordercolor=black",
+    ]
+    if box:
+        opts += ["box=1", "boxcolor=black@0.55", f"boxborderw={fontsize // 4}"]
+    opts += [f"x={x}", f"y={y}"]
+    if enable:
+        opts.append(f"enable={_quote(enable)}")
+    return "drawtext=" + ":".join(opts)
+
+
 def drawtext_block(
     text: str,
     workdir: Path,
@@ -74,28 +118,15 @@ def drawtext_block(
 ) -> list[str]:
     """drawtext filters for `text`, wrapped and centred around `y_center` (0-1 of height)."""
     lines = textwrap.wrap(text, width=wrap) or [text]
-    step = round(fontsize * 1.35)
-    top = round(HEIGHT * y_center - step * len(lines) / 2)
-    font = f"fontfile={_quote(str(fontfile))}" if fontfile else f"font={_quote(FONT)}"
-    filters = []
-    for i, line in enumerate(lines):
-        path = workdir / f"{name}_{i}.txt"
-        path.write_text(line, encoding="utf-8")
-        opts = [
-            font,
-            f"textfile={_quote(str(path))}",
-            "expansion=none",
-            f"fontsize={fontsize}",
-            "fontcolor=white",
-            "borderw=4",
-            "bordercolor=black",
-            "box=1",
-            "boxcolor=black@0.55",
-            f"boxborderw={fontsize // 4}",
-            "x=(w-text_w)/2",
-            f"y={top + i * step}",
-        ]
-        if enable:
-            opts.append(f"enable={_quote(enable)}")
-        filters.append("drawtext=" + ":".join(opts))
-    return filters
+    top = block_top(len(lines), y_center, fontsize)
+    return [
+        drawtext_line(
+            line,
+            workdir / f"{name}_{i}.txt",
+            top + i * line_step(fontsize),
+            fontsize,
+            enable=enable,
+            fontfile=fontfile,
+        )
+        for i, line in enumerate(lines)
+    ]
