@@ -22,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from offbeat_render import people
 from offbeat_render.media import Placement, pick_shots, probe_duration
 from offbeat_render.pipeline import (
     HEIGHT,
@@ -304,18 +305,22 @@ def placement(
     others: set[Path],
     pool: ThreadPoolExecutor,
 ) -> Placement:
-    """Where each video sits in the song (from its sound), its tag and when someone sings.
+    """Where each video sits in the song (from its sound), its tag, who is in it and when
+    someone sings.
 
-    OFFBEAT_SYNC=0 turns the sound matching off.
+    OFFBEAT_SYNC=0 turns the sound matching off, OFFBEAT_PEOPLE=0 the people.
     """
     vocals = [(float(ly["start"]), float(ly["end"])) for ly in analysis.get("lyrics") or []]
+    # who is where: decoding each video once runs while the sound is matched
+    scans = pool.map(people.scan, videos)
     sync: dict[Path, float] = {}
     if audio is not None and videos and os.environ.get("OFFBEAT_SYNC", "1") != "0":
         locator = Locator(audio)
         for path, at in zip(videos, pool.map(locator.locate, videos), strict=True):
             if at is not None:
                 sync[path] = at
-    return Placement(sync=sync, others=others & set(videos), vocals=vocals)
+    found = {v: p for v, p in zip(videos, scans, strict=True) if p is not None}
+    return Placement(sync=sync, others=others & set(videos), vocals=vocals, people=found)
 
 
 def plan_shots(
