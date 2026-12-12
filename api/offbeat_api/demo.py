@@ -250,8 +250,8 @@ def main(argv: list[str] | None = None) -> int:
         for port in (args.api_port, args.web_port):
             if not port_free(port):
                 raise DemoError(f"port {port} is busy: stop what uses it or pick another port")
-        if not args.mock and not env.get("ANTHROPIC_API_KEY"):
-            log("ANTHROPIC_API_KEY not set: captions and calendar use the built-in fallback")
+        if not args.mock and not env.get("GEMINI_API_KEY"):
+            log("GEMINI_API_KEY not set: captions and calendar use the built-in fallback")
         if not args.skip_setup:
             for label, cmd, cwd in setup_steps(tools, env, args.dev):
                 run_step(label, cmd, cwd, env)

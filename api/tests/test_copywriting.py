@@ -1,10 +1,12 @@
-"""LLM copy with a fake Anthropic client: prompt, cleanup and fallbacks."""
+"""LLM copy with a fake Gemini client: prompt, cleanup and fallbacks."""
 
 import json
-from types import SimpleNamespace
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import jsonschema
-from offbeat_api import copywriting, mock
+import pytest
+from offbeat_api import copywriting, demo, mock
 
 SCHEMA = json.loads(
     (mock.REPO_ROOT / "contracts" / "job_status.schema.json").read_text(encoding="utf-8")
@@ -33,14 +35,17 @@ class FakeClient:
         self.answer = answer
         self.error = error
         self.calls = []
-        self.messages = self
 
-    def create(self, **kwargs):
-        self.calls.append(kwargs)
+    def generate(self, model, body):
+        self.calls.append((model, body))
         if self.error:
             raise self.error
-        block = SimpleNamespace(type="tool_use", name="save_posts", input=self.answer)
-        return SimpleNamespace(content=[block], stop_reason="tool_use")
+        return gemini_answer(json.dumps(self.answer))
+
+
+def gemini_answer(text, stop="STOP"):
+    parts = [{"text": "let me think", "thought": True}, {"text": text}]
+    return {"candidates": [{"content": {"parts": parts}, "finishReason": stop}]}
 
 
 def good_answer():
@@ -98,12 +103,14 @@ def test_llm_copy_fills_every_clip_and_validates():
     assert copy["calendar"][0]["best_time"] == "09:30"
 
 
-def test_prompt_has_clip_context_and_forces_the_tool():
+def test_prompt_has_clip_context_and_asks_for_json():
     client = FakeClient(good_answer())
     run(client, windows=WINDOWS)
-    call = client.calls[0]
-    assert call["tool_choice"] == {"type": "tool", "name": "save_posts"}
-    text = call["messages"][0]["content"]
+    model, body = client.calls[0]
+    assert model == "gemini-3.5-flash-lite"
+    assert body["generationConfig"]["responseMimeType"] == "application/json"
+    jsonschema.validate(good_answer(), body["generationConfig"]["responseJsonSchema"])
+    text = body["contents"][0]["parts"][0]["text"]
     assert "Nova" in text and "Late Night" in text
     assert "Lights go down when the bass hits hard" in text  # lyric inside clip 1
     rows = json.loads(text.split("one calendar slot:\n", 1)[1])
@@ -148,7 +155,7 @@ def test_unusable_calendar_uses_fallback_plan():
 
 def test_no_key_means_no_call(monkeypatch):
     monkeypatch.delenv("OFFBEAT_LLM", raising=False)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", " ")
     copy = copywriting.write_copy(CLIPS, ANALYSIS, artist_name="Nova")
     jsonschema.validate(as_status(copy), SCHEMA)
     assert copy == copywriting.fallback_copy(CLIPS, ANALYSIS, "Nova")
@@ -160,3 +167,84 @@ def test_long_caption_is_cut():
     copy = run(FakeClient(answer))
     caption = copy["clips"][CLIPS[0]["id"]]["caption"]
     assert len(caption) <= copywriting.MAX_CAPTION + 3 and caption.endswith("...")
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        gemini_answer('{"clips": [{"id"', "MAX_TOKENS"),
+        gemini_answer("[]"),
+        {"candidates": [{"finishReason": "SAFETY"}]},
+        {"promptFeedback": {"blockReason": "SAFETY"}},
+    ],
+)
+def test_cut_or_blocked_answer_uses_fallback_copy(response):
+    client = FakeClient()
+    client.generate = lambda *_: response
+    assert run(client) == fallback()
+
+
+@pytest.fixture
+def server(monkeypatch):
+    """A local stand-in for the Gemini API: `replies` are sent in order."""
+
+    class Handler(BaseHTTPRequestHandler):
+        replies, seen = [], []
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.seen.append((self.path, self.headers["x-goog-api-key"], body))
+            code, reply = self.replies.pop(0)
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(json.dumps(reply).encode())
+
+        def log_message(self, *_):
+            pass
+
+    httpd = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    monkeypatch.setattr(copywriting, "API_URL", f"http://127.0.0.1:{httpd.server_port}")
+    monkeypatch.setattr(copywriting, "RETRY_SEC", 0)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("OFFBEAT_LLM", raising=False)
+    monkeypatch.delenv("OFFBEAT_LLM_MODEL", raising=False)
+    yield Handler
+    httpd.shutdown()
+    httpd.server_close()
+
+
+BUSY = (503, {"error": {"message": "model is overloaded"}})
+
+
+def test_call_over_http_and_retry_when_busy(server):
+    server.replies = [BUSY, (200, gemini_answer(json.dumps(good_answer())))]
+    server.seen = []
+    copy = run(None)
+    assert copy["clips"][CLIPS[0]["id"]]["caption"] == f"caption for {CLIPS[0]['id']}"
+    path, key, _ = server.seen[0]
+    assert path == "/models/gemini-3.5-flash-lite:generateContent"
+    assert key == "test-key" and len(server.seen) == 2
+
+
+def test_refused_call_uses_fallback_and_does_not_log_the_key(server, caplog):
+    for replies in ([BUSY, BUSY], [(400, {"error": {"message": "API key not valid"}})]):
+        server.replies = list(replies)
+        assert run(None) == fallback()
+        assert not server.replies
+    assert "model is overloaded" in caplog.text and "API key not valid" in caplog.text
+    assert "test-key" not in caplog.text
+
+
+def test_key_check_says_if_it_works(server, capsys, monkeypatch):
+    monkeypatch.setattr(demo, "parse_env_file", lambda _: {})
+    answer = good_answer()
+    for i, clip in enumerate(answer["clips"], start=1):
+        clip.update(id=f"c{i:02d}", caption="seara asta \U0001f525")
+    server.replies = [(200, gemini_answer(json.dumps(answer))), (403, {})]
+    assert copywriting.main() == 0
+    assert "10 of 10 captions by the LLM" in capsys.readouterr().out
+    assert copywriting.main() == 1
+    assert "Gemini answered 403" in capsys.readouterr().out
+    monkeypatch.setenv("OFFBEAT_LLM", "0")
+    assert copywriting.main() == 1
