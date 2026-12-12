@@ -1,29 +1,19 @@
-"""Keep the artist's face inside the 9:16 clips.
+"""Find the faces in the uploads, tell who the artist is and keep them in the picture.
 
-Render crops photos and videos around the middle of the frame, which cuts off a
-face near the edge. Here those uploads are cropped to 9:16 before render sees
-them, so render's own crop has nothing left to remove. The crop starts in the
-middle and moves only as far as it must to have the whole face in the picture.
+Render shows 9:16 clips, and a plain middle crop cuts off a face near the edge.
 
 1. YuNet finds the faces in each photo, and in frames sampled from each video.
 2. When a picture has several faces, SFace compares them across all uploads: the
    person in the most uploads is the artist. Otherwise the largest face wins.
-3. Photos are cropped once. In videos the crop stays still if one position keeps
-   the face in the picture all the time, and follows the artist smoothly if not.
+3. Photos are cropped to 9:16 here. The crop starts in the middle and moves only as
+   far as it must to have the whole face in the picture. Videos: see views.py.
 
-Uploads where the middle crop already shows the whole face are left alone.
-Nothing here can fail a job: with no face, an unreadable file or a timeout the
-original upload is used, so render falls back to its centre crop.
-
-Render also plays videos in sync with the song, which it finds from their sound.
-So framed videos keep their sound, and `Framing.tags` says which uploads show the
-artist: only those must not be seen singing at the wrong moment.
+framing.py runs this for the uploads of a job.
 
 YuNet is in `models/`. SFace (37 MB) is downloaded on the first upload that needs
 it; to fetch it ahead of a demo: `uv run python -m offbeat_api.faces`.
 
 Settings (env):
-- OFFBEAT_FACES: "0" turns this off.
 - STORAGE_DIR: SFace is saved under `models/` in it.
 """
 
@@ -32,14 +22,14 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 import shutil
 import subprocess
+import tempfile
 import threading
-import time
 import urllib.request
 from collections.abc import Callable, Iterator
-from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import cv2
@@ -59,19 +49,17 @@ DETECT_SIDE = 960  # photos are shrunk to this before looking for faces
 VIDEO_SIDE = 640  # the same for video frames, where there are many to check
 MIN_SCORE = 0.8
 MIN_FACE = 0.03  # of the picture's shorter side; smaller ones are passers-by
+CROWD = 8  # faces; among more than this, two strangers easily look alike
 SAME_PERSON = 0.363  # SFace's own cosine threshold
 
-# Videos that need framing are cut to a length that depends on how many there are, so
-# a job does not wait for footage that 10 short clips cannot use anyway.
-VIDEO_BUDGET_SEC = 60.0  # shared by all the videos of a job
-VIDEO_MIN_SEC = 20.0  # but never less than this each: the longest clip
-VIDEO_FPS = 30
-SAMPLE_SEC = 0.25
+SAMPLE_SEC = 0.25  # how often a video is searched
+RECOGNIZE_EVERY = 4  # looks; comparing a face takes longer than finding it
+MAX_RECOGNIZED = 6  # faces compared in one frame, the largest first: not a whole crowd
+SCENE_THRESHOLD = 15.0  # ffmpeg scdet score (0-100) that counts as a camera cut
 MIN_SEEN = 0.2  # share of sampled frames that must show the artist
 SMOOTH_SEC = 0.6
-WORKERS = 3  # uploads handled at once; the audio analysis needs the CPU too
-WAIT_SEC = 15.0  # how long render waits for framing once the audio is analysed
 
+CUTS_FILE = "cuts.txt"
 YUNET = Path(__file__).parent / "models" / "face_detection_yunet_2023mar.onnx"
 SFACE_URL = (
     "https://media.githubusercontent.com/media/opencv/opencv_zoo/"
@@ -109,6 +97,7 @@ class Upload:
     width: int
     height: int
     shots: list[Shot]
+    cuts: list[float] = field(default_factory=list)  # camera cuts, seconds
 
 
 # -- finding faces -------------------------------------------------------------
@@ -164,7 +153,9 @@ class Finder:
             out.append(v / max(float(np.linalg.norm(v)), 1e-8))
         return out
 
-    def faces(self, image: np.ndarray) -> list[Face]:
+    def faces(self, image: np.ndarray, recognize: Callable[[int], bool] | None = None):
+        """The faces in a picture, largest first. `recognize` gets how many there are and
+        says whether to make prints of them; without it, it always does."""
         scale = min(1.0, DETECT_SIDE / max(image.shape[:2]))
         if scale < 1:
             image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
@@ -174,6 +165,11 @@ class Finder:
         if rows is None:
             return []
         rows = rows[np.minimum(rows[:, 2], rows[:, 3]) >= MIN_FACE * min(w, h)]
+        rows = rows[np.argsort(-rows[:, 2] * rows[:, 3])]
+        prints: list[np.ndarray | None] = [None] * len(rows)
+        if recognize is None or recognize(len(rows)):
+            known = self.prints(image, rows[:MAX_RECOGNIZED] if recognize else rows)
+            prints[: len(known)] = known
         return [
             Face(
                 x=float((r[0] + r[2] / 2) / w),
@@ -182,7 +178,7 @@ class Finder:
                 h=float(r[3] / h),
                 print=p,
             )
-            for r, p in zip(rows, self.prints(image, rows), strict=True)
+            for r, p in zip(rows, prints, strict=True)
         ]
 
 
@@ -196,8 +192,12 @@ def read_image(path: Path) -> np.ndarray | None:
     return cv2.imdecode(data, cv2.IMREAD_COLOR) if len(data) else None
 
 
-def scan(path: Path, finder: Finder, seconds: float = VIDEO_BUDGET_SEC) -> Upload | None:
-    """Look for faces in a photo, or in the first `seconds` of a video."""
+class Stopped(Exception):
+    """The job no longer waits for this."""
+
+
+def scan(path: Path, finder: Finder, stop: threading.Event | None = None) -> Upload | None:
+    """Look for faces in a photo, or all through a video."""
     if is_image(path):
         image = read_image(path)
         if image is None:
@@ -208,8 +208,19 @@ def scan(path: Path, finder: Finder, seconds: float = VIDEO_BUDGET_SEC) -> Uploa
     size = video_size(path)
     if size is None:
         return None
-    frames = sample_frames(path, *size, seconds)
-    return Upload(*size, [Shot(sec, finder.faces(image)) for sec, image in frames])
+    with tempfile.TemporaryDirectory(prefix="offbeat_cuts_") as tmp:
+        shots: list[Shot] = []
+
+        def due(count: int) -> bool:
+            """Who is it? Asked every second, and when somebody comes or goes."""
+            last = len(shots[-1].faces) if shots else 0
+            return len(shots) % RECOGNIZE_EVERY == 0 or count != last
+
+        for sec, image in sample_frames(path, *size, Path(tmp)):
+            if stop is not None and stop.is_set():
+                raise Stopped
+            shots.append(Shot(sec, finder.faces(image, due)))
+        return Upload(*size, shots, read_cuts(Path(tmp)))
 
 
 def video_size(path: Path) -> tuple[int, int] | None:
@@ -223,21 +234,39 @@ def video_size(path: Path) -> tuple[int, int] | None:
 
 
 def sample_frames(
-    path: Path, width: int, height: int, seconds: float
+    path: Path, width: int, height: int, tmp: Path
 ) -> Iterator[tuple[float, np.ndarray]]:
-    """(seconds, small frame) every SAMPLE_SEC. ffmpeg shrinks them, which is much
-    faster than copying every full-size frame here."""
+    """(seconds, small frame) every SAMPLE_SEC; the camera cuts are left in `tmp`.
+
+    ffmpeg shrinks the frames, which is much faster than copying full-size ones here.
+    """
     scale = min(1.0, VIDEO_SIDE / max(width, height))
     w, h = (max(2, 2 * round(v * scale / 2)) for v in (width, height))
+    # second 0 is the start of the file, also when the picture starts after the sound
+    filters = (
+        f"scale={w}:{h},scdet=threshold={SCENE_THRESHOLD:g},"
+        f"metadata=mode=print:key=lavfi.scd.time:file={CUTS_FILE},"
+        f"fps={1 / SAMPLE_SEC:g}:round=up:start_time=0"
+    )
     cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-nostdin"]
-    cmd += ["-t", str(seconds), "-i", str(path), "-an"]
-    cmd += ["-vf", f"fps={1 / SAMPLE_SEC:g}:round=up,scale={w}:{h}"]
+    cmd += ["-i", str(path.resolve()), "-an", "-vf", filters]
     cmd += ["-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
-        n = 0
-        while len(data := proc.stdout.read(w * h * 3)) == w * h * 3:
-            yield n * SAMPLE_SEC, np.frombuffer(data, np.uint8).reshape(h, w, 3)
-            n += 1
+    # run inside `tmp`: a full Windows path would need escaping in the filter
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=tmp)
+    with proc:
+        try:
+            n = 0
+            while len(data := proc.stdout.read(w * h * 3)) == w * h * 3:
+                yield n * SAMPLE_SEC, np.frombuffer(data, np.uint8).reshape(h, w, 3)
+                n += 1
+        finally:
+            proc.kill()
+
+
+def read_cuts(tmp: Path) -> list[float]:
+    file = tmp / CUTS_FILE
+    text = file.read_text() if file.is_file() else ""
+    return sorted({float(v) for v in re.findall(r"lavfi\.scd\.time=([\d.]+)", text)})
 
 
 def ffmpeg_bin() -> str:
@@ -254,7 +283,8 @@ def find_artist(uploads: list[Upload]) -> np.ndarray | None:
     """Average print of the person in the most uploads, or None if nobody repeats."""
     people: list[dict] = []
     for i, upload in enumerate(uploads):
-        for face in (f for shot in upload.shots for f in shot.faces):
+        shots = [shot for shot in upload.shots if len(shot.faces) <= CROWD]
+        for face in (f for shot in shots for f in shot.faces):
             if face.print is None:
                 continue
             best = max(people, key=lambda p: float(unit(p["sum"]) @ face.print), default=None)
@@ -303,9 +333,10 @@ def subject(upload: Upload, artist: np.ndarray | None) -> str:
     found = [face for shot in upload.shots for face in shot.faces]
     if not found:
         return "other"
-    if artist is None or any(face.print is None for face in found):
+    prints = [face.print for face in found if face.print is not None]
+    if artist is None or not prints:
         return "artist"
-    return "artist" if any(float(f.print @ artist) >= SAME_PERSON for f in found) else "other"
+    return "artist" if any(float(p @ artist) >= SAME_PERSON for p in prints) else "other"
 
 
 # -- cropping --------------------------------------------------------------------
@@ -380,184 +411,6 @@ def crop_photo(path: Path, out: Path, left: float, top: float) -> Path:
     out = out.with_suffix(".jpg")
     data.tofile(out)
     return out
-
-
-def path_expr(times: np.ndarray, pixels: np.ndarray) -> str:
-    """ffmpeg expression for straight lines between the points, constant outside them.
-
-    The lines are the leaves of a binary search on `t`: ffmpeg refuses one long
-    sum, and a minute of video has hundreds of points.
-    """
-    if np.ptp(pixels) < 0.01:
-        return f"{pixels[0]:.2f}"
-
-    def lines(first: int, last: int) -> str:
-        if last - first == 1:
-            slope = (pixels[last] - pixels[first]) / (times[last] - times[first])
-            since = f"(clip(t,{times[0]:g},{times[-1]:g})-{times[first]:g})"
-            return f"{pixels[first]:.2f}+({slope:.3f})*{since}"
-        middle = (first + last) // 2
-        return f"if(lt(t,{times[middle]:g}),{lines(first, middle)},{lines(middle, last)})"
-
-    return lines(0, len(times) - 1)
-
-
-def crop_video(path: Path, out: Path, plan, width: int, height: int, seconds: float) -> Path:
-    times, left, top = plan
-    w, h = crop_size(width, height)
-    moves = np.ptp(left) > 0 or np.ptp(top) > 0
-    if moves and h < HEIGHT:
-        # enlarge first, so the crop moves in output pixels and does not jump
-        scale = HEIGHT / h
-        left, top = left * scale, top * scale
-        size_w = max(WIDTH, 2 * round(width * scale / 2))
-        size_h = max(HEIGHT, 2 * round(height * scale / 2))
-        before, w, h = f"scale={size_w}:{size_h},", WIDTH, HEIGHT
-    else:
-        before = ""  # cropping first is much less work
-    x, y = path_expr(times, left), path_expr(times, top)
-    filters = (
-        f"fps={VIDEO_FPS},{before}crop={w}:{h}:x='{x}':y='{y}':exact=1,"
-        f"scale={WIDTH}:{HEIGHT},setsar=1,format=yuv420p"
-    )
-    out = out.with_suffix(".mp4")
-    cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
-    cmd += ["-t", str(seconds), "-i", str(path), "-map", "0:v:0"]
-    # a file for render to read, not to publish: speed matters more than size
-    cmd += ["-vf", filters, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18"]
-    # render finds the video's place in the song from its sound, so the sound has to
-    # start with the picture: a late start is filled with silence
-    sound = ["-map", "0:a:0?", "-af", "aresample=async=1:first_pts=0", "-c:a", "aac"]
-    for extra in (sound, ["-an"]):  # a sound ffmpeg cannot read must not cost the crop
-        proc = subprocess.run([*cmd, *extra, str(out)], capture_output=True)
-        if proc.returncode == 0:
-            return out
-    raise RuntimeError(f"ffmpeg failed: {proc.stderr.decode(errors='replace').strip()[-300:]}")
-
-
-def seconds_each(media: list[Path]) -> float:
-    """How much of each video to frame."""
-    videos = sum(not is_image(path) for path in media)
-    return max(VIDEO_MIN_SEC, VIDEO_BUDGET_SEC / max(1, videos))
-
-
-# -- all uploads of a job --------------------------------------------------------
-
-
-def frame_media(
-    media: list[Path],
-    out_dir: Path,
-    make_finder: Callable[[], Finder] | None = None,
-    result: list[Path] | None = None,
-    stop: threading.Event | None = None,
-    subjects: dict[int, str] | None = None,
-) -> list[Path]:
-    """The same list, with each upload replaced by its 9:16 version where needed.
-
-    `result` is filled in as files get ready, and nothing new starts after `stop`.
-    `subjects` gets who each upload shows, by its place in `media`.
-    """
-    result = list(media) if result is None else result
-    subjects = {} if subjects is None else subjects
-    stop = stop or threading.Event()
-    seconds = seconds_each(media)
-    local = threading.local()  # OpenCV's models are not safe to share between threads
-
-    def look(path: Path) -> Upload | None:
-        if stop.is_set():
-            return None
-        try:
-            if not hasattr(local, "finder"):
-                local.finder = (make_finder or Finder)()
-            return scan(path, local.finder, seconds)
-        except Exception as e:
-            log.warning("no face search in %s: %s", path.name, e)
-            return None
-
-    def crop(i: int) -> None:
-        path, upload = media[i], uploads[i]
-        track = artist_track(upload, artist) if upload else []
-        plan = plan_crop(track, upload.width, upload.height) if track else None
-        if plan is None or stop.is_set():
-            return
-        out = out_dir / path.name
-        try:
-            if is_image(path):
-                result[i] = crop_photo(path, out, plan[1][0], plan[2][0])
-            else:
-                result[i] = crop_video(path, out, plan, upload.width, upload.height, seconds)
-        except Exception as e:
-            log.warning("could not keep the face in frame in %s: %s", path.name, e)
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    with ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="faces") as pool:
-        uploads = list(pool.map(look, media))
-        artist = find_artist([u for u in uploads if u])
-        subjects.update({i: subject(u, artist) for i, u in enumerate(uploads) if u})
-        # photos first: they are quick, so they are ready even if time runs out
-        order = sorted(range(len(media)), key=lambda i: not is_image(media[i]))
-        list(pool.map(crop, order))
-    return result
-
-
-class Framing:
-    """Framing that runs in the background until `result` is asked for."""
-
-    def __init__(self, media: list[Path], out_dir: Path) -> None:
-        self.media = list(media)
-        self.ready = list(media)  # originals, replaced one by one as they are framed
-        self.subjects: dict[int, str] = {}
-        self.stop = threading.Event()
-        self.future: Future | None = None
-        if os.environ.get("OFFBEAT_FACES", "1") == "0":
-            return
-        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="framing")
-        self.future = pool.submit(
-            frame_media,
-            list(media),
-            out_dir,
-            result=self.ready,
-            stop=self.stop,
-            subjects=self.subjects,
-        )
-        pool.shutdown(wait=False)
-
-    def result(self, tick: Callable[[], None] = lambda: None, wait: float = WAIT_SEC) -> list[Path]:
-        deadline = time.monotonic() + wait
-        while self.future and not self.future.done():
-            if time.monotonic() > deadline:
-                log.warning("framing faces took too long, the rest keeps the centre crop")
-                self.stop.set()
-                break
-            tick()
-            time.sleep(0.1)
-        if self.future and self.future.done() and (error := self.future.exception()):
-            log.warning("framing faces failed: %s", error)
-        return list(self.ready)
-
-    def tags(self, media: list[Path]) -> dict:
-        """contracts/media_tags.schema.json for `media`, the list `result` gave."""
-        seconds = seconds_each(self.media)
-        tags = {}
-        for i, who in sorted(dict(self.subjects).items()):
-            original = media[i] == self.media[i] and not is_image(media[i])
-            if who == "other" and original and not shorter_than(media[i], seconds):
-                continue  # the artist may come in after the part that was searched
-            tags[media[i].name] = {"subject": who}
-        return {"media": tags}
-
-
-def shorter_than(video: Path, seconds: float) -> bool:
-    capture = cv2.VideoCapture(str(video))
-    try:
-        fps, frames = capture.get(cv2.CAP_PROP_FPS), capture.get(cv2.CAP_PROP_FRAME_COUNT)
-    finally:
-        capture.release()
-    return fps > 0 and 0 < frames / fps <= seconds
-
-
-def start(media: list[Path], out_dir: Path) -> Framing:
-    return Framing(media, out_dir)
 
 
 if __name__ == "__main__":

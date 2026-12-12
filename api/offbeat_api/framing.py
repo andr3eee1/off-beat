@@ -1,0 +1,160 @@
+"""Frame the uploads of a job for 9:16 while its audio is analysed.
+
+Photos are cropped so the artist's face is in the picture (faces.py). Videos stay
+whole, so render can play them in time with the song, and get one 9:16 view per band
+member next to them (views.py). `Framing.tags` tells render about both, in the shape
+of contracts/media_tags.schema.json.
+
+Nothing here can fail a job: with no face, an unreadable file or a timeout the upload
+is used as it is, and render shows its middle or the full frame.
+
+Settings (env):
+- OFFBEAT_FACES: "0" turns this off.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import threading
+import time
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import faces, views
+
+log = logging.getLogger(__name__)
+
+WORKERS = 3  # uploads handled at once; the audio analysis needs the CPU too
+WAIT_SEC = 15.0  # how long render waits for framing once the audio is analysed
+
+
+@dataclass
+class Found:
+    """What is known so far, by place in the list of uploads."""
+
+    subjects: dict[int, str] = field(default_factory=dict)
+    views: dict[int, list[tuple[views.View, Path]]] = field(default_factory=dict)
+
+
+def frame_media(
+    media: list[Path],
+    out_dir: Path,
+    make_finder: Callable[[], faces.Finder] | None = None,
+    result: list[Path] | None = None,
+    stop: threading.Event | None = None,
+    found: Found | None = None,
+) -> list[Path]:
+    """The same list, with photos replaced by their 9:16 version where needed.
+
+    `result` and `found` are filled in as files get ready. Once `stop` is set nothing
+    new starts, and videos being worked on are given up.
+    """
+    result = list(media) if result is None else result
+    found = found or Found()
+    stop = stop or threading.Event()
+    local = threading.local()  # OpenCV's models are not safe to share between threads
+
+    def look(path: Path) -> faces.Upload | None:
+        if stop.is_set():
+            return None
+        try:
+            if not hasattr(local, "finder"):
+                local.finder = (make_finder or faces.Finder)()
+            return faces.scan(path, local.finder, stop)
+        except faces.Stopped:
+            return None
+        except Exception as e:
+            log.warning("no face search in %s: %s", path.name, e)
+            return None
+
+    def crop(i: int) -> None:
+        path, upload = media[i], uploads[i]
+        if upload is None or stop.is_set():
+            return
+        try:
+            if faces.is_image(path):
+                track = faces.artist_track(upload, artist)
+                plan = faces.plan_crop(track, upload.width, upload.height) if track else None
+                if plan is not None:
+                    result[i] = faces.crop_photo(path, out_dir / path.name, plan[1][0], plan[2][0])
+            elif plans := views.plan(upload, artist):
+                files = views.write(
+                    path, plans, out_dir / "views", upload.width, upload.height, stop
+                )
+                found.views[i] = list(zip(plans, files, strict=True))
+        except faces.Stopped:
+            pass
+        except Exception as e:
+            log.warning("could not keep the face in frame in %s: %s", path.name, e)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="faces") as pool:
+        uploads = list(pool.map(look, media))
+        artist = faces.find_artist([u for u in uploads if u])
+        found.subjects.update({i: faces.subject(u, artist) for i, u in enumerate(uploads) if u})
+        # photos first: they are quick, so they are ready even if time runs out
+        order = sorted(range(len(media)), key=lambda i: not faces.is_image(media[i]))
+        list(pool.map(crop, order))
+    return result
+
+
+class Framing:
+    """Framing that runs in the background until `result` is asked for."""
+
+    def __init__(self, media: list[Path], out_dir: Path) -> None:
+        self.ready = list(media)  # originals; photos are replaced as they are framed
+        self.found = Found()
+        self.stop = threading.Event()
+        self.future: Future | None = None
+        if os.environ.get("OFFBEAT_FACES", "1") == "0":
+            return
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="framing")
+        self.future = pool.submit(
+            frame_media,
+            list(media),
+            out_dir,
+            result=self.ready,
+            stop=self.stop,
+            found=self.found,
+        )
+        pool.shutdown(wait=False)
+
+    def result(self, tick: Callable[[], None] = lambda: None, wait: float = WAIT_SEC) -> list[Path]:
+        deadline = time.monotonic() + wait
+        while self.future and not self.future.done():
+            if time.monotonic() > deadline:
+                log.warning("framing faces took too long, the rest is used as uploaded")
+                self.stop.set()
+                break
+            tick()
+            time.sleep(0.1)
+        if self.future and self.future.done() and (error := self.future.exception()):
+            log.warning("framing faces failed: %s", error)
+        return list(self.ready)
+
+    def tags(self, media: list[Path], folder: Path) -> dict:
+        """contracts/media_tags.schema.json for `media`, the list `result` gave.
+
+        `folder` is where the tags file goes: the paths in it start from there.
+        """
+        tags = {}
+        for i, who in sorted(dict(self.found.subjects).items()):
+            entry: dict = {"subject": who}
+            if found := self.found.views.get(i):
+                entry["lead"] = found[0][0].name
+                entry["views"] = {
+                    view.name: {
+                        "file": file.relative_to(folder).as_posix(),
+                        "seen": [list(r) for r in view.seen],
+                    }
+                    for view, file in found
+                }
+            tags[media[i].name] = entry
+        return {"media": tags}
+
+
+def start(media: list[Path], out_dir: Path) -> Framing:
+    return Framing(media, out_dir)
