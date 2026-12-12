@@ -1,0 +1,7 @@
+{
+  "media": {
+    "media_01.mp4": {"subject": "artist"},
+    "media_02.mp4": {"subject": "other"},
+    "media_03.jpg": {"subject": "artist"}
+  }
+}

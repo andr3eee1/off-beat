@@ -11,6 +11,16 @@ and ends on one photo (its last segment), so photos never interrupt footage.
 Without videos, photos fill every segment.
 Videos start at a random point that leaves room for the whole segment, so the
 same video in two segments does not repeat its opening.
+
+Music video footage stays in sync with the song. A video whose sound was found
+in the track (`sync`: song time of its second 0, see sync.py) is the first
+choice for any segment it covers, and then plays exactly that moment, so the
+singer's lips match the vocals. When the same synced video would show twice in
+a row, other allowed footage takes the segment in between, so the cut shows.
+A video of the artist (every video not tagged `other`) is never shown out of
+its own timeframe while someone sings: outside its timeframe it only fills
+segments no lyric overlaps. Videos of someone else go anywhere. A segment with
+nothing allowed falls back to the old choice.
 """
 
 from __future__ import annotations
@@ -19,11 +29,37 @@ import random
 import shutil
 import subprocess
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from offbeat_render.pipeline import FPS, Shot, is_image
 
 PHOTOS_FIRST = {"photo_dump"}
+FIT_SLACK = 0.05  # seconds a synced video may fall short at the end of a segment
+
+
+@dataclass
+class Placement:
+    """What is known about where the uploads may go in the song.
+
+    `sync`: song time at which second 0 of a video plays, for videos found in the track.
+    `others`: videos tagged as showing someone other than the artist.
+    `vocals`: (start, end) song times in which someone sings.
+    """
+
+    sync: dict[Path, float] = field(default_factory=dict)
+    others: set[Path] = field(default_factory=set)
+    vocals: list[tuple[float, float]] = field(default_factory=list)
+
+    def sung(self, a: float, b: float) -> bool:
+        return any(v0 < b and v1 > a for v0, v1 in self.vocals)
+
+    def fits(self, path: Path, a: float, b: float, length: float | None) -> bool:
+        """`path` holds the song from `a` to `b` at its own moment."""
+        at = self.sync.get(path)
+        if at is None or length is None:
+            return False
+        return a - at >= 0 and b - at <= length + FIT_SLACK
 
 
 def probe_duration(path: Path) -> float | None:
@@ -56,31 +92,54 @@ def _pool(
 
 
 def pick_shots(
-    clips: Sequence[tuple[str, str, Sequence[int]]],
+    clips: Sequence[tuple],
     media: Sequence[Path],
     durations: dict[Path, float | None] | None = None,
     fps: int = FPS,
+    placement: Placement | None = None,
 ) -> dict[str, list[Shot]]:
-    """One shot per segment for each (name, template, segment_frames) clip, by name.
+    """One shot per segment for each (name, template, segment_frames[, start]) clip, by name.
 
-    Clips pick in the order given; usage counts carry over from clip to clip.
+    `start` is the clip's start in the song; without it (or without `placement`)
+    no video is placed in sync. Clips pick in the order given; usage counts carry
+    over from clip to clip.
     """
     media = [Path(m) for m in media]
     if not media:
         return {}
     durations = durations or {}
+    place = placement or Placement()
     photos = [m for m in media if is_image(m)]
     videos = [m for m in media if not is_image(m)]
     used = dict.fromkeys(media, 0)
     openers: set[Path] = set()
     picked: dict[str, list[Shot]] = {}
-    for name, template, seg_frames in clips:
+    for name, template, seg_frames, *rest in clips:
+        start = rest[0] if rest else None
         rng = random.Random(name)
         shots: list[Shot] = []
+        frame = 0
         for k, frames in enumerate(seg_frames):
             pool = _pool(template, k, len(seg_frames), photos, videos)
-            in_clip = {s.path for s in shots}
             prev = shots[-1].path if shots else None
+            in_time: list[Path] = []
+            if start is not None:
+                a = start + frame / fps
+                b = a + frames / fps
+                in_time = [m for m in pool if place.fits(m, a, b, durations.get(m))]
+                free = pool
+                if place.sung(a, b):
+                    # the artist out of sync while someone sings looks wrong
+                    free = [m for m in pool if is_image(m) or m in place.others]
+                if in_time and all(m == prev for m in in_time):
+                    # the same synced video again would hide the cut: show other
+                    # allowed footage for one segment if there is any
+                    other = [m for m in free if m != prev and m not in in_time]
+                    in_time = [] if other else in_time
+                    free = other or free
+                pool = in_time or free or pool
+            frame += frames
+            in_clip = {s.path for s in shots}
             fresh = [m for m in pool if m not in in_clip] or [m for m in pool if m != prev] or pool
             if k == 0:
                 # every clip opens on different footage while there is enough
@@ -92,7 +151,9 @@ def pick_shots(
                 openers.add(path)
             offset = 0.0
             length = durations.get(path)
-            if not is_image(path) and length:
+            if path in in_time:
+                offset = round(a - place.sync[path], 3)
+            elif not is_image(path) and length:
                 room = length - frames / fps
                 offset = round(rng.uniform(0.0, room), 3) if room > 0 else 0.0
             shots.append(Shot(path, offset))

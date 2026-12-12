@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from offbeat_render.media import pick_shots, probe_duration
+from offbeat_render.media import Placement, pick_shots, probe_duration
 from offbeat_render.pipeline import (
     HEIGHT,
     WIDTH,
@@ -33,6 +33,7 @@ from offbeat_render.pipeline import (
     plan_cuts,
     render_clip,
 )
+from offbeat_render.sync import Locator
 from offbeat_render.templates import (
     behind_the_scenes,
     drop_transition,
@@ -296,25 +297,67 @@ def prepare_media(media: list[Path], workdir: Path, pool: ThreadPoolExecutor) ->
     return list(pool.map(one, enumerate(media)))
 
 
+def placement(
+    analysis: dict,
+    audio: Path | None,
+    videos: list[Path],
+    others: set[Path],
+    pool: ThreadPoolExecutor,
+) -> Placement:
+    """Where each video sits in the song (from its sound), its tag and when someone sings.
+
+    OFFBEAT_SYNC=0 turns the sound matching off.
+    """
+    vocals = [(float(ly["start"]), float(ly["end"])) for ly in analysis.get("lyrics") or []]
+    sync: dict[Path, float] = {}
+    if audio is not None and videos and os.environ.get("OFFBEAT_SYNC", "1") != "0":
+        locator = Locator(audio)
+        for path, at in zip(videos, pool.map(locator.locate, videos), strict=True):
+            if at is not None:
+                sync[path] = at
+    return Placement(sync=sync, others=others & set(videos), vocals=vocals)
+
+
 def plan_shots(
     jobs: list[ClipJob],
     analysis: dict,
     media: list[Path],
     pool: ThreadPoolExecutor,
+    audio: Path | None = None,
+    others: set[Path] | None = None,
 ) -> dict[str, list[Shot]]:
     """Each job's shot for every segment (see `media.pick_shots`), by job name.
 
+    With `audio`, videos whose sound is found in the track play in sync with it.
+    `others` are the videos tagged as not showing the artist.
     A job whose plan fails is left out; it renders with `media` and reports its error.
     """
     videos = [m for m in media if not is_image(m)]
-    durations = dict(zip(videos, pool.map(probe_duration, videos), strict=True))
+    lengths = pool.map(probe_duration, videos)
+    place = placement(analysis, audio, videos, others or set(), pool)
+    durations = dict(zip(videos, lengths, strict=True))
     clips = []
     for job in jobs:
         try:
-            clips.append((job.name, job.template, plan_job(job, analysis).segment_frames))
+            plan = plan_job(job, analysis)
         except (ValueError, KeyError):
             continue
-    return pick_shots(clips, media, durations)
+        clips.append((job.name, job.template, plan.segment_frames, plan.start))
+    return pick_shots(clips, media, durations, placement=place)
+
+
+def read_tags(tags: dict | None, media: list[Path]) -> set[Path]:
+    """Uploads tagged as showing someone other than the artist.
+
+    `tags` follows contracts/media_tags.schema.json; files are matched by name.
+    Untagged files, and any value but "other", count as the artist.
+    """
+    entries = (tags or {}).get("media") or {}
+    return {
+        m
+        for m in media
+        if isinstance(entries.get(m.name), dict) and entries[m.name].get("subject") == "other"
+    }
 
 
 def render_batch(
@@ -325,8 +368,12 @@ def render_batch(
     jobs: list[ClipJob] | None = None,
     workers: int | None = None,
     fontfile: Path | None = None,
+    tags: dict | None = None,
 ) -> dict:
-    """Render every job in parallel into `out_dir` and return per-clip summaries."""
+    """Render every job in parallel into `out_dir` and return per-clip summaries.
+
+    `tags` is the optional media tags file (contracts/media_tags.schema.json).
+    """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     jobs = default_jobs(analysis) if jobs is None else jobs
@@ -350,8 +397,10 @@ def render_batch(
         tempfile.TemporaryDirectory(prefix="offbeat_media_") as tmp,
         ThreadPoolExecutor(max_workers=workers) as pool,
     ):
-        media = prepare_media([Path(m) for m in media], Path(tmp), pool)
-        shots = plan_shots(jobs, analysis, media, pool)
+        media = [Path(m) for m in media]
+        others = read_tags(tags, media)  # by name, before photos get their prescaled copies
+        media = prepare_media(media, Path(tmp), pool)
+        shots = plan_shots(jobs, analysis, media, pool, Path(audio), others)
         clips = list(pool.map(lambda job: run(job, shots.get(job.name) or media), jobs))
     return {
         "clips": clips,
