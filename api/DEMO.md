@@ -27,11 +27,14 @@ the built-in fallback copy is used.
 | `--api-port`, `--web-port` | Other ports if 8000/3000 are taken. |
 
 Other settings come from the environment or `.env`: `STORAGE_DIR`,
-`OFFBEAT_LYRICS=0` (skip Whisper, faster), `OFFBEAT_MAX_JOBS`, `OFFBEAT_LLM=0`.
+`OFFBEAT_LYRICS=0` (skip Whisper, faster), `OFFBEAT_FACES=0` (plain centre crop),
+`OFFBEAT_MAX_JOBS`, `OFFBEAT_LLM=0`.
 
 ## Before the demo
 
 1. On the demo machine: `git pull`, then run with `--check` twice.
-2. Run one real job with the demo track, so Whisper and the Python caches are warm.
-3. On the fallback machine: same steps, plus `--mock --check` with sample clips in place.
-4. If the live run fails on stage: restart with `--skip-setup --mock`, or play the backup video.
+2. `uv run --directory api python -m offbeat_api.faces` downloads the face recognition
+   model (37 MB). Without it the largest face in a group photo is taken as the artist.
+3. Run one real job with the demo track, so Whisper and the Python caches are warm.
+4. On the fallback machine: same steps, plus `--mock --check` with sample clips in place.
+5. If the live run fails on stage: restart with `--skip-setup --mock`, or play the backup video.
