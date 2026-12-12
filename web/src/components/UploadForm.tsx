@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { createJob } from "@/lib/api";
 import type { JobStatus } from "@/lib/types";
+import JobProgress from "./JobProgress";
 
 const AUDIO_ACCEPT = ".mp3,.wav,audio/mpeg,audio/wav";
 const MEDIA_ACCEPT = ".jpg,.jpeg,.png,.mp4,.mov,image/jpeg,image/png,video/mp4,video/quicktime";
@@ -101,11 +102,7 @@ export default function UploadForm() {
           {error}
         </p>
       )}
-      {job && (
-        <p className="success" role="status">
-          Job <code>{job.id}</code> created ({job.status}).
-        </p>
-      )}
+      {job && <JobProgress key={job.id} initial={job} />}
     </form>
   );
 }
