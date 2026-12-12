@@ -6,6 +6,7 @@
    in the song from their sound (sync.py). All of it runs on the pool.
 3. Pick every clip's shots together, so usage is balanced over the job (shots.py).
    photo_dump's video shots become stills, grabbed once per job on the pool.
+   With a poster, each clip's last segment is the poster instead (never a shot).
 4. Render the clips at the same time. ffmpeg does the work in its own process,
    so a thread pool keeps every core busy; each ffmpeg gets `cpu_count / workers`
    threads, so the clips share the CPU instead of fighting over it.
@@ -24,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from offbeat_render import footage, templates
-from offbeat_render.ffmpeg import ffmpeg_exe, grab_still
+from offbeat_render.ffmpeg import Shot, compose_poster, ffmpeg_exe, grab_still
 from offbeat_render.planner import ClipJob, default_jobs, plan_job
 from offbeat_render.shots import ClipRequest, Song, pick_shots, stills
 from offbeat_render.sync import Locator
@@ -85,8 +86,12 @@ def render_jobs(
     fontfile: Path | None = None,
     tags: dict | None = None,
     tags_dir: Path | None = None,
+    poster: Path | None = None,
 ) -> list[dict]:
-    """Render each job to `outputs[job.name]`; one summary per job, in order."""
+    """Render each job to `outputs[job.name]`; one summary per job, in order.
+
+    With a `poster` (image), every clip ends on it (see `templates.with_poster`).
+    """
     workers = max(1, min(workers or default_workers(), len(jobs) or 1))
     threads = max(1, (os.cpu_count() or 1) // workers)
     clips: dict[str, templates.Clip] = {}
@@ -94,6 +99,8 @@ def render_jobs(
     for job in jobs:
         try:
             clips[job.name] = plan_job(job, analysis)
+            if poster is not None:
+                clips[job.name] = templates.with_poster(clips[job.name], analysis)
         except (ValueError, KeyError) as e:
             errors[job.name] = str(e)
 
@@ -117,8 +124,15 @@ def render_jobs(
         ThreadPoolExecutor(max_workers=workers) as pool,
     ):
         photos, takes = prepare(media, Path(audio), tags, tags_dir, Path(tmp), pool)
+        closing = compose_poster(Path(poster), Path(tmp) / "poster.jpg") if poster else None
         requests = [
-            ClipRequest(name, c.template, c.plan.segment_frames, c.plan.start)
+            ClipRequest(
+                name,
+                c.template,
+                c.plan.segment_frames[:-1] if c.poster else c.plan.segment_frames,
+                c.plan.start,
+                poster=c.poster,
+            )
             for name, c in clips.items()
         ]
         shots = pick_shots(requests, photos, takes, Song.from_analysis(analysis))
@@ -130,7 +144,16 @@ def render_jobs(
             pool.map,
         )
         fallback = [*photos, *(t.path for t in takes)]
-        return list(pool.map(lambda job: run(job, shots.get(job.name) or fallback), jobs))
+
+        def shots_of(job: ClipJob) -> list:
+            picked = shots.get(job.name) or fallback
+            clip = clips.get(job.name)
+            if closing is None or clip is None or not clip.poster:
+                return picked
+            n = len(clip.plan.segment_frames) - 1
+            return [*(picked[k % len(picked)] for k in range(n)), Shot(closing)]
+
+        return list(pool.map(lambda job: run(job, shots_of(job)), jobs))
 
 
 def render_batch(
@@ -143,11 +166,12 @@ def render_batch(
     fontfile: Path | None = None,
     tags: dict | None = None,
     tags_dir: Path | None = None,
+    poster: Path | None = None,
 ) -> dict:
     """Render every job in parallel into `out_dir` and return per-clip summaries.
 
     `tags` is the media tags file (contracts/media_tags.schema.json), `tags_dir`
-    the folder its view paths are relative to.
+    the folder its view paths are relative to. With a `poster`, every clip ends on it.
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -155,7 +179,9 @@ def render_batch(
     workers = max(1, min(workers or default_workers(), len(jobs) or 1))
     t0 = time.perf_counter()
     outputs = {j.name: out_dir / f"{j.name}.mp4" for j in jobs}
-    clips = render_jobs(analysis, audio, media, jobs, outputs, workers, fontfile, tags, tags_dir)
+    clips = render_jobs(
+        analysis, audio, media, jobs, outputs, workers, fontfile, tags, tags_dir, poster
+    )
     return {
         "clips": clips,
         "rendered": sum("path" in c for c in clips),

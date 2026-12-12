@@ -13,7 +13,9 @@ Two questions per segment, in this order:
   job (ties at random, seeded with the clip name so a re-render is the same),
   and every clip opens on different footage while there is enough of it.
 - photo_dump shows photos; the other templates show videos and end on one
-  photo, so photos never interrupt footage. photo_dump never shows moving
+  photo, so photos never interrupt footage. A clip that ends on the poster
+  (`ClipRequest.poster`) is picked without its poster segment and has no
+  closing photo: the poster replaces it. photo_dump never shows moving
   video: a segment that would show a video shows a still of that shot instead
   (`stills`), the frame at the view and offset it would have played.
 - A synced video that does not play its own moment only lends its chorus,
@@ -92,6 +94,7 @@ class ClipRequest:
     template: str
     segment_frames: list[int]
     start: float | None = None
+    poster: bool = False  # the clip ends on the poster after these segments
 
 
 def fits(take: Take, a: float, b: float) -> bool:
@@ -213,11 +216,13 @@ def on_member(shot: Shot) -> bool:
     return shot.face and shot.layout == FILL
 
 
-def _pool(template: str, k: int, segments: int, photos: list[Path], videos: list[Path]):
+def _pool(
+    template: str, k: int, segments: int, photos: list[Path], videos: list[Path], poster: bool
+):
     """Files segment `k` of `segments` may show (see the module docstring)."""
     if template in PHOTOS_FIRST:
         return photos or videos
-    if photos and segments > 1 and k == segments - 1:
+    if photos and not poster and segments > 1 and k == segments - 1:
         return photos
     return videos or photos
 
@@ -254,7 +259,7 @@ def pick_shots(
         n = len(clip.segment_frames)
         for k, frames in enumerate(clip.segment_frames):
             seconds = frames / fps
-            pool = _pool(clip.template, k, n, photos, videos)
+            pool = _pool(clip.template, k, n, photos, videos, clip.poster)
             prev = shots[-1].take if shots else None
             in_time: list[Path] = []
             sung = False

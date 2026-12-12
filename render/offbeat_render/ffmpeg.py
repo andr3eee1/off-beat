@@ -10,6 +10,9 @@ How the shot fills the 9:16 picture is its `layout`:
 - split: the files in `split` (two or three member views, all at `offset`)
   stacked as horizontal strips, each cropped around its upper middle.
 
+With a poster, the clip's last segment is the poster (`compose_poster`), joined
+after the punches and overlay so nothing covers it.
+
 The segments are joined, then a short zoom punch eases out of every cut into a
 band member's view (never into a photo or a frame without a face, and never a
 close-up on one), and the template's overlay (text, flash) is drawn on top.
@@ -148,6 +151,23 @@ def grab_still(shot: Shot, out: Path) -> Path:
     return Path(out)
 
 
+def compose_poster(src: Path, out: Path) -> Path:
+    """The poster as a 1080x1920 picture: shown whole (no text cropped), centred on a
+    blurred, darker copy of itself when it is not 9:16."""
+    small = _cover(WIDTH // 4, HEIGHT // 4)
+    graph = (
+        f"[0:v]split[b][f];[b]{small},boxblur=10:2,eq=brightness=-0.12,scale={WIDTH}:{HEIGHT}[bg];"
+        f"[f]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease[fg];"
+        "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[v]"
+    )
+    cmd = [ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src)]
+    cmd += ["-filter_complex", graph, "-map", "[v]", "-frames:v", "1", "-q:v", "2", str(out)]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffmpeg failed on the poster {src}: {proc.stderr.strip()}")
+    return Path(out)
+
+
 def default_punches(plan: ClipPlan) -> dict[int, float]:
     """A small punch on every cut inside the clip (not on its first frame)."""
     return dict.fromkeys(plan.frames[1:-1], PUNCH)
@@ -162,13 +182,15 @@ def build_command(
     threads: int | None = None,
     punches: dict[int, float] | None = None,
     preset: str = "veryfast",
+    poster: bool = False,
 ) -> list[str]:
     """ffmpeg command for `plan`, segment k showing `media[k % len(media)]`.
 
     `overlay` is a filter chain drawn on the joined video; its frame counter `n`
     starts at the clip start. `punches` (frame -> zoom) default to
     `default_punches`; {} means none. `threads` caps filter and encoder threads,
-    so clips rendering at once share the CPU.
+    so clips rendering at once share the CPU. `poster`: the last segment is the
+    poster, joined after the punches and overlay so no text or zoom covers it.
     """
     if not media:
         raise ValueError("need at least one photo or video")
@@ -205,13 +227,19 @@ def build_command(
         filters.append(layout_filter(i, shot, labels))
 
     cmd += ["-ss", f"{plan.start:.3f}", "-t", f"{plan.duration:.3f}", "-i", str(audio)]
-    joined = "".join(f"[v{i}]" for i in range(len(seg_frames)))
+    # with a poster, its segment joins after the punches and overlay, so nothing covers it
+    body = len(seg_frames) - 1 if poster and len(seg_frames) > 1 else len(seg_frames)
+    joined = "".join(f"[v{i}]" for i in range(body))
     punches = default_punches(plan) if punches is None else punches
     # zoom only into a segment that shows a face
-    faces = {f for k, f in enumerate(plan.frames[:-1]) if shots[k % len(shots)].face}
+    faces = {f for k, f in enumerate(plan.frames[:body]) if shots[k % len(shots)].face}
     punch = punch_filter({f: p for f, p in punches.items() if f in faces}, plan.fps)
     post = "".join(f"{f}," for f in (punch, overlay) if f)
-    filters.append(f"{joined}concat=n={len(seg_frames)}:v=1:a=0,{post}format=yuv420p[v]")
+    if body == len(seg_frames):
+        filters.append(f"{joined}concat=n={body}:v=1:a=0,{post}format=yuv420p[v]")
+    else:
+        filters.append(f"{joined}concat=n={body}:v=1:a=0,{post}format=yuv420p[body]")
+        filters.append(f"[body][v{body}]concat=n=2:v=1:a=0,format=yuv420p[v]")
     cmd += ["-filter_complex", ";".join(filters), "-map", "[v]", "-map", f"{n_in}:a"]
     cmd += ["-frames:v", str(plan.total_frames), "-t", f"{plan.duration:.3f}"]
     cmd += ["-r", str(plan.fps), "-c:v", "libx264", "-preset", preset, "-crf", "20"]
@@ -229,11 +257,12 @@ def render_clip(
     overlay: str | None = None,
     threads: int | None = None,
     punches: dict[int, float] | None = None,
+    poster: bool = False,
 ) -> dict:
     """Render one clip and return a summary of what was written."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    cmd = build_command(plan, Path(audio), media, out, overlay, threads, punches)
+    cmd = build_command(plan, Path(audio), media, out, overlay, threads, punches, poster=poster)
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {proc.stderr.strip()[-2000:]}")

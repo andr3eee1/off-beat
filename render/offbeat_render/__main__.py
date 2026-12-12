@@ -36,6 +36,11 @@ def main(argv: list[str] | None = None) -> int:
         help="media tags JSON (contracts/media_tags.schema.json): who each upload shows "
         "and its member views; view paths are relative to this file's folder",
     )
+    p.add_argument(
+        "--poster",
+        type=Path,
+        help="image every clip ends on (release artwork, tour poster), from a downbeat",
+    )
     p.add_argument("--template", choices=sorted(registry()), default="base", help="clip template")
     p.add_argument("--start", type=float, help="clip start in seconds (snaps to a downbeat)")
     p.add_argument("--length", type=float, default=12.0, help="target length in seconds")
@@ -53,7 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     tags_file = [args.media_tags] if args.media_tags else []
-    for f in [args.analysis, args.audio, *args.media, *tags_file]:
+    poster_file = [args.poster] if args.poster else []
+    for f in [args.analysis, args.audio, *args.media, *tags_file, *poster_file]:
         if not f.is_file():
             p.error(f"file not found: {f}")
     analysis = json.loads(args.analysis.read_text())
@@ -71,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
             fontfile=args.fontfile,
             tags=tags,
             tags_dir=tags_dir,
+            poster=args.poster,
         )
     else:
         options = {
@@ -94,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
             args.fontfile,
             tags,
             tags_dir,
+            args.poster,
         )
         if "error" in result:
             sys.stderr.write(result["error"] + "\n")
