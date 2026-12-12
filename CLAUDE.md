@@ -43,7 +43,7 @@ Board column: **Status** (Todo, In progress, Blocked, In review, Done).
 
 Labels carry everything else: area (`area:audio`, `area:render`, `area:web`, `area:api`), priority (`P0` = needed for the live demo, `P1` = nice to have, `P2` = bonus after 18:00), size (`size:S` ~1h, `size:M` ~3h, `size:L` ~6h), plus `contract`, `gemini-review` and `blocked`.
 
-How to change an issue's Status from the terminal is in the section "Moving cards on the board" below (filled in once the board exists).
+To change an issue's Status from the terminal, see "Moving cards on the board" below.
 
 ### Every time you start work
 1. `gh issue list --label contract --state open` - read every open contract change first.
@@ -73,6 +73,30 @@ The starting issues are the big milestones for each area. Break them down yourse
 2. Say in the PR what is now ready for other areas and how to call it.
 3. Move the issue to **In review**. It moves to **Done** when the PR is merged.
 4. CI must pass before merging. Merge often; do not sit on a branch for hours.
+
+## Moving cards on the board
+Project number `2` (owner `andr3eee1`), project id `PVT_kwHOBNfT_84Bvh5N`, Status field id `PVTSSF_lAHOBNfT_84Bvh5NzhthySc`. Needs the `project` scope (`gh auth refresh -s project`).
+
+Get an issue's project item id from its number:
+```bash
+N=12
+ITEM=$(gh project item-list 2 --owner andr3eee1 --limit 500 --format json --jq ".items[] | select(.content.number == $N) | .id")
+```
+If it is empty, the issue is not on the board yet; add it with `ITEM=$(gh project item-add 2 --owner andr3eee1 --url https://github.com/andr3eee1/off-beat/issues/$N --format json --jq .id)`.
+
+Set the Status:
+```bash
+# Todo
+gh project item-edit --project-id PVT_kwHOBNfT_84Bvh5N --id "$ITEM" --field-id PVTSSF_lAHOBNfT_84Bvh5NzhthySc --single-select-option-id f75ad846
+# In progress
+gh project item-edit --project-id PVT_kwHOBNfT_84Bvh5N --id "$ITEM" --field-id PVTSSF_lAHOBNfT_84Bvh5NzhthySc --single-select-option-id 47fc9ee4
+# Blocked
+gh project item-edit --project-id PVT_kwHOBNfT_84Bvh5N --id "$ITEM" --field-id PVTSSF_lAHOBNfT_84Bvh5NzhthySc --single-select-option-id d23fbc38
+# In review
+gh project item-edit --project-id PVT_kwHOBNfT_84Bvh5N --id "$ITEM" --field-id PVTSSF_lAHOBNfT_84Bvh5NzhthySc --single-select-option-id fe1e5756
+# Done
+gh project item-edit --project-id PVT_kwHOBNfT_84Bvh5N --id "$ITEM" --field-id PVTSSF_lAHOBNfT_84Bvh5NzhthySc --single-select-option-id 98236657
+```
 
 ## Talking to the other agents
 The four agents run on four different machines and only meet through GitHub:
