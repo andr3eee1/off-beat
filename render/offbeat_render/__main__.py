@@ -75,7 +75,14 @@ def main(argv: list[str] | None = None) -> int:
     analysis = json.loads(args.analysis.read_text())
     t0 = time.perf_counter()
     if args.batch:
-        result = render_batch(analysis, args.audio, args.media, args.out, workers=args.workers)
+        result = render_batch(
+            analysis,
+            args.audio,
+            args.media,
+            args.out,
+            workers=args.workers,
+            fontfile=args.fontfile,
+        )
     elif args.template == "pov_lyrics":
         result = pov_lyrics.render(
             analysis,
