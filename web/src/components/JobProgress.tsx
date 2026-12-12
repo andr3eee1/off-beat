@@ -7,12 +7,12 @@ import type { JobStage, JobStatus } from "@/lib/types";
 const POLL_MS = 1000;
 const MAX_POLL_ERRORS = 5;
 
-const STEPS: { stage: JobStage; label: string }[] = [
-  { stage: "queued", label: "Queued" },
-  { stage: "analyzing", label: "Analyzing track" },
-  { stage: "rendering", label: "Rendering clips" },
-  { stage: "generating_copy", label: "Writing captions" },
-  { stage: "done", label: "Done" },
+const STEPS: { stage: JobStage; label: string; detail: string }[] = [
+  { stage: "queued", label: "Queued", detail: "Upload received" },
+  { stage: "analyzing", label: "Listening", detail: "Beats, downbeats, hook, drop and lyrics" },
+  { stage: "rendering", label: "Cutting clips", detail: "Ten 9:16 clips, each cut on a downbeat" },
+  { stage: "generating_copy", label: "Writing captions", detail: "Captions, hashtags and a posting plan" },
+  { stage: "done", label: "Ready", detail: "Play them below" },
 ];
 
 const FINAL: JobStage[] = ["done", "failed"];
@@ -22,6 +22,8 @@ interface Props {
   onUpdate?: (job: JobStatus) => void;
 }
 
+// Polls GET /jobs/{id} and shows where the pipeline is. The overall percentage
+// is drawn by the beat ruler at the top of the page.
 export default function JobProgress({ initial, onUpdate }: Props) {
   const [job, setJob] = useState<JobStatus>(initial);
   const [pollError, setPollError] = useState<string | null>(null);
@@ -49,7 +51,7 @@ export default function JobProgress({ initial, onUpdate }: Props) {
           setPollError(`${message}. Stopped checking.`);
           return;
         }
-        setPollError(`${message}. Retrying...`);
+        setPollError(`${message}. Retrying.`);
       }
       timer = setTimeout(poll, POLL_MS);
     }
@@ -69,18 +71,11 @@ export default function JobProgress({ initial, onUpdate }: Props) {
 
   return (
     <section className="progress" aria-live="polite">
-      <div className="progress-head">
-        <span>{failed ? "Failed" : (STEPS[currentIndex]?.label ?? job.status)}</span>
-        <span>{progress}%</span>
-      </div>
-      <div
-        className={`bar${failed ? " bar-failed" : ""}`}
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={progress}
-      >
-        <div className="bar-fill" style={{ width: `${progress}%` }} />
+      <div className="progress-num">
+        <span className="progress-pct">{failed ? "Stopped" : `${progress}%`}</span>
+        <span className="progress-label">
+          {failed ? "Making clips failed" : (STEPS[currentIndex]?.label ?? job.status)}
+        </span>
       </div>
       <ol className="steps">
         {STEPS.map((step, i) => {
@@ -89,22 +84,18 @@ export default function JobProgress({ initial, onUpdate }: Props) {
           else if (i === currentIndex) state = "active";
           return (
             <li key={step.stage} className={`step step-${state}`}>
-              {step.label}
+              <span className="step-label">{step.label}</span>
+              <span className="step-detail">{step.detail}</span>
             </li>
           );
         })}
       </ol>
       {failed && (
         <p className="error" role="alert">
-          {job.error || "Something went wrong while making your clips."}
+          {job.error || "The pipeline stopped before the clips were finished. Try the upload again."}
         </p>
       )}
       {pollError && <p className="error">{pollError}</p>}
-      {job.status === "done" && (
-        <p className="success">
-          {job.clips.length} clip{job.clips.length === 1 ? "" : "s"} ready.
-        </p>
-      )}
     </section>
   );
 }

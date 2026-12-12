@@ -22,6 +22,13 @@ export default function ClipGrid({ clips, exportUrl, jobId }: Props) {
   const [playing, setPlaying] = useState(false);
   const [soundOn, setSoundOn] = useState<string | null>(null);
   const [broken, setBroken] = useState<Set<string>>(new Set());
+  const section = useRef<HTMLElement>(null);
+
+  // Bring the finished clips into view; they appear below the upload form.
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    section.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, []);
 
   const playable = useCallback(
     () => videos.current.filter((v): v is HTMLVideoElement => v !== null && !v.error),
@@ -90,23 +97,30 @@ export default function ClipGrid({ clips, exportUrl, jobId }: Props) {
   if (clips.length === 0) return null;
 
   return (
-    <section className="clip-grid-wrap" aria-label="Generated clips">
-      <div className="clip-grid-head">
-        <h2>
-          {clips.length} clip{clips.length === 1 ? "" : "s"}
-        </h2>
+    <section ref={section} className="clip-grid-wrap" aria-labelledby="clips-heading">
+      <div className="section-head">
+        <div>
+          <h2 id="clips-heading" className="section-title">
+            {clips.length} clip{clips.length === 1 ? "" : "s"}
+          </h2>
+          <p className="section-note">Click a clip to hear it. The rest stay muted and in sync.</p>
+        </div>
         <div className="clip-grid-actions">
-          <button type="button" onClick={() => (playing ? pauseAll() : playAll(false))}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => (playing ? pauseAll() : playAll(false))}
+          >
             {playing ? "Pause all" : "Play all"}
           </button>
-          <button type="button" onClick={() => playAll(true)}>
+          <button type="button" className="btn" onClick={() => playAll(true)}>
             Restart together
           </button>
           {exportUrl && (
             // A plain link lets the browser stream the zip straight to disk;
             // the API's Content-Disposition names the file cross-origin.
             <a
-              className="clip-grid-export"
+              className="btn btn-primary"
               href={apiUrl(exportUrl)}
               download={`off-beat-${jobId ?? "clips"}.zip`}
             >
@@ -129,7 +143,15 @@ export default function ClipGrid({ clips, exportUrl, jobId }: Props) {
                 aria-label={`${TEMPLATE_LABELS[clip.template]}: ${hasSound ? "mute" : "play with sound"}`}
               >
                 {isBroken ? (
-                  <span className="clip-missing">Preview unavailable</span>
+                  <span className="clip-missing">
+                    <span className="clip-missing-name">{TEMPLATE_LABELS[clip.template]}</span>
+                    <span className="clip-missing-beats" aria-hidden="true">
+                      {Array.from({ length: 8 }, (_, b) => (
+                        <i key={b} />
+                      ))}
+                    </span>
+                    <span className="clip-missing-note">Preview unavailable</span>
+                  </span>
                 ) : (
                   <video
                     ref={(el) => {
@@ -143,9 +165,20 @@ export default function ClipGrid({ clips, exportUrl, jobId }: Props) {
                     onError={() => setBroken((prev) => new Set(prev).add(clip.id))}
                   />
                 )}
-                <span className="clip-badge">{TEMPLATE_LABELS[clip.template]}</span>
+                {!isBroken && <span className="clip-badge">{TEMPLATE_LABELS[clip.template]}</span>}
                 <span className="clip-duration">{clip.duration_sec.toFixed(1)}s</span>
-                {!isBroken && <span className="clip-sound">{hasSound ? "Sound on" : "Muted"}</span>}
+                {!isBroken && (
+                  <span className="clip-sound">
+                    {hasSound && (
+                      <span className="eq" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    )}
+                    {hasSound ? "Sound on" : "Muted"}
+                  </span>
+                )}
               </button>
               <ClipCopy clip={clip} />
             </li>
