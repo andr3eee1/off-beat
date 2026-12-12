@@ -113,10 +113,16 @@ def analyze_track(audio: Path, out: Path, tick: Tick) -> dict:
     return json.loads(out.read_text(encoding="utf-8"))
 
 
-def render_clips(analysis: Path, audio: Path, media: list[Path], out_dir: Path, tick: Tick) -> dict:
-    """Run the render area's batch CLI and return its summary (`clips`, `rendered`, ...)."""
+def render_clips(
+    analysis: Path, audio: Path, media: list[Path], out_dir: Path, tick: Tick, tags: Path
+) -> dict:
+    """Run the render area's batch CLI and return its summary (`clips`, `rendered`, ...).
+
+    `tags` says who each upload shows (contracts/media_tags.schema.json).
+    """
     cmd = [uv_bin(), "run", "--directory", str(RENDER_DIR), "python", "-m", "offbeat_render"]
     cmd += [str(analysis), str(audio), *map(str, media), "-o", str(out_dir), "--batch"]
+    cmd += ["--media-tags", str(tags)]
     stdout = run_stage(cmd, out_dir.parent / "render.log", tick)
     return json.loads(stdout)
 
@@ -277,7 +283,9 @@ class Pipeline:
             self.set_stage(job, "rendering")
             tick = self.ticker(job)
             media = framing.result(tick)
-            result = render_clips(job.analysis, job.audio, media, job.work / "clips", tick)
+            tags = job.work / "media_tags.json"
+            tags.write_text(json.dumps(framing.tags(media), indent=1), encoding="utf-8")
+            result = render_clips(job.analysis, job.audio, media, job.work / "clips", tick, tags)
             for c in result.get("clips", []):
                 if c.get("error"):
                     log.warning("%s: clip %s failed: %s", job.id, c.get("name"), c["error"][-300:])

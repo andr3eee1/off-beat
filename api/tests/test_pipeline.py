@@ -20,6 +20,9 @@ from offbeat_api import main, mock, pipeline
 SCHEMA = json.loads(
     (mock.REPO_ROOT / "contracts" / "job_status.schema.json").read_text(encoding="utf-8")
 )
+TAGS_SCHEMA = json.loads(
+    (mock.REPO_ROOT / "contracts" / "media_tags.schema.json").read_text(encoding="utf-8")
+)
 ANALYSIS = json.loads(
     (mock.REPO_ROOT / "contracts" / "mocks" / "audio_analysis.mock.json").read_text(
         encoding="utf-8"
@@ -35,8 +38,9 @@ def fake_analyze(audio, out, tick):
     return ANALYSIS
 
 
-def fake_render(analysis, audio, media, out_dir, tick):
+def fake_render(analysis, audio, media, out_dir, tick, tags):
     assert analysis.is_file() and audio.is_file() and all(m.is_file() for m in media)
+    jsonschema.validate(json.loads(tags.read_text(encoding="utf-8")), TAGS_SCHEMA)
     tick()
     out_dir.mkdir(parents=True, exist_ok=True)
     clips = []
