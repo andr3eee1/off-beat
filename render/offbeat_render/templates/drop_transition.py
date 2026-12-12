@@ -140,10 +140,11 @@ def render(
     out: Path,
     target_len: float = 12.0,
     build: float | None = None,
+    threads: int | None = None,
 ) -> dict:
     """Render one drop_transition clip and return the render summary."""
     dp = plan(analysis, target_len=target_len, build=build)
-    result = render_clip(dp.clip, audio, media, out, overlay=overlay(dp))
+    result = render_clip(dp.clip, audio, media, out, overlay=overlay(dp), threads=threads)
     result["template"] = NAME
     result["drop"] = dp.drop
     result["drop_frame"] = dp.drop_frame

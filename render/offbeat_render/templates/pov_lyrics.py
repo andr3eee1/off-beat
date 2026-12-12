@@ -74,12 +74,13 @@ def render(
     target_len: float = 12.0,
     pov: str = DEFAULT_POV,
     fontfile: Path | None = None,
+    threads: int | None = None,
 ) -> dict:
     """Render one pov_lyrics clip and return the render summary."""
     clip = plan(analysis, target_len=target_len)
     with tempfile.TemporaryDirectory(prefix="offbeat_text_") as tmp:
         chain = overlay(analysis, clip, Path(tmp), pov=pov, fontfile=fontfile)
-        result = render_clip(clip, audio, media, out, overlay=chain)
+        result = render_clip(clip, audio, media, out, overlay=chain, threads=threads)
     result["template"] = NAME
     result["lyrics"] = [
         {"first_frame": c.first, "last_frame": c.last, "text": c.text}

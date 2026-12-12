@@ -119,16 +119,21 @@ def build_command(
     out: Path,
     preset: str = "veryfast",
     overlay: str | None = None,
+    threads: int | None = None,
 ) -> list[str]:
     """ffmpeg command that renders `plan` with `media` cycled over its segments.
 
     `overlay` is an optional filter chain (e.g. drawtext) applied to the
     concatenated video. Its frame counter `n` and time `t` start at the clip start.
+    `threads` caps the filter and encoder threads, so several clips rendering at
+    once share the CPU instead of each spawning one thread per core.
     """
     if not media:
         raise ValueError("need at least one photo or video")
 
     cmd = [_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y"]
+    if threads:
+        cmd += ["-filter_complex_threads", str(threads)]
     filters = []
     seg_frames = plan.segment_frames
     for i, n in enumerate(seg_frames):
@@ -181,8 +186,10 @@ def build_command(
         "192k",
         "-movflags",
         "+faststart",
-        str(out),
     ]
+    if threads:
+        cmd += ["-threads", str(threads)]
+    cmd.append(str(out))
     return cmd
 
 
@@ -193,11 +200,12 @@ def render_clip(
     out: Path,
     preset: str = "veryfast",
     overlay: str | None = None,
+    threads: int | None = None,
 ) -> dict:
     """Render one clip and return a summary of what was written."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    cmd = build_command(plan, Path(audio), [Path(m) for m in media], out, preset, overlay)
+    cmd = build_command(plan, Path(audio), [Path(m) for m in media], out, preset, overlay, threads)
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {proc.stderr.strip()}")

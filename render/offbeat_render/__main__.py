@@ -1,4 +1,7 @@
-"""CLI: python -m offbeat_render analysis.json track.mp3 photo1.jpg [clip.mp4 ...] -o clip.mp4"""
+"""CLI: python -m offbeat_render analysis.json track.mp3 photo1.jpg [clip.mp4 ...] -o clip.mp4
+
+With --batch, -o is a directory and the whole job's 10+ clips render in parallel.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +11,7 @@ import sys
 import time
 from pathlib import Path
 
+from offbeat_render.batch import render_batch
 from offbeat_render.pipeline import plan_cuts, render_clip
 from offbeat_render.templates import drop_transition, photo_dump, pov_lyrics
 
@@ -19,7 +23,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("analysis", type=Path, help="audio_analysis JSON")
     parser.add_argument("audio", type=Path, help="track (.mp3 / .wav)")
     parser.add_argument("media", type=Path, nargs="+", help="photos or video clips")
-    parser.add_argument("-o", "--out", type=Path, required=True, help="output MP4")
+    parser.add_argument(
+        "-o", "--out", type=Path, required=True, help="output MP4 (directory with --batch)"
+    )
+    parser.add_argument(
+        "--batch", action="store_true", help="render the default 10+ clips in parallel"
+    )
+    parser.add_argument("--workers", type=int, help="clips rendered at once (--batch)")
     parser.add_argument("--start", type=float, help="clip start in seconds (snaps to a downbeat)")
     parser.add_argument("--length", type=float, default=12.0, help="target length in seconds")
     parser.add_argument("--bars-per-cut", type=int, default=1, help="downbeats per segment")
@@ -45,7 +55,9 @@ def main(argv: list[str] | None = None) -> int:
 
     analysis = json.loads(args.analysis.read_text())
     t0 = time.perf_counter()
-    if args.template == "pov_lyrics":
+    if args.batch:
+        result = render_batch(analysis, args.audio, args.media, args.out, workers=args.workers)
+    elif args.template == "pov_lyrics":
         result = pov_lyrics.render(
             analysis,
             args.audio,
