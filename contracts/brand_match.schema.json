@@ -1,0 +1,433 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BrandMatch",
+  "description": "Answer of GET /brand/matches/{id}: the tracks that fit a brand brief, with cuts, a licence quote and a draft licence. A track with a `block` flag is filtered out: it is listed so the reason can be shown, but has no cuts, quote or licence. Urls are paths on the API.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "match_id",
+    "status",
+    "progress",
+    "error",
+    "parsed_brief",
+    "results"
+  ],
+  "properties": {
+    "match_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "description": "syncing is skipped when no ad video was sent.",
+      "enum": [
+        "queued",
+        "parsing_brief",
+        "ranking",
+        "cutting",
+        "syncing",
+        "quoting",
+        "done",
+        "failed"
+      ]
+    },
+    "progress": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "error": {
+      "description": "Message to show when status is failed, otherwise null.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parsed_brief": {
+      "description": "Null until the brief has been read.",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "moods",
+            "energy",
+            "vocals",
+            "genres_excluded",
+            "lyric_exclusions",
+            "category",
+            "territories",
+            "media",
+            "months",
+            "exclusive",
+            "length"
+          ],
+          "properties": {
+            "moods": {
+              "description": "Plain English words, also used for the vibe search.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "energy": {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            },
+            "vocals": {
+              "description": "any: the brief does not say.",
+              "enum": [
+                "female",
+                "male",
+                "instrumental",
+                "any"
+              ]
+            },
+            "genres_excluded": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "lyric_exclusions": {
+              "description": "What the lyrics must not talk about, for example alcohol.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "category": {
+              "description": "What the brand sells, for example beer. Compared with the exclusive licences a track already has.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "territories": {
+              "description": "ISO 3166-1 alpha-2 country codes, or WW for worldwide.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              }
+            },
+            "media": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  "tv",
+                  "online",
+                  "social",
+                  "radio",
+                  "cinema"
+                ]
+              }
+            },
+            "months": {
+              "description": "How long the spot runs.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "exclusive": {
+              "description": "The brand wants the track only for itself.",
+              "type": "boolean"
+            },
+            "length": {
+              "description": "Seconds. Always the `length` sent with the request, even if the brief text says something else.",
+              "enum": [
+                30,
+                15,
+                6
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "results": {
+      "description": "In rank order. Empty until status is done; still empty when no track in the catalogue fits.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "track_id",
+          "title",
+          "artist",
+          "rank",
+          "reasons",
+          "flags",
+          "cuts",
+          "quote",
+          "licence_text"
+        ],
+        "properties": {
+          "track_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "artist": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rank": {
+            "description": "1 is the best match. Blocked tracks come after all the others.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "reasons": {
+            "description": "Why it fits, one short sentence each.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "severity",
+                "detail"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "lyrics",
+                    "licence",
+                    "genre"
+                  ]
+                },
+                "severity": {
+                  "description": "block: the track cannot be used for this brief. warn: usable, show the detail.",
+                  "enum": [
+                    "block",
+                    "warn"
+                  ]
+                },
+                "detail": {
+                  "description": "One sentence to show as it is.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "at_sec": {
+                  "description": "Where in the full track; for lyrics flags.",
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "cuts": {
+            "description": "Empty for blocked tracks.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "30": {
+                "description": "Audio cut of about 30 s; it ends on a downbeat, so the length can differ a little.",
+                "type": "string",
+                "minLength": 1
+              },
+              "15": {
+                "description": "Audio cut of about 15 s; it ends on a downbeat, so the length can differ a little.",
+                "type": "string",
+                "minLength": 1
+              },
+              "6": {
+                "description": "Audio cut of about 6 s; it ends on a downbeat, so the length can differ a little.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "synced_video_url": {
+            "description": "The ad with this track on it. Null or missing when no ad video was sent or none was made for this track.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quote": {
+            "description": "Null for blocked tracks.",
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "fee_eur",
+                  "breakdown",
+                  "splits"
+                ],
+                "properties": {
+                  "fee_eur": {
+                    "description": "base_eur times every factor in breakdown, rounded to whole euros.",
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "breakdown": {
+                    "description": "The base fee and the factors it is multiplied by.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "base_eur",
+                      "territory",
+                      "media",
+                      "term",
+                      "length",
+                      "exclusive"
+                    ],
+                    "properties": {
+                      "base_eur": {
+                        "description": "From the track's tier.",
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "territory": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "media": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "term": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "length": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "exclusive": {
+                        "description": "1 when the deal is not exclusive.",
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    }
+                  },
+                  "splits": {
+                    "description": "Percents add up to 100 and amounts to fee_eur.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "party",
+                        "role",
+                        "percent",
+                        "amount_eur"
+                      ],
+                      "properties": {
+                        "party": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "role": {
+                          "enum": [
+                            "master",
+                            "writer",
+                            "publisher"
+                          ]
+                        },
+                        "percent": {
+                          "description": "Share of the whole fee.",
+                          "exclusiveMinimum": 0,
+                          "maximum": 100,
+                          "type": "number"
+                        },
+                        "amount_eur": {
+                          "description": "Up to two decimals.",
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "licence_text": {
+            "description": "Plain-text draft with line breaks. Null for blocked tracks.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "if": {
+          "properties": {
+            "flags": {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "severity": {
+                    "const": "block"
+                  }
+                },
+                "required": [
+                  "severity"
+                ]
+              }
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "cuts": {
+              "maxProperties": 0
+            },
+            "synced_video_url": {
+              "type": "null"
+            },
+            "quote": {
+              "type": "null"
+            },
+            "licence_text": {
+              "type": "null"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "cuts": {
+              "required": [
+                "30",
+                "15",
+                "6"
+              ]
+            },
+            "quote": {
+              "type": "object"
+            },
+            "licence_text": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}
