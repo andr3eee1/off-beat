@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from offbeat_render.pipeline import plan_cuts, render_clip
-from offbeat_render.templates import photo_dump, pov_lyrics
+from offbeat_render.templates import drop_transition, photo_dump, pov_lyrics
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,13 +25,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bars-per-cut", type=int, default=1, help="downbeats per segment")
     parser.add_argument(
         "--template",
-        choices=["base", "pov_lyrics", "photo_dump"],
+        choices=["base", "pov_lyrics", "photo_dump", "drop_transition"],
         default="base",
         help="clip template",
     )
     parser.add_argument("--pov", default=pov_lyrics.DEFAULT_POV, help="POV caption (pov_lyrics)")
     parser.add_argument(
         "--beats-per-photo", type=int, default=1, help="beats per photo (photo_dump)"
+    )
+    parser.add_argument(
+        "--build", type=float, help="seconds of build-up before the drop (drop_transition)"
     )
     parser.add_argument("--fontfile", type=Path, help="TTF/OTF font for on-screen text")
     args = parser.parse_args(argv)
@@ -60,6 +63,15 @@ def main(argv: list[str] | None = None) -> int:
             args.out,
             target_len=args.length,
             beats_per_photo=args.beats_per_photo,
+        )
+    elif args.template == "drop_transition":
+        result = drop_transition.render(
+            analysis,
+            args.audio,
+            args.media,
+            args.out,
+            target_len=args.length,
+            build=args.build,
         )
     else:
         plan = plan_cuts(
