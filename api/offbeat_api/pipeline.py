@@ -15,7 +15,7 @@ Settings (env):
 - STORAGE_DIR: where job folders go.
 - OFFBEAT_MAX_JOBS: jobs processed at the same time (default 1).
 - OFFBEAT_LYRICS: "0" skips Whisper (faster, but no lyric text in clips).
-- OFFBEAT_FACES: "0" skips keeping the artist's face in frame (see faces.py).
+- OFFBEAT_FACES: "0" skips keeping the artist's face in frame (see framing.py).
 - OFFBEAT_PHOTOS: "0" keeps blurred, dark and repeated photos (see photos.py).
 - OFFBEAT_UV: path to the uv binary (default: `uv` on PATH).
 """
@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
-from . import copywriting, faces, photos
+from . import copywriting, framing, photos
 
 log = logging.getLogger(__name__)
 
@@ -118,7 +118,8 @@ def render_clips(
 ) -> dict:
     """Run the render area's batch CLI and return its summary (`clips`, `rendered`, ...).
 
-    `tags` says who each upload shows (contracts/media_tags.schema.json).
+    `tags` says who each upload shows and where the views of its band members are
+    (contracts/media_tags.schema.json).
     """
     cmd = [uv_bin(), "run", "--directory", str(RENDER_DIR), "python", "-m", "offbeat_render"]
     cmd += [str(analysis), str(audio), *map(str, media), "-o", str(out_dir), "--batch"]
@@ -271,7 +272,7 @@ class Pipeline:
         try:
             job.work.mkdir(parents=True, exist_ok=True)
             # photos and videos are framed while the audio is analysed
-            framing = faces.start(photos.pick(job.media), job.work / "framed")
+            framed = framing.start(photos.pick(job.media), job.work / "framed")
             if job.analysis is None:
                 self.set_stage(job, "analyzing")
                 analyze_track(job.audio, job.work / "analysis.json", self.ticker(job))
@@ -282,9 +283,9 @@ class Pipeline:
 
             self.set_stage(job, "rendering")
             tick = self.ticker(job)
-            media = framing.result(tick)
+            media = framed.result(tick)
             tags = job.work / "media_tags.json"
-            tags.write_text(json.dumps(framing.tags(media), indent=1), encoding="utf-8")
+            tags.write_text(json.dumps(framed.tags(media, job.work), indent=1), encoding="utf-8")
             result = render_clips(job.analysis, job.audio, media, job.work / "clips", tick, tags)
             for c in result.get("clips", []):
                 if c.get("error"):
