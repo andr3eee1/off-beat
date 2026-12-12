@@ -102,11 +102,13 @@ def song(request):
     return analyze(y, SR), layout, bpm
 
 
-def test_pop_section_labels():
-    form, bpm = SONGS["pop"]
-    y, layout = synth_song(form, bpm)
-    sections = analyze(y, SR)["sections"]
-    assert [s["label"] for s in sections] == form
+LABEL = {"pre": "pre_chorus"}  # synth part name -> contract section label
+
+
+def test_section_labels(song):
+    result, layout, _ = song
+    sections = result["sections"]
+    assert [s["label"] for s in sections] == [LABEL.get(p, p) for p, _, _ in layout]
     for s, (_, start, _) in zip(sections, layout, strict=True):
         assert s["start"] == pytest.approx(start, abs=0.1)
 
