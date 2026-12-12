@@ -98,3 +98,16 @@ def assets(tmp_path_factory):
     (d / "tags.json").write_text(json.dumps(tags))
     (d / "analysis.json").write_text(json.dumps(ANALYSIS))
     return d
+
+
+def probe_image(path: Path) -> tuple[int, int]:
+    """(width, height) of a picture."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-of", "csv=p=0"]
+        + ["-show_entries", "stream=width,height", str(path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    w, h = out.strip().split(",")
+    return int(w), int(h)

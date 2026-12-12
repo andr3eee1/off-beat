@@ -5,6 +5,7 @@
    loaded as takes with their member views and scenes (footage.py), and placed
    in the song from their sound (sync.py). All of it runs on the pool.
 3. Pick every clip's shots together, so usage is balanced over the job (shots.py).
+   photo_dump's video shots become stills, grabbed once per job on the pool.
 4. Render the clips at the same time. ffmpeg does the work in its own process,
    so a thread pool keeps every core busy; each ffmpeg gets `cpu_count / workers`
    threads, so the clips share the CPU instead of fighting over it.
@@ -14,6 +15,7 @@ One clip failing does not stop the others: its entry has an `error` instead of a
 
 from __future__ import annotations
 
+import itertools
 import os
 import subprocess
 import tempfile
@@ -22,9 +24,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from offbeat_render import footage, templates
-from offbeat_render.ffmpeg import ffmpeg_exe
+from offbeat_render.ffmpeg import ffmpeg_exe, grab_still
 from offbeat_render.planner import ClipJob, default_jobs, plan_job
-from offbeat_render.shots import ClipRequest, Song, pick_shots
+from offbeat_render.shots import ClipRequest, Song, pick_shots, stills
 from offbeat_render.sync import Locator
 from offbeat_render.timeline import HEIGHT, WIDTH
 
@@ -120,6 +122,13 @@ def render_jobs(
             for name, c in clips.items()
         ]
         shots = pick_shots(requests, photos, takes, Song.from_analysis(analysis))
+        grabbed = itertools.count()
+        shots = stills(
+            shots,
+            {name: c.template for name, c in clips.items()},
+            lambda s: grab_still(s, Path(tmp) / f"still{next(grabbed):03d}.jpg"),
+            pool.map,
+        )
         fallback = [*photos, *(t.path for t in takes)]
         return list(pool.map(lambda job: run(job, shots.get(job.name) or fallback), jobs))
 

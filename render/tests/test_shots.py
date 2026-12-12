@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from offbeat_render.ffmpeg import FILL, FIT, SPLIT
+from offbeat_render.ffmpeg import FILL, FIT, SPLIT, Shot
 from offbeat_render.footage import Take, View
-from offbeat_render.shots import ClipRequest, Song, pick_shots
+from offbeat_render.shots import ClipRequest, Song, pick_shots, stills
 
 MV, OTHER, ARTIST = Path("mv.mp4"), Path("crowd.mp4"), Path("artist.mp4")
 SEG = [60] * 4  # four 2 s segments
@@ -108,3 +108,38 @@ def test_a_take_without_views_is_shown_whole():
     shots = pick_shots(clip("base", start=None), [], [wide], Song())["c"]
     assert {s.path for s in shots} == {ARTIST}
     assert {s.layout for s in shots} <= {FILL, FIT}
+
+
+def _photo_dump_and_karaoke(photos, takes):
+    reqs = [ClipRequest("a", "photo_dump", SEG, 0.0), ClipRequest("b", "karaoke", SEG, 0.0)]
+    picked = pick_shots(reqs, photos, takes, Song())
+    grabs: list[Shot] = []
+
+    def grab(s: Shot) -> Path:
+        grabs.append(s)
+        return Path(f"still{len(grabs)}.jpg")
+
+    return picked, stills(picked, {"a": "photo_dump", "b": "karaoke"}, grab), grabs
+
+
+def test_photo_dump_of_only_videos_is_made_of_stills_of_the_picked_shots():
+    picked, got, grabs = _photo_dump_and_karaoke([], [take(ARTIST), take(OTHER)])
+    assert all(s.path.suffix == ".jpg" and s.offset == 0.0 for s in got["a"])
+    # each still is the frame of the shot that would have played, grabbed once
+    assert grabs == list(dict.fromkeys(picked["a"]))
+    assert len({s.offset for s in picked["a"]}) > 1
+    # other templates keep moving video
+    assert got["b"] == picked["b"]
+
+
+def test_photo_dump_stills_repeat_on_a_rerender():
+    first = _photo_dump_and_karaoke([], [take(ARTIST), take(OTHER)])[2]
+    again = _photo_dump_and_karaoke([], [take(ARTIST), take(OTHER)])[2]
+    assert first == again
+
+
+def test_photo_dump_with_photos_grabs_nothing():
+    for takes in ([], [take(ARTIST)]):  # photos only, mixed
+        picked, got, grabs = _photo_dump_and_karaoke([PHOTO], takes)
+        assert grabs == [] and got == picked
+        assert {s.path for s in got["a"]} == {PHOTO}

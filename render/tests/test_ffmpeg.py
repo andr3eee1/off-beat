@@ -1,8 +1,16 @@
 from pathlib import Path
 
 import pytest
-from conftest import frame_rgb, needs_ffmpeg, probe
-from offbeat_render.ffmpeg import FILL, FIT, SPLIT, Shot, build_command, render_clip
+from conftest import frame_rgb, needs_ffmpeg, probe, probe_image
+from offbeat_render.ffmpeg import (
+    FILL,
+    FIT,
+    SPLIT,
+    Shot,
+    build_command,
+    grab_still,
+    render_clip,
+)
 from offbeat_render.timeline import ClipPlan
 
 
@@ -77,3 +85,16 @@ def test_layouts_render_full_size(assets, tmp_path, shot, middle, top):
     if shot == "split":
         g = frame_rgb(Path(out["path"]), 15, 0.5, 0.75)
         assert g[1] > 100 and g[0] < 80 and g[2] < 80  # the bass below
+
+
+@needs_ffmpeg
+def test_a_still_is_framed_like_its_shot(assets, tmp_path):
+    singer, bass = assets / "views/singer.mp4", assets / "views/bass.mp4"
+    fit = grab_still(Shot(assets / "wide.mp4", 3.0, FIT), tmp_path / "fit.jpg")
+    split = grab_still(Shot(singer, 3.0, SPLIT, split=(singer, bass)), tmp_path / "split.jpg")
+    for still in (fit, split):
+        assert probe_image(still) == (1080, 1920)
+    y = frame_rgb(fit, 0, 0.5, 0.5)
+    assert y[0] > 200 and y[1] > 200 and y[2] < 80  # the wide frame across the middle
+    assert frame_rgb(fit, 0, 0.5, 0.05)[0] < 235  # over its darker blurred copy
+    assert frame_rgb(split, 0, 0.5, 0.25)[2] > 200 and frame_rgb(split, 0, 0.5, 0.75)[1] > 100

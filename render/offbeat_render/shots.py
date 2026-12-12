@@ -13,7 +13,9 @@ Two questions per segment, in this order:
   job (ties at random, seeded with the clip name so a re-render is the same),
   and every clip opens on different footage while there is enough of it.
 - photo_dump shows photos; the other templates show videos and end on one
-  photo, so photos never interrupt footage.
+  photo, so photos never interrupt footage. photo_dump never shows moving
+  video: a segment that would show a video shows a still of that shot instead
+  (`stills`), the frame at the view and offset it would have played.
 - A synced video that does not play its own moment only lends its chorus,
   drop and hook parts, so a calm verse never shows over a drop. Long takes
   lend footage scene by scene, the scene used least first, never the scene the
@@ -36,7 +38,7 @@ close (another member, else a close-up) and wide when it was wide.
 from __future__ import annotations
 
 import random
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -45,6 +47,7 @@ from offbeat_render.footage import LONG_TAKE, Take, View
 from offbeat_render.timeline import FPS, is_image
 
 PHOTOS_FIRST = {"photo_dump"}
+STILLS = {"photo_dump"}  # never moving video: a video shot becomes a still (see `stills`)
 FIT_SLACK = 0.05  # seconds a synced video may fall short at the end of a segment
 PERSON = "person"  # a member other than the last shot showed
 PERSON_RUN = 3  # member shots in a row before one of the whole band
@@ -327,3 +330,30 @@ def pick_shots(
             shots.append(shot)
         picked[clip.name] = shots
     return picked
+
+
+def stills(
+    picked: dict[str, list[Shot]],
+    templates: dict[str, str],
+    grab: Callable[[Shot], Path],
+    map_: Callable[[Callable, Iterable], Iterator] = map,
+) -> dict[str, list[Shot]]:
+    """`picked` with every video shot of a `STILLS` template (by clip name) made a still.
+
+    `grab(shot)` writes the shot's frame as a 1080x1920 picture. Each distinct
+    shot is grabbed once for the whole job; `map_` may run the grabs in parallel.
+    """
+    wanted = list(
+        dict.fromkeys(
+            s
+            for name, shots in picked.items()
+            if templates.get(name) in STILLS
+            for s in shots
+            if not is_image(s.path)
+        )
+    )
+    files = dict(zip(wanted, map_(grab, wanted), strict=True))
+    return {
+        name: [Shot(files[s]) if s in files and templates.get(name) in STILLS else s for s in shots]
+        for name, shots in picked.items()
+    }
