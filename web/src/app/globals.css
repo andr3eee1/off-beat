@@ -1,54 +1,333 @@
+/* Off Beat. Ink indigo stage, signal-yellow actions, hot pink for "sound on".
+   Type: Big Shoulders Display (poster headings) + Instrument Sans (everything else). */
+
 :root {
-  --bg: #0d0d10;
-  --panel: #17171c;
-  --line: #2a2a33;
-  --text: #f2f2f5;
-  --muted: #9a9aa8;
-  --accent: #ff4f6d;
-  --ok: #3ddc97;
+  --night: #15123b;
+  --deep: #1e1a4f;
+  --deeper: #262163;
+  --line: #3a3577;
+  --paper: #f3efff;
+  --haze: #a9a4dc;
+  --signal: #ffd23f;
+  --hot: #ff5c8a;
+  --tiktok: #5ee6e0;
+
+  --display: var(--font-display), "Arial Narrow", sans-serif;
+  --body: var(--font-body), system-ui, sans-serif;
+
+  --gutter: clamp(20px, 4vw, 56px);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 * {
   box-sizing: border-box;
 }
 
-html,
+html {
+  background: var(--night);
+  color-scheme: dark;
+}
+
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
-
-.page {
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 48px 20px;
-}
-
-.hero h1 {
-  margin: 0 0 8px;
-  font-size: 2.5rem;
-  letter-spacing: -0.02em;
-}
-
-.hero p {
-  margin: 0 0 32px;
-  color: var(--muted);
+  color: var(--paper);
+  font-family: var(--body);
+  font-size: 1rem;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--signal);
+  color: var(--night);
+}
+
+:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Page frame ---------- */
+
+.studio {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 48px) var(--gutter) 96px;
+}
+
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 40px;
+}
+
+.wordmark {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(5rem, 15vw, 12.5rem);
+  font-weight: 900;
+  line-height: 0.8;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+/* The second word sits a little off the baseline: literally off beat. */
+.wordmark-off {
+  display: inline-block;
+  transform: translateY(-0.12em);
+}
+
+.tagline {
+  max-width: 21ch;
+  margin: 0 0 0.4em;
+  color: var(--haze);
+  font-size: clamp(1.1rem, 1.6vw, 1.35rem);
+  line-height: 1.35;
+}
+
+/* ---------- Beat ruler (rule + progress meter) ---------- */
+
+.ruler {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(2px, 0.5vw, 8px);
+  height: 64px;
+  margin: 28px 0 0;
+  padding-bottom: 2px;
+  border-bottom: 2px solid var(--line);
+}
+
+.tick {
+  flex: 1;
+  height: 30%;
+  background: var(--line);
+  border-radius: 2px 2px 0 0;
+  transform-origin: bottom;
+  transition: background-color 0.25s ease;
+}
+
+.tick-half {
+  height: 52%;
+}
+
+.tick-down {
+  height: 100%;
+  background: var(--haze);
+}
+
+.tick-lit {
+  background: var(--signal);
+}
+
+.tick-head {
+  background: var(--hot);
+  animation: pulse 0.5s ease-in-out infinite alternate;
+}
+
+.ruler-failed .tick-lit {
+  background: var(--haze);
+  opacity: 0.5;
+}
+
+/* The page's one entrance: the ruler counts in from left to right. */
+.ruler-idle .tick {
+  animation: rise 0.55s var(--ease) both;
+  animation-delay: calc(var(--i) * 8ms);
+}
+
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes pulse {
+  to {
+    transform: scaleY(0.6);
+  }
+}
+
+/* ---------- Upload deck ---------- */
+
+.deck {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(32px, 5vw, 80px);
+  margin-top: clamp(32px, 4vw, 56px);
+}
+
+.intro {
+  max-width: 46ch;
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.55;
+}
+
+.side-heading {
+  margin: 36px 0 12px;
+  font-family: var(--display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.templates {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.templates > div {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.templates dt {
+  font-weight: 600;
+}
+
+.templates dd {
+  margin: 0;
+  color: var(--haze);
 }
 
 .upload {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 24px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  gap: 20px;
 }
 
-.row {
+.drops {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.drop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 240px;
+  padding: 24px;
+  background: var(--deep);
+  border: 2px dashed var(--line);
+  border-radius: 20px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.drop:hover {
+  border-color: var(--haze);
+}
+
+.drop:focus-within {
+  outline: 3px solid var(--signal);
+  outline-offset: 3px;
+}
+
+.drop-over {
+  background: var(--deeper);
+  border-color: var(--signal);
+}
+
+.drop-filled {
+  border-style: solid;
+}
+
+.drop-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.drop-disabled:hover {
+  border-color: var(--line);
+}
+
+.drop-title {
+  font-family: var(--display);
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.drop-hint {
+  color: var(--haze);
+}
+
+.drop-file {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.drop-file-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drop-file-size {
+  color: var(--haze);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.drop-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.drop-thumbs img,
+.drop-thumb-video,
+.drop-thumb-more {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.drop-thumb-video,
+.drop-thumb-more {
+  display: grid;
+  place-items: center;
+  background: var(--deeper);
+  color: var(--haze);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.drop-action {
+  margin-top: auto;
+  padding-top: 12px;
+  color: var(--haze);
+  font-size: 0.875rem;
+}
+
+.drop-error {
+  color: var(--hot);
+  font-size: 0.875rem;
+}
+
+.fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
@@ -58,173 +337,243 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 0.9rem;
 }
 
 .field > span {
-  color: var(--muted);
+  color: var(--haze);
+  font-size: 0.9rem;
 }
 
-.field small {
-  color: var(--muted);
-}
-
-.field input[type="text"] {
-  padding: 10px 12px;
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+.field input {
+  padding: 13px 16px;
+  background: transparent;
+  color: var(--paper);
+  border: 2px solid var(--line);
+  border-radius: 12px;
   font: inherit;
+  transition: border-color 0.15s ease;
 }
 
-.upload button {
-  padding: 12px;
-  background: var(--accent);
-  color: #fff;
-  border: 0;
-  border-radius: 8px;
+.field input::placeholder {
+  color: var(--haze);
+  opacity: 0.6;
+}
+
+.field input:hover {
+  border-color: var(--haze);
+}
+
+.field input:focus-visible {
+  border-color: var(--signal);
+  outline: none;
+}
+
+.submit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.submit-hint {
+  color: var(--haze);
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  background: transparent;
+  color: var(--paper);
+  border: 2px solid var(--line);
+  border-radius: 999px;
   font: inherit;
+  font-size: 0.95rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.1s ease;
 }
 
-.upload button:disabled {
-  opacity: 0.5;
+.btn:hover {
+  border-color: var(--haze);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-primary {
+  background: var(--signal);
+  color: var(--night);
+  border-color: var(--signal);
+}
+
+.btn-primary:hover {
+  background: #ffdd6b;
+  border-color: #ffdd6b;
+}
+
+.btn:disabled {
+  background: transparent;
+  color: var(--haze);
+  border-color: var(--line);
   cursor: not-allowed;
+  transform: none;
+}
+
+.btn-big {
+  padding: 16px 40px;
+  font-family: var(--display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .error {
   margin: 0;
-  color: var(--accent);
+  color: var(--hot);
 }
 
-.success {
-  margin: 0;
-  color: var(--ok);
-}
+/* ---------- Job progress (sidebar while a job runs) ---------- */
 
-.progress {
+.progress-num {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
 }
 
-.progress-head {
-  display: flex;
-  justify-content: space-between;
-  font-weight: 600;
+.progress-pct {
+  font-family: var(--display);
+  font-size: clamp(5rem, 9vw, 8rem);
+  font-weight: 900;
+  line-height: 0.85;
   font-variant-numeric: tabular-nums;
 }
 
-.bar {
-  height: 8px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.bar-fill {
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.6s ease;
-}
-
-.bar-failed .bar-fill {
-  background: var(--muted);
-}
-
-.steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.85rem;
-}
-
-.step-todo {
-  color: var(--muted);
-}
-
-.step-active {
-  color: var(--text);
+.progress-label {
+  margin-top: 8px;
+  font-size: 1.15rem;
   font-weight: 600;
 }
 
-.step-done {
-  color: var(--ok);
+.steps {
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 18px 30px;
+}
+
+/* Rail joining the step markers. */
+.step::after {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  left: 6px;
+  width: 2px;
+  background: var(--line);
+}
+
+.step:last-child::after {
+  display: none;
+}
+
+.step::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
 }
 
 .step-done::before {
-  content: "✓ ";
+  background: var(--haze);
+  border-color: var(--haze);
 }
 
-/* Clip grid: breaks out of the narrow page column so 10 clips fit on screen. */
-.clip-grid-wrap {
-  position: relative;
-  left: 50%;
-  width: min(1400px, calc(100vw - 40px));
-  margin-top: 32px;
-  transform: translateX(-50%);
+.step-active::before {
+  background: var(--signal);
+  border-color: var(--signal);
+  box-shadow: 0 0 0 5px rgba(255, 210, 63, 0.2);
 }
 
-.clip-grid-head {
+.step-label {
+  font-weight: 600;
+}
+
+.step-todo .step-label {
+  color: var(--haze);
+}
+
+.step-detail {
+  color: var(--haze);
+  font-size: 0.9rem;
+}
+
+.step-todo .step-detail {
+  opacity: 0.65;
+}
+
+/* ---------- Section headings ---------- */
+
+.section-head {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 16px 24px;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--line);
 }
 
-.clip-grid-head h2 {
+.section-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-family: var(--display);
+  font-size: clamp(2.75rem, 5vw, 4.25rem);
+  font-weight: 900;
+  line-height: 0.9;
+}
+
+.section-note,
+.section-head > span {
+  margin: 8px 0 0;
+  color: var(--haze);
+}
+
+/* ---------- Clip wall ---------- */
+
+.clip-grid-wrap {
+  margin-top: clamp(64px, 8vw, 112px);
+  scroll-margin-top: 24px;
 }
 
 .clip-grid-actions {
   display: flex;
-  gap: 8px;
-}
-
-.clip-grid-actions button {
-  padding: 8px 14px;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  font: inherit;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.clip-grid-actions button:hover {
-  border-color: var(--muted);
-}
-
-.clip-grid-export {
-  padding: 8px 14px;
-  background: var(--accent);
-  color: #fff;
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.clip-grid-export:hover {
-  filter: brightness(1.1);
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .clip-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 36px 20px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -237,12 +586,14 @@ body {
   aspect-ratio: 9 / 16;
   padding: 0;
   overflow: hidden;
-  background: var(--panel);
-  border: 2px solid var(--line);
-  border-radius: 10px;
-  cursor: pointer;
-  color: var(--text);
+  background: var(--deep);
+  border: 0;
+  border-radius: 18px;
+  color: var(--paper);
   font: inherit;
+  cursor: pointer;
+  outline-offset: 4px;
+  transition: outline-color 0.15s ease;
 }
 
 .clip-frame:disabled {
@@ -250,7 +601,7 @@ body {
 }
 
 .clip-tile-sound .clip-frame {
-  border-color: var(--accent);
+  outline: 3px solid var(--hot);
 }
 
 .clip-frame video {
@@ -260,138 +611,182 @@ body {
   object-fit: cover;
 }
 
+/* Shown when a clip file fails to load: still reads as that clip. */
 .clip-missing {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 14px;
   height: 100%;
-  padding: 12px;
-  color: var(--muted);
-  font-size: 0.85rem;
-  background: linear-gradient(160deg, #1f1f27, var(--panel));
+  padding: 44px 16px 44px;
+  text-align: left;
+}
+
+.clip-missing-name {
+  font-family: var(--display);
+  font-size: clamp(2rem, 3.2vw, 3rem);
+  font-weight: 900;
+  line-height: 0.9;
+}
+
+.clip-missing-beats {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 22px;
+}
+
+.clip-missing-beats i {
+  flex: 1;
+  height: 40%;
+  background: var(--line);
+  border-radius: 2px 2px 0 0;
+}
+
+.clip-missing-beats i:nth-child(4n + 1) {
+  height: 100%;
+  background: var(--haze);
+}
+
+.clip-missing-note {
+  color: var(--haze);
+  font-size: 0.8rem;
 }
 
 .clip-badge,
 .clip-duration,
 .clip-sound {
   position: absolute;
-  padding: 3px 7px;
-  background: rgba(0, 0, 0, 0.6);
-  border-radius: 6px;
-  font-size: 0.72rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  background: rgba(21, 18, 59, 0.78);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
   line-height: 1.3;
   pointer-events: none;
+  backdrop-filter: blur(6px);
 }
 
 .clip-badge {
-  top: 8px;
-  left: 8px;
-  font-weight: 600;
+  top: 10px;
+  left: 10px;
 }
 
 .clip-duration {
-  top: 8px;
-  right: 8px;
+  top: 10px;
+  right: 10px;
   font-variant-numeric: tabular-nums;
 }
 
 .clip-sound {
-  bottom: 8px;
-  left: 8px;
-  color: var(--muted);
+  bottom: 10px;
+  left: 10px;
+  color: var(--haze);
 }
 
 .clip-tile-sound .clip-sound {
-  color: #fff;
-  background: var(--accent);
+  background: var(--hot);
+  color: var(--night);
 }
 
-/* Caption and hashtags under each clip. */
+/* Little equalizer next to "Sound on". */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 10px;
+}
+
+.eq i {
+  width: 2px;
+  height: 100%;
+  background: currentColor;
+  transform-origin: bottom;
+  animation: eq 0.7s ease-in-out infinite alternate;
+}
+
+.eq i:nth-child(2) {
+  animation-delay: -0.25s;
+}
+
+.eq i:nth-child(3) {
+  animation-delay: -0.5s;
+}
+
+@keyframes eq {
+  from {
+    transform: scaleY(0.25);
+  }
+}
+
 .clip-copy {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 2px 0;
+  gap: 8px;
+  padding: 14px 2px 0;
 }
 
 .clip-caption {
   margin: 0;
-  font-size: 0.85rem;
-  line-height: 1.35;
+  font-size: 0.95rem;
+  line-height: 1.4;
 }
 
 .clip-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 4px 10px;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.75rem;
-  color: var(--accent);
+  color: var(--signal);
+  font-size: 0.85rem;
 }
 
 .clip-copy-btn {
   align-self: flex-start;
-  padding: 4px 10px;
+  margin-top: 2px;
+  padding: 5px 12px;
   background: transparent;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  color: var(--haze);
+  border: 2px solid var(--line);
+  border-radius: 999px;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .clip-copy-btn:hover {
-  color: var(--text);
-  border-color: var(--muted);
+  color: var(--paper);
+  border-color: var(--haze);
 }
 
-/* Posting calendar: same full-width breakout as the clip grid. */
+/* ---------- Posting calendar ---------- */
+
 .calendar-wrap {
-  position: relative;
-  left: 50%;
-  width: min(1400px, calc(100vw - 40px));
-  margin-top: 40px;
-  transform: translateX(-50%);
-}
-
-.calendar-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.calendar-head h2 {
-  margin: 0;
-  font-size: 1.25rem;
-}
-
-.calendar-head span {
-  color: var(--muted);
-  font-size: 0.9rem;
+  margin-top: clamp(64px, 8vw, 112px);
 }
 
 .calendar-week + .calendar-week {
-  margin-top: 16px;
+  margin-top: 24px;
 }
 
 .calendar-week h3 {
-  margin: 0 0 8px;
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  margin: 0 0 10px;
+  font-family: var(--display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .calendar {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -400,33 +795,39 @@ body {
 .calendar-day {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-height: 120px;
-  padding: 10px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  gap: 10px;
+  min-height: 150px;
+  padding: 14px;
+  background: var(--deep);
+  border: 2px solid transparent;
+  border-radius: 14px;
 }
 
 .calendar-day-empty {
   background: transparent;
+  border: 2px dashed var(--line);
 }
 
 .calendar-day-num {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--muted);
+  font-family: var(--display);
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.calendar-day-empty .calendar-day-num {
+  color: var(--haze);
 }
 
 .calendar-rest {
-  color: var(--line);
-  font-size: 0.8rem;
+  color: var(--haze);
+  font-size: 0.85rem;
 }
 
 .calendar-posts {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -440,64 +841,105 @@ body {
 
 .calendar-post-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
 
 .platform {
-  padding: 2px 6px;
-  border-radius: 5px;
-  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 700;
 }
 
 .platform-tiktok {
-  background: #25f4ee22;
-  color: #25f4ee;
+  background: rgba(94, 230, 224, 0.14);
+  color: var(--tiktok);
 }
 
 .platform-instagram_reels {
-  background: #ff4f6d22;
-  color: var(--accent);
+  background: rgba(255, 92, 138, 0.16);
+  color: var(--hot);
 }
 
 .calendar-post-clip {
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   font-weight: 600;
 }
 
 .calendar-post-caption {
   display: -webkit-box;
   overflow: hidden;
-  color: var(--muted);
-  font-size: 0.78rem;
-  line-height: 1.3;
+  color: var(--haze);
+  font-size: 0.82rem;
+  line-height: 1.35;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
 
-@media (max-width: 1000px) {
-  .clip-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
+/* ---------- Responsive ---------- */
 
-  .calendar {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
-@media (max-width: 520px) {
-  .row {
+@media (max-width: 1100px) {
+  .deck {
     grid-template-columns: 1fr;
   }
 
+  /* Before a job, the form comes first on narrow screens; while one runs,
+     the progress sidebar does. */
+  .deck-idle .deck-side {
+    order: 2;
+  }
+
   .clip-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .calendar {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .ruler {
+    height: 44px;
+  }
+
+  .drops,
+  .fields {
+    grid-template-columns: 1fr;
+  }
+
+  .drop {
+    min-height: 180px;
+  }
+
+  .templates > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .btn-big {
+    width: 100%;
+  }
+
+  .clip-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 12px;
+  }
+
+  .calendar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

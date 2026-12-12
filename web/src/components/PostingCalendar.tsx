@@ -29,8 +29,8 @@ export default function PostingCalendar({ calendar, clips }: Props) {
 
   return (
     <section className="calendar-wrap" aria-label="Posting calendar">
-      <div className="calendar-head">
-        <h2>2-week posting plan</h2>
+      <div className="section-head calendar-head">
+        <h2 className="section-title">Two-week posting plan</h2>
         <span>
           {calendar.length} post{calendar.length === 1 ? "" : "s"}
         </span>
