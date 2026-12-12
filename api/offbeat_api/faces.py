@@ -40,7 +40,7 @@ log = logging.getLogger(__name__)
 WIDTH, HEIGHT = 1080, 1920
 ASPECT = WIDTH / HEIGHT
 # room to keep around the face, as a share of the crop
-MARGIN_X = 0.08
+MARGIN_X = 0.18  # render zooms into the middle, so a face near the side would go
 MARGIN_TOP = 0.1
 MARGIN_BOTTOM = 0.25  # render writes its captions there
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
@@ -50,6 +50,8 @@ VIDEO_SIDE = 640  # the same for video frames, where there are many to check
 MIN_SCORE = 0.8
 MIN_FACE = 0.03  # of the picture's shorter side; smaller ones are passers-by
 CROWD = 8  # faces; among more than this, two strangers easily look alike
+BACKGROUND = 0.6  # faces smaller than this share of the largest one stand behind it
+MIN_FRAME = 0.09  # of the crop's width; nobody sees who a smaller face is
 SAME_PERSON = 0.363  # SFace's own cosine threshold
 
 SAMPLE_SEC = 0.25  # how often a video is searched
@@ -57,7 +59,7 @@ RECOGNIZE_EVERY = 4  # looks; comparing a face takes longer than finding it
 MAX_RECOGNIZED = 6  # faces compared in one frame, the largest first: not a whole crowd
 SCENE_THRESHOLD = 15.0  # ffmpeg scdet score (0-100) that counts as a camera cut
 MIN_SEEN = 0.2  # share of sampled frames that must show the artist
-SMOOTH_SEC = 0.6
+SMOOTH_SEC = 0.35
 
 CUTS_FILE = "cuts.txt"
 YUNET = Path(__file__).parent / "models" / "face_detection_yunet_2023mar.onnx"
@@ -304,21 +306,32 @@ def unit(v: np.ndarray) -> np.ndarray:
     return v / max(float(np.linalg.norm(v)), 1e-8)
 
 
+def in_front(shot: Shot, upload: Upload) -> list[Face]:
+    """The faces a crop may follow: not the ones behind, nor the crowd."""
+    crop = crop_size(upload.width, upload.height)[0]
+    largest = max((f.w for f in shot.faces), default=0.0)
+    if len(shot.faces) > CROWD and largest < 2 * np.median([f.w for f in shot.faces]):
+        return []
+    least = max(BACKGROUND * largest, MIN_FRAME * crop / upload.width)
+    return [f for f in shot.faces if f.w >= least]
+
+
 def artist_track(upload: Upload, artist: np.ndarray | None) -> list[tuple[float, Face]]:
     """(seconds, face) of the artist in each shot that shows them.
 
     If the artist is nowhere in this upload, the largest faces are followed.
     """
+    shots = [Shot(s.sec, in_front(s, upload)) for s in upload.shots]
     if artist is not None:
         track = []
-        for shot in upload.shots:
+        for shot in shots:
             known = [f for f in shot.faces if f.print is not None]
             face = max(known, key=lambda f: float(f.print @ artist), default=None)
             if face is not None and float(face.print @ artist) >= SAME_PERSON:
                 track.append((shot.sec, face))
         if len(track) >= max(1, MIN_SEEN * len(upload.shots)):
             return track
-    biggest = [(s.sec, max(s.faces, key=lambda f: f.area)) for s in upload.shots if s.faces]
+    biggest = [(s.sec, max(s.faces, key=lambda f: f.area)) for s in shots if s.faces]
     if len(biggest) < max(1, MIN_SEEN * len(upload.shots)):
         return []
     return biggest

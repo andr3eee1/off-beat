@@ -39,26 +39,26 @@ def shows(view, sec, x, size=0.1):
 
 
 def test_every_member_gets_a_view_and_the_largest_leads():
-    upload = band(*[[face(0.2, BOB), face(0.5, ANA, 0.2), face(0.85, CAT)]] * 40)
+    upload = band(*[[face(0.2, BOB), face(0.5, ANA, 0.15), face(0.85, CAT)]] * 40)
     found = views.plan(upload, None)
     assert [v.name for v in found] == ["singer", "member_2", "member_3"]
-    assert shows(found[0], 5, 0.5, 0.2)
+    assert shows(found[0], 5, 0.5, 0.15)
     assert {shows(v, 5, 0.2) for v in found[1:]} == {True, False}
     assert {shows(v, 5, 0.85) for v in found[1:]} == {True, False}
     assert all(v.seen == [(0.0, 10.0)] for v in found)
 
 
 def test_the_artist_leads_even_when_smaller():
-    upload = band(*[[face(0.2, ANA), face(0.7, BOB, 0.3)]] * 40)
+    upload = band(*[[face(0.2, ANA), face(0.7, BOB, 0.15)]] * 40)
     assert shows(views.plan(upload, ANA)[0], 5, 0.2)
 
 
 def test_members_are_recognised_after_a_camera_cut():
     """The same place in the picture is someone else after the cut."""
-    first, second = [face(0.2, ANA, 0.2), face(0.8, BOB)], [face(0.2, BOB), face(0.8, ANA, 0.2)]
+    first, second = [face(0.2, ANA, 0.15), face(0.8, BOB)], [face(0.2, BOB), face(0.8, ANA, 0.15)]
     upload = band(*[first] * 20, *[second] * 20, cuts=[4.9])
     lead, other = views.plan(upload, None)
-    assert shows(lead, 2, 0.2, 0.2) and shows(lead, 8, 0.8, 0.2)
+    assert shows(lead, 2, 0.2, 0.15) and shows(lead, 8, 0.8, 0.15)
     assert shows(other, 2, 0.8) and shows(other, 8, 0.2)
     # it jumps on the cut instead of gliding there
     assert at(lead, 4.89) == pytest.approx(at(lead, 0))
@@ -83,6 +83,23 @@ def test_a_member_is_followed_between_the_looks_that_recognise_them():
     ]
     found = views.plan(band(*shots), None)
     assert [v.seen for v in found] == [[(0.0, 10.0)]] * 2
+
+
+def test_a_face_survives_a_close_up():
+    """Render zooms 1.4 times into the middle of a view."""
+    for x in (0.25, 0.4, 0.62, 0.75):
+        [lead] = views.plan(band(*[[face(x, ANA, 0.15)]] * 40), None)
+        edge = CROP_W * (1 - 1 / views.CLOSE_UP) / 2
+        assert at(lead, 5) + edge <= (x - 0.075) * W
+        assert (x + 0.075) * W <= at(lead, 5) + CROP_W - edge
+
+
+def test_only_close_ups_get_more_room():
+    near, far = [face(0.5, ANA, 0.25)], [face(0.4, ANA, 0.1)]
+    [lead] = views.plan(band(*[far] * 20, *[near] * 20, cuts=[4.9]), None)
+    assert lead.tight == [(4.9, 10.0)]
+    once = band(*[far] * 20, *[near] * 4, *[far] * 16)
+    assert views.plan(once, None)[0].tight == []
 
 
 def test_faces_that_cannot_be_told_apart_give_one_view():
@@ -170,6 +187,19 @@ def test_view_is_as_long_as_the_video_and_keeps_the_face(tmp_path):
     assert upload.height / upload.width == pytest.approx(16 / 9, abs=0.02)
     # the whole square on every frame, up to the last look
     assert min(stats(file)[:232]) > 0.25
+
+
+@needs_ffmpeg
+def test_close_up_shows_more_of_the_sides(tmp_path):
+    src = video(tmp_path / "near.mp4", [290] * 60)
+    out = {}
+    for name, tight in (("plain", []), ("near", [(0.0, 1.0)])):
+        view = views.View(name, [], np.zeros(1), np.array([219.0]), np.zeros(1), tight)
+        [file] = views.write(src, [view], tmp_path, 640, 360)
+        out[name] = stats(file)
+    assert len(out["near"]) == len(out["plain"]) == 60
+    assert out["near"][10] == pytest.approx(out["plain"][10] / views.CLOSE_UP, abs=0.02)
+    assert out["near"][50] == pytest.approx(out["plain"][50], abs=0.01)
 
 
 @needs_ffmpeg
