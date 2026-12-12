@@ -7,9 +7,10 @@ import { InstrumentSans_700Bold } from "@expo-google-fonts/instrument-sans/700Bo
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, BackHandler, Easing, View, useColorScheme } from "react-native";
+import { AccessibilityInfo, Animated, BackHandler, Easing, StyleSheet, useColorScheme } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { createJob } from "./src/api";
+import Opening from "./src/components/Opening";
 import Stars from "./src/components/Stars";
 import { fail } from "./src/haptics";
 import Progress from "./src/screens/Progress";
@@ -22,8 +23,8 @@ import type { JobStatus } from "./src/types";
 // The app opens straight on the studio: it is a tool, not a landing page.
 type Screen = "studio" | "progress" | "results";
 
-// Fonts get this long before the app opens with system fonts instead, so a
-// slow connection to the laptop never leaves a blank screen.
+// Fonts get this long before the opening screen gives up on them and the
+// app goes on with system fonts, so a slow connection never stalls it.
 const FONT_WAIT_MS = 2500;
 
 const EMPTY: StudioInput = { audio: null, media: [], artist: "", title: "" };
@@ -114,22 +115,16 @@ export default function App() {
     return () => clearTimeout(id);
   }, []);
 
-  // While fonts load: the app's own dark screen with the logo, never white.
-  if (!fontsLoaded && !fontError && !fontTimeout) {
-    return (
-      <View style={{ flex: 1, backgroundColor: t.bg, alignItems: "center", justifyContent: "center" }}>
-        <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
-        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, height: 44 }}>
-          {[1, 0.45, 0.45, 0.45].map((h, i) => (
-            <View
-              key={i}
-              style={{ width: 9, height: `${h * 100}%`, borderRadius: 5, backgroundColor: i === 0 ? t.accent : t.muted }}
-            />
-          ))}
-        </View>
-      </View>
+  // The opening screen covers the app on launch, then fades away.
+  const [opened, setOpened] = useState(false);
+  const [openingGone, setOpeningGone] = useState(false);
+  const curtain = useRef(new Animated.Value(1)).current;
+  const finishOpening = useCallback(() => {
+    setOpened(true);
+    Animated.timing(curtain, { toValue: 0, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(
+      () => setOpeningGone(true),
     );
-  }
+  }, [curtain]);
 
   const ctx = {
     t,
@@ -149,7 +144,7 @@ export default function App() {
     <ThemeContext.Provider value={ctx}>
       <SafeAreaProvider>
         <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={["top", "left", "right"]}>
-          <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
+          <StatusBar style={!opened || t.scheme === "dark" ? "light" : "dark"} />
           <Stars />
           <Animated.View
             style={{
@@ -182,6 +177,15 @@ export default function App() {
             {screen === "results" && job && <Results job={job} onStartOver={startOver} />}
           </Animated.View>
         </SafeAreaView>
+        {!openingGone && (
+          <Animated.View style={[StyleSheet.absoluteFill, { opacity: curtain }]} pointerEvents={opened ? "none" : "auto"}>
+            <Opening
+              ready={fontsLoaded || !!fontError || fontTimeout}
+              reduceMotion={reduceMotion}
+              onDone={finishOpening}
+            />
+          </Animated.View>
+        )}
       </SafeAreaProvider>
     </ThemeContext.Provider>
   );
