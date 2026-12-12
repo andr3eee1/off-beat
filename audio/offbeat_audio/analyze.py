@@ -7,6 +7,7 @@ from pathlib import Path
 import librosa
 import numpy as np
 
+from offbeat_audio.energy import detect_drops, energy_per_sec
 from offbeat_audio.lyrics import DEFAULT_MODEL, extract_lyrics
 from offbeat_audio.structure import detect_structure
 
@@ -106,12 +107,11 @@ def analyze(
         "bpm": round(bpm, 2),
         "beats": [_r(t) for t in beat_times],
         "downbeats": [_r(t) for t in downbeats],
-        # Filled by a later audio task: drops/energy (#4).
         "sections": sections,
         "hook": hook,
-        "drops": [],
+        "drops": detect_drops(y, sr, downbeats, duration),
         "lyrics": extract_lyrics(y, sr, lyrics_model, language) if lyrics_model else [],
-        "energy_per_sec": [],
+        "energy_per_sec": energy_per_sec(y, sr),
     }
 
 
