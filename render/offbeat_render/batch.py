@@ -365,6 +365,28 @@ def read_tags(tags: dict | None, media: list[Path]) -> set[Path]:
     }
 
 
+def original(path: Path) -> Path:
+    """The API's original upload of a video it framed to 9:16, if render can use it.
+
+    The API frames uploads into `<job>/[attempt_N/]framed/<name>` and keeps them
+    as `<job>/input/<name>`. The framed copy holds only the singer and the first
+    minute; the original holds the whole band and the whole song, and render
+    finds the people in it itself (people.py). Anything else, or an original
+    that is not wide, is used as given.
+    """
+    path = Path(path)
+    if is_image(path) or path.parent.name != "framed":
+        return path
+    for job_dir in (path.parent.parent, path.parent.parent.parent):
+        candidate = job_dir / "input" / path.name
+        if candidate.is_file():
+            size = people.video_size(candidate)
+            if size and size[0] / size[1] >= people.MIN_ASPECT:
+                return candidate
+            return path
+    return path
+
+
 def render_batch(
     analysis: dict,
     audio: Path,
@@ -402,7 +424,7 @@ def render_batch(
         tempfile.TemporaryDirectory(prefix="offbeat_media_") as tmp,
         ThreadPoolExecutor(max_workers=workers) as pool,
     ):
-        media = [Path(m) for m in media]
+        media = [original(Path(m)) for m in media]
         others = read_tags(tags, media)  # by name, before photos get their prescaled copies
         media = prepare_media(media, Path(tmp), pool)
         shots = plan_shots(jobs, analysis, media, pool, Path(audio), others)

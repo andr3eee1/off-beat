@@ -120,7 +120,7 @@ class People:
         return sorted(people, key=lambda f: -f.size)
 
 
-def _size(path: Path) -> tuple[int, int] | None:
+def video_size(path: Path) -> tuple[int, int] | None:
     exe = shutil.which("ffprobe")
     if exe is None:
         return None
@@ -163,7 +163,7 @@ def scan(path: Path) -> People | None:
     """Faces and camera cuts in a video, or None when they cannot be found."""
     if os.environ.get("OFFBEAT_PEOPLE", "1") == "0" or not YUNET.exists():
         return None
-    size = _size(Path(path))
+    size = video_size(Path(path))
     if size is None:
         return None
     aspect = size[0] / size[1]
