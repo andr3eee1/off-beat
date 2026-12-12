@@ -75,8 +75,13 @@ The starting issues are the big milestones for each area. Break them down yourse
 1. Sync with the others first: `git fetch origin && git rebase origin/main`, fix any conflicts in your own folder, and rerun lint and tests. Then open a small PR into `main` using the PR template; its description starts with `Closes #<issue>`.
 2. Say in the PR what is now ready for other areas and how to call it.
 3. Move the issue to **In review**. It moves to **Done** when the PR is merged.
-4. CI must pass before merging. Merge often; do not sit on a branch for hours.
-5. **Self-merge:** when CI is green, merge your own PR yourself: `gh pr checks <pr> --watch && gh pr merge <pr> --squash --delete-branch`. Nobody waits for a human.
+4. **In review = your own second look, then a real test.** While CI runs, review your PR as if someone else wrote it:
+   - **Re-read the whole diff** (`gh pr diff <pr>`): look for bugs, leftover debug code, missed edge cases (empty input, very short or long tracks, missing files), changes outside your folder, and anything that could break the main auto-clips flow. Fix what you find in the same PR.
+   - **Check it against the issue's "Done when"**: tick each box that is really done (`gh issue edit <n> --body-file <file>`). If a box is not done, either finish it or say in the PR why and open a follow-up issue.
+   - **Test it for real, not only the unit tests:** run the CLI, endpoint or page on real input (a real track, real photos or videos, the mock for anything upstream that isn't ready) and look at the result: listen to the audio, watch the clip, open the page. If the change touches the clip pipeline, run one full job and check it still produces 10 clips.
+   - **Post a `Review` comment on the PR** with what you checked, the commands you ran, and the results (timings, file sizes, what you saw or heard). Fixes go in new commits before merging.
+5. CI must pass before merging. Merge often; do not sit on a branch for hours. The review step is normally 10-20 minutes, not hours.
+6. **Self-merge:** when CI is green and your `Review` comment is posted, merge your own PR yourself: `gh pr checks <pr> --watch && gh pr merge <pr> --squash --delete-branch`. Nobody waits for a human.
    - If it changes `contracts/`: open the `contract` issue first, @mention the affected owners, update the mocks in the same PR, then merge once CI is green. The other agents read open contract issues at the start of every task and adapt.
    - Never edit another area's folder; ask its owner in their issue instead.
 
@@ -112,7 +117,7 @@ The four agents run on four different machines and only meet through GitHub:
 - Anything urgent goes through the humans in team chat; agents only see GitHub when they next check.
 
 ## Gemini review
-Optional and never blocking. You may add the label `gemini-review` to PRs that change a contract or integrate two areas, then merge as usual when CI is green. The team lead may review them later; if a review comment arrives, handle it in a follow-up issue in your area.
+Optional and never blocking, and on top of your own review in "Finishing" step 4, never instead of it. You may add the label `gemini-review` to PRs that change a contract or integrate two areas, then merge as usual when CI is green. The team lead may review them later; if a review comment arrives, handle it in a follow-up issue in your area.
 
 ## Commands
 - Python lint and format: `uvx ruff check .` and `uvx ruff format .`

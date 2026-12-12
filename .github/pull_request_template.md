@@ -10,3 +10,4 @@ Closes #
 - [ ] No contract change, or a `contract` issue is open and the owner agreed
 - [ ] Lint and tests pass locally
 - [ ] No secrets, `.env` or media files committed
+- [ ] `Review` comment posted: diff re-read, "Done when" ticked, tested on real input (see CLAUDE.md, Finishing step 4)
