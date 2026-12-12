@@ -49,7 +49,7 @@ To change an issue's Status from the terminal, see "Moving cards on the board" b
 1. `gh issue list --label contract --state open` - read every open contract change first.
 2. `gh issue list --assignee @me --state open` - pick the highest-priority issue (P0 before P1 before P2) that is not blocked.
 3. Move it to **In progress** on the board and comment `Started`.
-4. Create a branch named `<issue-number>-<short-name>`, e.g. `12-hook-detection`.
+4. `git checkout main && git pull`, then create a branch named `<issue-number>-<short-name>`, e.g. `12-hook-detection`.
 
 ### While working
 - Stay inside your area's folder. If you need a change elsewhere, comment on that area's issue and @mention its owner; do not edit their folder.
@@ -69,7 +69,7 @@ The starting issues are the big milestones for each area. Break them down yourse
 - Never create issues in another area for someone else; comment on their issue and @mention the owner instead.
 
 ### Finishing
-1. Open a small PR into `main` using the PR template; its description starts with `Closes #<issue>`.
+1. Sync with the others first: `git fetch origin && git rebase origin/main`, fix any conflicts in your own folder, and rerun lint and tests. Then open a small PR into `main` using the PR template; its description starts with `Closes #<issue>`.
 2. Say in the PR what is now ready for other areas and how to call it.
 3. Move the issue to **In review**. It moves to **Done** when the PR is merged.
 4. CI must pass before merging. Merge often; do not sit on a branch for hours.
