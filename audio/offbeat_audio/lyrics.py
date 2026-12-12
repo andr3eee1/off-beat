@@ -35,17 +35,29 @@ MAX_NO_SPEECH_PROB = 0.8
 MIN_LOGPROB_IF_NO_SPEECH = -0.6
 
 # Common Whisper hallucinations on instrumental parts (YouTube subtitle boilerplate).
+# Whisper writes them in the song's language, so Romanian is covered too (#98): "mulțumim
+# pentru vizionare" (thanks for watching), "abonați-vă" (subscribe), "subtitrare"
+# (subtitles). [șş] / [țţ]: both the comma and the older cedilla forms, and no diacritics.
 HALLUCINATIONS = re.compile(
-    r"(thanks? (you )?for watching|subtitles? by|subscribe|amara\.org|♪)", re.IGNORECASE
+    r"(thanks? (you )?for watching|subtitles? by|subscribe|amara\.org|♪"
+    r"|pentru vizionare|abona[țţt]i|abonea[zs]|subtitr|traducerea [șşs]i adaptarea)",
+    re.IGNORECASE,
 )
 # A whole line that is only a sound tag ("Music", "[upbeat music]") or a stock phrase.
 # large-v3-turbo reports no_speech_prob 0.0 everywhere, so on instrumentals it is only
 # caught here: it writes "Thank you." / "Thank you very much." / "We'll be right back."
 SOUND_TAG = re.compile(
     r"^\W*((upbeat |soft |dramatic )?music( playing)?|instrumental|applause|laughter"
-    r"|thank you( (very|so) much)?|we'll be right back|bye)\W*$",
+    r"|thank you( (very|so) much)?|we'll be right back|bye"
+    # Romanian: "Aplauze", "Mulțumesc frumos", "La revedere"
+    r"|aplauze|r[âa]sete|(v[ăa] )?mul[țţt]umesc( frumos)?|(v[ăa] )?mul[țţt]umim|la revedere)"
+    r"\W*$",
     re.IGNORECASE,
 )
+# "Muzica" / "Muzică de intro" as a whole lyric line is a sound tag, but only checked on
+# finished lines: Whisper can put a sung "Muzica" in a segment of its own ("Muzica A sune
+# cu luna" on "Aer"), and it has to stay to join the rest of the line.
+MUSIC_TAG_LINE = re.compile(r"^\W*muzic[aă]( de (intro|fundal|final))?\W*$", re.IGNORECASE)
 # Whisper capitalises the start of each sentence; inside a segment a capitalised word
 # usually starts a new sung line. "I" and its contractions are always capitalised.
 I_WORDS = re.compile(r"^I('\w+)?\W*$")
@@ -127,7 +139,7 @@ def group_lines(words: list[Word], segment_starts: set[float] | None = None) -> 
     for line in lines:
         text = " ".join(w.text.strip() for w in line)
         text = re.sub(r"\s+([,.!?;:])", r"\1", text)
-        if HALLUCINATIONS.search(text) or SOUND_TAG.match(text):
+        if HALLUCINATIONS.search(text) or SOUND_TAG.match(text) or MUSIC_TAG_LINE.match(text):
             continue
         result.append({"start": _r(line[0].start), "end": _r(line[-1].end), "text": text})
     return result

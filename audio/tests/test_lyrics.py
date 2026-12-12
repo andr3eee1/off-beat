@@ -298,3 +298,73 @@ def test_missing_whisper_is_not_retried_on_cpu(monkeypatch):
     monkeypatch.setattr(lyrics, "_load_model", no_whisper)
     with pytest.raises(ImportError):
         _words()
+
+
+# ---------- Romanian boilerplate (#98) ----------
+
+ROMANIAN_HALLUCINATIONS = [
+    # Seen on a live concert video and on "Aer" (ADI x Alexandra Stan).
+    "uitați să vă abonați la canal!",
+    "uitați să vă abonați la revedere!",
+    "MULȚUMIT PENTRU VIZIONARE",
+    "Să vă mulțumim pentru vizionare!",
+    "Vitor, pentru vizionare, altă centra iest vădă",
+    "Muzica de intro",
+    "Muzica",
+    # Cedilla and no-diacritics spellings of the same phrases.
+    "Mulţumim pentru vizionare",
+    "nu uitati sa va abonati",
+    "Abonează-te la canal",
+    "Subtitrare realizată de comunitate",
+    "Aplauze",
+    "Mulțumesc frumos!",
+    "La revedere!",
+]
+
+
+@pytest.mark.parametrize("text", ROMANIAN_HALLUCINATIONS)
+def test_romanian_boilerplate_dropped(text):
+    assert group_lines(spaced(text)) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Muzica A sune cu luna,",  # real lyric from "Aer"
+        "Rege pe deal, seara pe bloc",
+        "îi place noaptea furtună",
+        "mulțumesc că ești aici cu mine",  # thanks as part of a real line
+    ],
+)
+def test_romanian_lyrics_kept(text):
+    assert [ln["text"] for ln in group_lines(spaced(text))] == [text]
+
+
+def test_sung_muzica_segment_joins_its_line(monkeypatch):
+    # On "Aer" Whisper put the sung "Muzica" in a segment of its own; it must not be
+    # dropped as a sound tag before it joins "A sune cu luna,".
+    from types import SimpleNamespace as NS
+
+    def seg(words):
+        text = "".join(w for _, _, w in words)
+        return NS(
+            text=text,
+            no_speech_prob=0.0,
+            compression_ratio=0.6,
+            avg_logprob=-0.3,
+            words=[NS(start=s, end=e, word=w, probability=0.9) for s, e, w in words],
+        )
+
+    segments = [
+        seg([(28.4, 28.9, " Muzica")]),
+        seg(
+            [(29.0, 29.3, " A"), (29.3, 29.7, " sune"), (29.7, 30.0, " cu"), (30.0, 30.5, " luna,")]
+        ),
+    ]
+    model = NS(transcribe=lambda audio, **kw: (iter(segments), None))
+    monkeypatch.setattr(lyrics, "_gpu_available", lambda: False)
+    monkeypatch.setattr(lyrics, "_load_model", lambda name, device: model)
+    words, starts = lyrics.transcribe_words(np.zeros(16000, dtype=np.float32), 16000)
+    assert [ln["text"] for ln in group_lines(clean_words(words), starts)] == [
+        "Muzica A sune cu luna,"
+    ]
