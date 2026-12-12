@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from offbeat_render.pipeline import plan_cuts, render_clip
-from offbeat_render.templates import pov_lyrics
+from offbeat_render.templates import photo_dump, pov_lyrics
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -24,9 +24,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--length", type=float, default=12.0, help="target length in seconds")
     parser.add_argument("--bars-per-cut", type=int, default=1, help="downbeats per segment")
     parser.add_argument(
-        "--template", choices=["base", "pov_lyrics"], default="base", help="clip template"
+        "--template",
+        choices=["base", "pov_lyrics", "photo_dump"],
+        default="base",
+        help="clip template",
     )
     parser.add_argument("--pov", default=pov_lyrics.DEFAULT_POV, help="POV caption (pov_lyrics)")
+    parser.add_argument(
+        "--beats-per-photo", type=int, default=1, help="beats per photo (photo_dump)"
+    )
     parser.add_argument("--fontfile", type=Path, help="TTF/OTF font for on-screen text")
     args = parser.parse_args(argv)
 
@@ -45,6 +51,15 @@ def main(argv: list[str] | None = None) -> int:
             target_len=args.length,
             pov=args.pov,
             fontfile=args.fontfile,
+        )
+    elif args.template == "photo_dump":
+        result = photo_dump.render(
+            analysis,
+            args.audio,
+            args.media,
+            args.out,
+            target_len=args.length,
+            beats_per_photo=args.beats_per_photo,
         )
     else:
         plan = plan_cuts(
