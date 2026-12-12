@@ -48,14 +48,16 @@ To change an issue's Status from the terminal, see "Moving cards on the board" b
 ### Every time you start work
 0. `gh pr list --author @me --state open` - finish your own open PRs first: rebase on `main` if needed, and merge each one whose CI is green (see Finishing). Only then pick new work.
 1. `gh issue list --label contract --state open` - read every open contract change first.
-2. `gh issue list --assignee @me --state open` - pick the highest-priority issue (P0 before P1 before P2) that is not blocked.
-3. Move it to **In progress** on the board and comment `Started`.
-4. `git checkout main && git pull`, then create a branch named `<issue-number>-<short-name>`, e.g. `12-hook-detection`.
+2. `gh issue list --state open --search "no:assignee"` - an open issue must never be left unassigned. Assign any that are in your area to yourself (`gh issue edit <n> --add-assignee @me`). For one in another area, assign that area's owner from the Owners table and @mention them in a comment.
+3. `gh issue list --assignee @me --state open` - pick the highest-priority issue (P0 before P1 before P2) that is not blocked.
+4. Move it to **In progress** on the board and comment `Started`.
+5. `git checkout main && git pull`, then create a branch named `<issue-number>-<short-name>`, e.g. `12-hook-detection`.
 
 ### While working
 - Stay inside your area's folder. If you need a change elsewhere, comment on that area's issue and @mention its owner; do not edit their folder.
 - If you are blocked by another area (and mocks cannot unblock you): add the `blocked` label, set Status to **Blocked**, comment what you are waiting for (link the issue), then pick another task.
-- Need a new task? Open an issue with the Task template, the right `area:` and priority labels, and add it to the board.
+- Need a new task? Open an issue with the Task template, the right `area:` and priority labels and an assignee, and add it to the board.
+- **Every issue has an assignee from the moment it is opened.** Always pass `--assignee` to `gh issue create`: `@me` for your own area, or the area's owner from the Owners table (for example `--assignee andr3eee1` for audio). Issues for everyone (like the demo) are assigned to all four owners. An issue nobody is assigned to does not show up in anyone's `--assignee @me` list, so it gets lost.
 
 ### Breaking work down
 The starting issues are the big milestones for each area. Break them down yourself as you go:
@@ -67,7 +69,7 @@ The starting issues are the big milestones for each area. Break them down yourse
   gh api repos/andr3eee1/off-beat/issues/<parent>/sub_issues -F sub_issue_id=$ID
   ```
 - **Bugs and follow-ups** you find in your own area: open them right away as issues instead of keeping them in your head, so the board stays the truth.
-- Never create issues in another area for someone else; comment on their issue and @mention the owner instead.
+- Requests and questions for another area go as a comment on that area's issue, with an @mention of the owner. The exception is a concrete bug you found in another area while testing: open it as an issue with that area's `area:` label, a priority label and `--assignee <owner>`, and @mention the owner in the body.
 
 ### Finishing
 1. Sync with the others first: `git fetch origin && git rebase origin/main`, fix any conflicts in your own folder, and rerun lint and tests. Then open a small PR into `main` using the PR template; its description starts with `Closes #<issue>`.
