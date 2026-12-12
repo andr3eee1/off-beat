@@ -2,8 +2,8 @@
 
 Shots are longer than in the other templates (`bars_per_cut` downbeats each,
 2 by default), so video clips have time to play. Media are reordered so videos
-and photos alternate, starting with a video, and the clip still works with only
-photos or only videos. A "BEHIND THE SCENES" label and a blinking REC dot stay
+come first and photos last, and the clip still works with only photos or only
+videos. A "BEHIND THE SCENES" label and a blinking REC dot stay
 on screen; each shot gets its own caption, shown exactly on that shot's frames,
 so the caption changes on the same frame as the cut.
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import tempfile
 from bisect import bisect_right
-from itertools import pairwise, zip_longest
+from itertools import pairwise
 from pathlib import Path
 
 from offbeat_render.pipeline import (
@@ -76,10 +76,10 @@ def plan(
 
 
 def order_media(media: list[Path | Shot]) -> list[Path | Shot]:
-    """Videos and photos alternating, video first; order within each kind is kept."""
+    """Videos first, then photos; order within each kind is kept."""
     videos = [m for m in media if not is_image(as_shot(m).path)]
     photos = [m for m in media if is_image(as_shot(m).path)]
-    return [m for pair in zip_longest(videos, photos) for m in pair if m is not None]
+    return videos + photos
 
 
 def shot_captions(clip: ClipPlan, captions: list[str]) -> list[tuple[int, int, str]]:

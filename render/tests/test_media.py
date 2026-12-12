@@ -51,15 +51,27 @@ def test_clips_do_not_all_open_on_the_same_file():
     assert len(set(openers)) >= len(openers) - 1
 
 
-def test_non_photo_dump_clips_mix_photos_and_videos():
+def test_photos_only_in_photo_dump_or_as_the_last_shot():
     picked = pick_shots(_batch_clips(), MEDIA)
-    mixed = [
-        name
-        for name, shots in picked.items()
-        if "photo_dump" not in name and len(shots) >= 4
-        if {is_image(s.path) for s in shots} == {True, False}
-    ]
-    assert mixed
+    for name, shots in picked.items():
+        kinds = [is_image(s.path) for s in shots]
+        if "photo_dump" in name:
+            assert all(kinds)
+        else:
+            assert not any(kinds[:-1])
+            assert kinds[-1] == (len(shots) > 1)
+
+
+def test_no_videos_means_photos_everywhere_and_no_photos_means_videos():
+    clips = [("x", "pov_lyrics", [30] * 4), ("y", "photo_dump", [15] * 4)]
+    assert all(is_image(s.path) for s in pick_shots(clips, PHOTOS)["x"])
+    assert not any(is_image(s.path) for s in pick_shots(clips, VIDEOS)["x"])
+    assert not any(is_image(s.path) for s in pick_shots(clips, VIDEOS)["y"])
+
+
+def test_one_segment_clip_is_a_video():
+    shots = pick_shots([("x", "base", [60])], MEDIA)["x"]
+    assert not is_image(shots[0].path)
 
 
 def test_same_input_gives_same_picks():
@@ -74,9 +86,9 @@ def test_photo_dump_prefers_photos_and_falls_back_to_videos():
     assert len(pick_shots(clips, VIDEOS)["x"]) == 6
 
 
-def test_behind_the_scenes_alternates_video_first_and_survives_order_media():
+def test_behind_the_scenes_videos_then_a_photo_survives_order_media():
     shots = pick_shots([("x", "behind_the_scenes", [60] * 5)], MEDIA)["x"]
-    assert [is_image(s.path) for s in shots] == [False, True, False, True, False]
+    assert [is_image(s.path) for s in shots] == [False, False, False, False, True]
     assert order_media(shots) == shots
 
 

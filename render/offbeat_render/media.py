@@ -6,8 +6,9 @@ takes the file used least so far across the whole batch, ties broken at random,
 so every upload appears somewhere once the batch has enough segments.
 
 The randomness is seeded with the clip name, so a re-render of the same job
-gives the same clips. Templates have preferences: photo_dump shows photos,
-behind_the_scenes alternates video and photo (video first), the rest mix both.
+gives the same clips. photo_dump shows photos; every other clip shows videos
+and ends on one photo (its last segment), so photos never interrupt footage.
+Without videos, photos fill every segment.
 Videos start at a random point that leaves room for the whole segment, so the
 same video in two segments does not repeat its opening.
 """
@@ -23,7 +24,6 @@ from pathlib import Path
 from offbeat_render.pipeline import FPS, Shot, is_image
 
 PHOTOS_FIRST = {"photo_dump"}
-VIDEO_THEN_PHOTO = {"behind_the_scenes"}
 
 
 def probe_duration(path: Path) -> float | None:
@@ -41,21 +41,18 @@ def probe_duration(path: Path) -> float | None:
 
 
 def _pool(
-    template: str, k: int, photos: list[Path], videos: list[Path], rng: random.Random
+    template: str, k: int, segments: int, photos: list[Path], videos: list[Path]
 ) -> list[Path]:
-    """Files segment `k` of a `template` clip may show, in the template's preference.
+    """Files segment `k` of `segments` in a `template` clip may show.
 
-    Mixed templates pick photo or video at random, weighted by how many of each
-    were uploaded, so every clip mixes both instead of the least-used kind winning.
+    photo_dump shows photos. The other templates show videos, except that a clip
+    of two or more segments ends on a photo.
     """
     if template in PHOTOS_FIRST:
         return photos or videos
-    if template in VIDEO_THEN_PHOTO:
-        first, second = (videos, photos) if k % 2 == 0 else (photos, videos)
-        return first or second
-    if not photos or not videos:
-        return photos or videos
-    return photos if rng.random() < len(photos) / (len(photos) + len(videos)) else videos
+    if photos and segments > 1 and k == segments - 1:
+        return photos
+    return videos or photos
 
 
 def pick_shots(
@@ -81,7 +78,7 @@ def pick_shots(
         rng = random.Random(name)
         shots: list[Shot] = []
         for k, frames in enumerate(seg_frames):
-            pool = _pool(template, k, photos, videos, rng)
+            pool = _pool(template, k, len(seg_frames), photos, videos)
             in_clip = {s.path for s in shots}
             prev = shots[-1].path if shots else None
             fresh = [m for m in pool if m not in in_clip] or [m for m in pool if m != prev] or pool
