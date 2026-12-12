@@ -13,7 +13,7 @@ import textwrap
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from offbeat_render.pipeline import HEIGHT, ClipPlan
+from offbeat_render.timeline import HEIGHT, ClipPlan
 
 FONT = "Sans:style=Bold"
 # drawtext looks `FONT` up through fontconfig, which has no config on Windows

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from offbeat_render.pipeline import _ffmpeg
+from offbeat_render.ffmpeg import ffmpeg_exe
 
 SR = 8000
 HOP = 80  # 10 ms
@@ -34,7 +34,7 @@ NEAR_SEC = 2.0
 
 def decode(path: Path, max_sec: float | None = None) -> np.ndarray | None:
     """Mono SR samples of the file's sound, or None if it has none."""
-    cmd = [_ffmpeg(), "-hide_banner", "-loglevel", "error", "-nostdin"]
+    cmd = [ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-nostdin"]
     if max_sec:
         cmd += ["-t", str(max_sec)]
     cmd += ["-i", str(path), "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", "pipe:1"]

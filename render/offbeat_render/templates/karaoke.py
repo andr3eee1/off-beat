@@ -1,29 +1,29 @@
 """Template karaoke: the current lyric line, its words turning yellow as they are sung.
 
 The analysis only has line timestamps, so each line's time is spread over its
-words by length (a long word takes longer to sing than "a"). The clip starts like
-pov_lyrics, on the downbeat at or before the first lyric of the hook.
+words by length (a long word takes longer to sing than "a"). The clip starts
+like pov_lyrics, on the downbeat at or before `start`.
 
 Every row of a line is drawn left-aligned in white, then the part already sung
-("w1 ... wk") is drawn on top in yellow at the same x. Both use the same font
-and size, so the yellow prefix covers exactly the sung words of the white row;
-centring would need the row width, which drawtext only knows inside one filter.
+is drawn on top in yellow at the same x. Same font and size, so the yellow
+prefix covers exactly the sung words; centring would need the row width, which
+drawtext only knows inside one filter.
 """
 
 from __future__ import annotations
 
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from offbeat_render.pipeline import ClipPlan, render_clip
-from offbeat_render.templates import pov_lyrics
+from offbeat_render.templates import Clip
+from offbeat_render.templates.pov_lyrics import hook_start
 from offbeat_render.text import Cue, block_top, drawtext_line, line_step, lyric_cues
+from offbeat_render.timeline import ClipPlan, plan_from
 
 NAME = "karaoke"
 FONTSIZE = 80
 WRAP = 20  # characters per row, fits 1080 - 2 * MARGIN at FONTSIZE
-MARGIN = 90  # left edge of the text, px
+MARGIN = 90
 Y_CENTER = 0.55
 SUNG = "0xFFD400"
 
@@ -64,7 +64,7 @@ def karaoke_line(cue: Cue, clip: ClipPlan) -> KaraokeLine:
     """Word frames for one cue, clamped to the frames the line is on screen."""
     words = cue.text.split()
     times = word_starts(cue.start, cue.end, words)
-    frames = [min(cue.last, max(cue.first, round((t - clip.start) * clip.fps))) for t in times]
+    frames = [min(cue.last, max(cue.first, clip.frame(t))) for t in times]
     rows = wrap_words(words)
     word_frames, i = [], 0
     for row in rows:
@@ -73,78 +73,56 @@ def karaoke_line(cue: Cue, clip: ClipPlan) -> KaraokeLine:
     return KaraokeLine(cue.first, cue.last, rows, word_frames)
 
 
-def karaoke_lines(analysis: dict, clip: ClipPlan) -> list[KaraokeLine]:
-    return [karaoke_line(c, clip) for c in lyric_cues(analysis.get("lyrics") or [], clip)]
-
-
 def plan(
     analysis: dict,
     target_len: float = 12.0,
     bars_per_cut: int = 1,
     start: float | None = None,
-) -> ClipPlan:
-    return pov_lyrics.plan(analysis, target_len=target_len, bars_per_cut=bars_per_cut, start=start)
+) -> Clip:
+    cuts = plan_from(
+        analysis, hook_start(analysis) if start is None else start, target_len, bars_per_cut
+    )
+    lines = [karaoke_line(c, cuts) for c in lyric_cues(analysis.get("lyrics") or [], cuts)]
 
-
-def overlay(
-    analysis: dict, clip: ClipPlan, workdir: Path, fontfile: Path | None = None
-) -> str | None:
-    """drawtext chain: each row in white for its line, sung prefixes in yellow on top."""
-    filters = []
-    step = line_step(FONTSIZE)
-    for k, line in enumerate(karaoke_lines(analysis, clip)):
-        top = block_top(len(line.rows), Y_CENTER, FONTSIZE)
-        for r, (row, frames) in enumerate(zip(line.rows, line.word_frames, strict=True)):
-            y = top + r * step
-            filters.append(
-                drawtext_line(
-                    " ".join(row),
-                    workdir / f"k{k}_r{r}.txt",
-                    y,
-                    FONTSIZE,
-                    x=str(MARGIN),
-                    enable=f"between(n,{line.first},{line.last})",
-                    fontfile=fontfile,
-                )
-            )
-            # prefix j is on from word j's start until the next word of the row starts
-            for j, first in enumerate(frames):
-                last = frames[j + 1] - 1 if j + 1 < len(frames) else line.last
-                if last < first:
-                    continue
+    def overlay(workdir: Path, fontfile: Path | None) -> str | None:
+        filters = []
+        step = line_step(FONTSIZE)
+        for k, line in enumerate(lines):
+            top = block_top(len(line.rows), Y_CENTER, FONTSIZE)
+            for r, (row, frames) in enumerate(zip(line.rows, line.word_frames, strict=True)):
+                y = top + r * step
                 filters.append(
                     drawtext_line(
-                        " ".join(row[: j + 1]),
-                        workdir / f"k{k}_r{r}_w{j}.txt",
+                        " ".join(row),
+                        workdir / f"k{k}_r{r}.txt",
                         y,
                         FONTSIZE,
                         x=str(MARGIN),
-                        color=SUNG,
-                        box=False,
-                        enable=f"between(n,{first},{last})",
+                        enable=f"between(n,{line.first},{line.last})",
                         fontfile=fontfile,
                     )
                 )
-    return ",".join(filters) or None
+                # prefix j is on from word j's start until the next word of the row starts
+                for j, first in enumerate(frames):
+                    last = frames[j + 1] - 1 if j + 1 < len(frames) else line.last
+                    if last < first:
+                        continue
+                    filters.append(
+                        drawtext_line(
+                            " ".join(row[: j + 1]),
+                            workdir / f"k{k}_r{r}_w{j}.txt",
+                            y,
+                            FONTSIZE,
+                            x=str(MARGIN),
+                            color=SUNG,
+                            box=False,
+                            enable=f"between(n,{first},{last})",
+                            fontfile=fontfile,
+                        )
+                    )
+        return ",".join(filters) or None
 
-
-def render(
-    analysis: dict,
-    audio: Path,
-    media: list[Path],
-    out: Path,
-    target_len: float = 12.0,
-    fontfile: Path | None = None,
-    threads: int | None = None,
-    start: float | None = None,
-) -> dict:
-    """Render one karaoke clip and return the render summary."""
-    clip = plan(analysis, target_len=target_len, start=start)
-    with tempfile.TemporaryDirectory(prefix="offbeat_text_") as tmp:
-        chain = overlay(analysis, clip, Path(tmp), fontfile=fontfile)
-        result = render_clip(clip, audio, media, out, overlay=chain, threads=threads)
-    result["template"] = NAME
-    result["lyrics"] = [
+    lyrics = [
         {
             "first_frame": line.first,
             "last_frame": line.last,
@@ -154,6 +132,6 @@ def render(
                 for w, f in zip(row, frames, strict=True)
             ],
         }
-        for line in karaoke_lines(analysis, clip)
+        for line in lines
     ]
-    return result
+    return Clip(NAME, cuts, overlay, info={"lyrics": lyrics})

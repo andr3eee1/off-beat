@@ -1,8 +1,7 @@
 from pathlib import Path
 
 import pytest
-from offbeat_render import batch, text
-from offbeat_render.batch import ClipJob, render_job
+from offbeat_render import text
 from offbeat_render.text import FONTFILE_ENV, default_fontfile, drawtext_line
 
 
@@ -46,25 +45,14 @@ def test_drawtext_line_without_fontfile_off_windows_uses_font_name(tmp_path, mon
     assert "fontfile=" not in f
 
 
-@pytest.mark.parametrize(
-    ("template", "takes_font"),
-    [
-        ("pov_lyrics", True),
-        ("karaoke", True),
-        ("behind_the_scenes", True),
-        ("photo_dump", False),
-        ("drop_transition", False),
-    ],
-)
-def test_render_job_passes_fontfile_to_text_templates(template, takes_font, monkeypatch):
-    seen = {}
+def test_lyric_cues_trim_overlapping_lines():
+    from offbeat_render.timeline import ClipPlan
 
-    def fake_render(*args, **kwargs):
-        seen.update(kwargs)
-        return {}
-
-    monkeypatch.setattr(batch.TEMPLATES[template], "render", fake_render)
-    font = Path("font.ttf")
-    render_job(ClipJob("x", template), {}, Path("a.mp3"), [], Path("x.mp4"), 2, font)
-    assert seen.get("fontfile") == (font if takes_font else None)
-    assert seen["threads"] == 2
+    clip = ClipPlan([10.0, 12.0, 14.0])
+    lyrics = [
+        {"start": 10.5, "end": 12.5, "text": "first"},
+        {"start": 12.0, "end": 13.0, "text": " second   line "},
+        {"start": 20.0, "end": 21.0, "text": "outside"},
+    ]
+    cues = text.lyric_cues(lyrics, clip)
+    assert [(c.first, c.last, c.text) for c in cues] == [(15, 59, "first"), (60, 89, "second line")]

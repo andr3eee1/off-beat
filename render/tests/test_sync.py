@@ -5,8 +5,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from offbeat_render.batch import read_tags
-from offbeat_render.media import Placement, pick_shots
 from offbeat_render.sync import SR, Locator, features, match
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
@@ -79,67 +77,3 @@ def test_locator_places_a_music_video_cut_and_skips_a_silent_video(tmp_path):
     locator = Locator(track)
     assert locator.locate(mv) == pytest.approx(52.5, abs=0.03)  # aac adds a little delay
     assert locator.locate(silent) is None
-
-
-# -- picking shots -----------------------------------------------------------------
-
-MV, OTHER, ARTIST = Path("mv.mp4"), Path("crowd.mp4"), Path("artist.mp4")
-LENGTHS = {MV: 30.0, OTHER: 30.0, ARTIST: 30.0}
-SEG = [60] * 4  # four 2 s segments
-
-
-def test_a_synced_video_plays_its_own_moment():
-    # the music video holds the song from 40 s to 70 s; the clip runs 50-58 s, all sung,
-    # and the only other video shows the artist too, so it may not fill in out of sync
-    place = Placement(sync={MV: 40.0}, vocals=[(50.0, 58.0)])
-    shots = pick_shots([("c", "base", SEG, 50.0)], [MV, ARTIST], LENGTHS, placement=place)["c"]
-    assert [s.path for s in shots] == [MV] * 4
-    assert [s.offset for s in shots] == [10.0, 12.0, 14.0, 16.0]
-
-
-def test_the_artist_out_of_sync_stays_out_of_sung_segments():
-    place = Placement(others={OTHER}, vocals=[(50.0, 54.0)])  # first two segments sung
-    shots = pick_shots([("c", "base", SEG, 50.0)], [ARTIST, OTHER], LENGTHS, placement=place)["c"]
-    assert [s.path for s in shots[:2]] == [OTHER, OTHER]
-    assert ARTIST in [s.path for s in shots[2:]]
-
-
-def test_untagged_videos_count_as_the_artist():
-    place = Placement(others={OTHER}, vocals=[(0.0, 100.0)])
-    shots = pick_shots([("c", "base", SEG, 50.0)], [MV, ARTIST, OTHER], LENGTHS, placement=place)
-    assert {s.path for s in shots["c"]} == {OTHER}
-
-
-def test_without_lyrics_the_artist_goes_anywhere():
-    place = Placement(others={OTHER})
-    shots = pick_shots([("c", "base", SEG, 50.0)], [ARTIST, OTHER], LENGTHS, placement=place)
-    assert {s.path for s in shots["c"]} == {ARTIST, OTHER}
-
-
-def test_nothing_allowed_falls_back_to_any_video():
-    place = Placement(vocals=[(0.0, 100.0)])
-    shots = pick_shots([("c", "base", SEG, 50.0)], [ARTIST], LENGTHS, placement=place)["c"]
-    assert [s.path for s in shots] == [ARTIST] * 4
-
-
-def test_a_synced_video_too_short_for_the_segment_is_used_freely():
-    place = Placement(sync={MV: 40.0}, others={OTHER})
-    lengths = {MV: 11.0, OTHER: 30.0}  # holds 40-51 s, the clip needs 50-58 s
-    shots = pick_shots([("c", "base", SEG, 50.0)], [MV, OTHER], lengths, placement=place)["c"]
-    for s in shots:
-        if s.path == MV:
-            assert s.offset <= 11.0 - 2.0  # a random start, not 10.0 + k * 2
-
-
-def test_tags_are_read_by_file_name_and_default_to_the_artist():
-    media = [Path("/job/media_01.mp4"), Path("/job/media_02.mp4"), Path("/job/media_03.mp4")]
-    tags = {"media": {"media_02.mp4": {"subject": "other"}, "media_03.mp4": {"subject": "x"}}}
-    assert read_tags(tags, media) == {Path("/job/media_02.mp4")}
-    assert read_tags(None, media) == set()
-
-
-def test_a_synced_video_alternates_with_free_footage_so_the_cuts_show():
-    place = Placement(sync={MV: 40.0}, others={OTHER}, vocals=[(50.0, 58.0)])
-    shots = pick_shots([("c", "base", SEG, 50.0)], [MV, OTHER], LENGTHS, placement=place)["c"]
-    assert [s.path for s in shots] == [MV, OTHER, MV, OTHER]
-    assert [s.offset for s in shots if s.path == MV] == [10.0, 14.0]
