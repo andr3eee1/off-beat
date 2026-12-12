@@ -195,20 +195,30 @@ def stamp(path: Path) -> str:
 def build_index(
     folder: Path, embedder: Embedder, previous: Index | None = None
 ) -> tuple[Index, list[str]]:
-    """Index every track in `folder`; return it with the errors for unreadable files.
-
-    Unchanged files keep their vector from `previous`, if the same model made it.
-    """
+    """Index every track in `folder`; see `index_files`."""
     folder = Path(folder).resolve()
     if not folder.is_dir():
         raise VibeError(f"not a folder: {folder}")
+    files = sorted(p for p in folder.rglob("*") if p.suffix.lower() in AUDIO_EXTS)
+    if not files:
+        raise VibeError(f"no usable tracks in {folder}")
+    return index_files(files, embedder, previous)
+
+
+def index_files(
+    files: list[Path], embedder: Embedder, previous: Index | None = None
+) -> tuple[Index, list[str]]:
+    """Index these tracks; return the index with the errors for unreadable files.
+
+    Unchanged files keep their vector from `previous`, if the same model made it.
+    """
     known = {}
     if previous and previous.model == embedder.name:
         keys = zip(previous.paths, previous.stamps, strict=True)
         known = dict(zip(keys, previous.vectors, strict=True))
 
     paths, stamps, vectors, errors = [], [], [], []
-    for path in sorted(p for p in folder.rglob("*") if p.suffix.lower() in AUDIO_EXTS):
+    for path in files:
         key = (str(path), stamp(path))
         vector = known.get(key)
         if vector is None:
@@ -221,7 +231,7 @@ def build_index(
         stamps.append(key[1])
         vectors.append(vector)
     if not vectors:
-        raise VibeError("; ".join([f"no usable tracks in {folder}", *errors]))
+        raise VibeError("; ".join(["no usable tracks", *errors]))
     return Index(embedder.name, paths, stamps, np.stack(vectors)), errors
 
 
