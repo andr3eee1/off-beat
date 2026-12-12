@@ -133,15 +133,21 @@ def build_command(
     seg_frames = plan.segment_frames
     for i, n in enumerate(seg_frames):
         path = media[i % len(media)]
+        fit = (
+            f"[{i}:v]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
+            f"crop={WIDTH}:{HEIGHT},setsar=1,"
+        )
         if is_image(path):
-            cmd += ["-loop", "1", "-framerate", str(plan.fps), "-i", str(path)]
+            # decode and scale the photo once, then repeat that frame: looping the
+            # input instead re-decodes and re-scales a full-size photo every frame
+            cmd += ["-framerate", str(plan.fps), "-i", str(path)]
+            filters.append(
+                f"{fit}loop=loop={n - 1}:size=1:start=0,"
+                f"setpts=N/({plan.fps}*TB),trim=end_frame={n}[v{i}]"
+            )
         else:
             cmd += ["-stream_loop", "-1", "-i", str(path)]
-        filters.append(
-            f"[{i}:v]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
-            f"crop={WIDTH}:{HEIGHT},setsar=1,fps={plan.fps},"
-            f"trim=end_frame={n},setpts=PTS-STARTPTS[v{i}]"
-        )
+            filters.append(f"{fit}fps={plan.fps},trim=end_frame={n},setpts=PTS-STARTPTS[v{i}]")
 
     a = len(seg_frames)
     cmd += ["-ss", f"{plan.start:.3f}", "-t", f"{plan.duration:.3f}", "-i", str(audio)]
