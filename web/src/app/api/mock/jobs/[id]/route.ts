@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import doneJob from "../../../../../../../contracts/mocks/job_status.mock.json";
-import type { JobStage, JobStatus } from "@/lib/types";
+import type { Clip, ClipTemplate, JobStage, JobStatus } from "@/lib/types";
 
 // Mock of `GET /jobs/{id}` from contracts/api.md. The job id created by the
 // POST mock carries its creation time, so each poll can work out how far the
@@ -45,7 +45,35 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const job: JobStatus = {
     ...(doneJob as JobStatus),
     id,
+    clips: tenClips((doneJob as JobStatus).clips),
     export_zip_url: `/jobs/${id}/export`,
   };
   return NextResponse.json(job);
+}
+
+// The contract mock only lists a couple of clips; the demo shows 10+, so pad
+// the list with more clips of the same shape, cycling through the templates.
+const TEMPLATES: ClipTemplate[] = [
+  "pov_lyrics",
+  "photo_dump",
+  "drop_transition",
+  "karaoke",
+  "behind_the_scenes",
+];
+
+function tenClips(base: Clip[]): Clip[] {
+  const clips = [...base];
+  for (let i = clips.length; i < 10; i++) {
+    const n = String(i + 1).padStart(2, "0");
+    const template = TEMPLATES[i % TEMPLATES.length];
+    clips.push({
+      id: `clip_${n}`,
+      template,
+      url: `/clips/clip_${n}`,
+      duration_sec: Math.round((7 + ((i * 3.7) % 13)) * 10) / 10,
+      caption: `Clip ${i + 1} from the new single.`,
+      hashtags: ["#newmusic", "#fyp"],
+    });
+  }
+  return clips;
 }

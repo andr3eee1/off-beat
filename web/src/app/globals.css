@@ -164,8 +164,145 @@ body {
   content: "✓ ";
 }
 
+/* Clip grid: breaks out of the narrow page column so 10 clips fit on screen. */
+.clip-grid-wrap {
+  position: relative;
+  left: 50%;
+  width: min(1400px, calc(100vw - 40px));
+  margin-top: 32px;
+  transform: translateX(-50%);
+}
+
+.clip-grid-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.clip-grid-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.clip-grid-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.clip-grid-actions button {
+  padding: 8px 14px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.clip-grid-actions button:hover {
+  border-color: var(--muted);
+}
+
+.clip-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clip-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  padding: 0;
+  overflow: hidden;
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--text);
+  font: inherit;
+}
+
+.clip-frame:disabled {
+  cursor: default;
+}
+
+.clip-tile-sound .clip-frame {
+  border-color: var(--accent);
+}
+
+.clip-frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.clip-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 12px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  background: linear-gradient(160deg, #1f1f27, var(--panel));
+}
+
+.clip-badge,
+.clip-duration,
+.clip-sound {
+  position: absolute;
+  padding: 3px 7px;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 6px;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+.clip-badge {
+  top: 8px;
+  left: 8px;
+  font-weight: 600;
+}
+
+.clip-duration {
+  top: 8px;
+  right: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.clip-sound {
+  bottom: 8px;
+  left: 8px;
+  color: var(--muted);
+}
+
+.clip-tile-sound .clip-sound {
+  color: #fff;
+  background: var(--accent);
+}
+
+@media (max-width: 1000px) {
+  .clip-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
 @media (max-width: 520px) {
   .row {
     grid-template-columns: 1fr;
+  }
+
+  .clip-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
 }

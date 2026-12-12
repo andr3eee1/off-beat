@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { createJob } from "@/lib/api";
 import type { JobStatus } from "@/lib/types";
+import ClipGrid from "./ClipGrid";
 import JobProgress from "./JobProgress";
 
 const AUDIO_ACCEPT = ".mp3,.wav,audio/mpeg,audio/wav";
@@ -16,6 +17,7 @@ export default function UploadForm() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<JobStatus | null>(null);
+  const [result, setResult] = useState<JobStatus | null>(null);
 
   const canSubmit = audio !== null && media.length > 0 && !submitting;
 
@@ -25,6 +27,7 @@ export default function UploadForm() {
     setSubmitting(true);
     setError(null);
     setJob(null);
+    setResult(null);
     try {
       const created = await createJob({
         audio,
@@ -41,68 +44,71 @@ export default function UploadForm() {
   }
 
   return (
-    <form className="upload" onSubmit={onSubmit}>
-      <label className="field">
-        <span>Track (.mp3 / .wav)</span>
-        <input
-          type="file"
-          name="audio"
-          accept={AUDIO_ACCEPT}
-          required
-          onChange={(e) => setAudio(e.target.files?.[0] ?? null)}
-        />
-      </label>
+    <>
+      <form className="upload" onSubmit={onSubmit}>
+        <label className="field">
+          <span>Track (.mp3 / .wav)</span>
+          <input
+            type="file"
+            name="audio"
+            accept={AUDIO_ACCEPT}
+            required
+            onChange={(e) => setAudio(e.target.files?.[0] ?? null)}
+          />
+        </label>
 
-      <label className="field">
-        <span>Photos and clips</span>
-        <input
-          type="file"
-          name="media"
-          accept={MEDIA_ACCEPT}
-          multiple
-          required
-          onChange={(e) => setMedia(Array.from(e.target.files ?? []))}
-        />
-        {media.length > 0 && (
-          <small>
-            {media.length} file{media.length === 1 ? "" : "s"} selected
-          </small>
+        <label className="field">
+          <span>Photos and clips</span>
+          <input
+            type="file"
+            name="media"
+            accept={MEDIA_ACCEPT}
+            multiple
+            required
+            onChange={(e) => setMedia(Array.from(e.target.files ?? []))}
+          />
+          {media.length > 0 && (
+            <small>
+              {media.length} file{media.length === 1 ? "" : "s"} selected
+            </small>
+          )}
+        </label>
+
+        <div className="row">
+          <label className="field">
+            <span>Artist name</span>
+            <input
+              type="text"
+              name="artist_name"
+              value={artistName}
+              onChange={(e) => setArtistName(e.target.value)}
+              placeholder="Optional"
+            />
+          </label>
+          <label className="field">
+            <span>Track title</span>
+            <input
+              type="text"
+              name="track_title"
+              value={trackTitle}
+              onChange={(e) => setTrackTitle(e.target.value)}
+              placeholder="Optional"
+            />
+          </label>
+        </div>
+
+        <button type="submit" disabled={!canSubmit}>
+          {submitting ? "Uploading..." : "Make clips"}
+        </button>
+
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
         )}
-      </label>
-
-      <div className="row">
-        <label className="field">
-          <span>Artist name</span>
-          <input
-            type="text"
-            name="artist_name"
-            value={artistName}
-            onChange={(e) => setArtistName(e.target.value)}
-            placeholder="Optional"
-          />
-        </label>
-        <label className="field">
-          <span>Track title</span>
-          <input
-            type="text"
-            name="track_title"
-            value={trackTitle}
-            onChange={(e) => setTrackTitle(e.target.value)}
-            placeholder="Optional"
-          />
-        </label>
-      </div>
-
-      <button type="submit" disabled={!canSubmit}>
-        {submitting ? "Uploading..." : "Make clips"}
-      </button>
-
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {job && <JobProgress key={job.id} initial={job} />}
-    </form>
+        {job && <JobProgress key={job.id} initial={job} onUpdate={setResult} />}
+      </form>
+      {result?.status === "done" && <ClipGrid key={result.id} clips={result.clips} />}
+    </>
   );
 }
