@@ -1,56 +1,44 @@
 /* Landing page. Reuses the tokens from globals.css; the one loud element is
    the cut sheet in the hero, everything after it stays quiet. */
 
+/* Same frame as the studio (.studio in globals.css). */
 .page {
-  max-width: 1440px;
+  max-width: 1320px;
   margin: 0 auto;
-  padding: clamp(24px, 4vw, 48px) var(--gutter) 0;
+  padding: clamp(20px, 3vw, 36px) var(--gutter) 0;
 }
 
 /* ---------- Hero ---------- */
 
 .hero {
-  padding-bottom: clamp(56px, 8vw, 112px);
+  padding: clamp(40px, 6vw, 72px) 0 clamp(48px, 6vw, 80px);
+  border-top: 2px solid var(--line);
+  margin-top: 20px;
 }
 
 .heroTop {
   display: grid;
-  grid-template-columns: auto minmax(0, 34rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
   align-items: end;
   justify-content: space-between;
   gap: 24px 56px;
-}
-
-.wordmark {
-  margin: 0;
-  font-family: var(--display);
-  font-size: clamp(5rem, 15vw, 12.5rem);
-  font-weight: 900;
-  line-height: 0.8;
-  letter-spacing: -0.01em;
-  text-transform: uppercase;
-}
-
-/* The second word sits a little off the baseline: literally off beat. */
-.wordmarkOff {
-  display: inline-block;
-  transform: translateY(-0.12em);
 }
 
 .heroCopy {
   padding-bottom: 0.5rem;
 }
 
-.lede {
+.headline {
   margin: 0;
-  font-size: clamp(1.4rem, 2.2vw, 1.85rem);
-  font-weight: 600;
-  line-height: 1.2;
-  max-width: 24ch;
+  max-width: 14ch;
+  font-family: var(--display);
+  font-size: clamp(3rem, 6.5vw, 5.75rem);
+  font-weight: 900;
+  line-height: 0.9;
 }
 
 .sub {
-  margin: 16px 0 0;
+  margin: 0;
   color: var(--haze);
   max-width: 52ch;
 }
@@ -79,7 +67,7 @@
 /* ---------- Cut sheet ---------- */
 
 .sheet {
-  margin: clamp(40px, 6vw, 72px) 0 0;
+  margin: clamp(36px, 5vw, 56px) 0 0;
 }
 
 .lanes {
@@ -107,7 +95,7 @@
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: clip;
+  text-overflow: ellipsis;
 }
 
 .hook {
@@ -228,14 +216,14 @@
 /* ---------- Sections ---------- */
 
 .block {
-  padding: clamp(56px, 8vw, 104px) 0;
+  padding: clamp(48px, 6vw, 80px) 0;
   border-top: 2px solid var(--line);
 }
 
 .heading {
-  margin: 0 0 clamp(28px, 4vw, 48px);
+  margin: 0 0 clamp(24px, 3vw, 36px);
   font-family: var(--display);
-  font-size: clamp(2.5rem, 5.5vw, 4.5rem);
+  font-size: clamp(2.25rem, 4.5vw, 3.5rem);
   font-weight: 800;
   line-height: 0.95;
 }
@@ -302,8 +290,7 @@
   position: relative;
   aspect-ratio: 9 / 16;
   overflow: hidden;
-  border: 2px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--deep);
 }
 
@@ -387,19 +374,11 @@
 }
 
 /* What you take home */
-.getSplit {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
-  align-items: end;
-  gap: 48px 72px;
-}
-
 .gets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px 40px;
   margin: 0;
-}
-
-.gets div + div {
-  margin-top: 24px;
 }
 
 .gets dt {
@@ -410,42 +389,11 @@
 .gets dd {
   margin: 4px 0 0;
   color: var(--haze);
-  max-width: 44ch;
+  max-width: 38ch;
 }
 
-.calendar {
-  margin: 0;
-}
-
-.calGrid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.calHead {
-  color: var(--haze);
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-align: center;
-}
-
-.calDay {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  border: 2px solid var(--line);
-  border-radius: 8px;
-  color: var(--haze);
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.calPost {
-  background: var(--signal);
-  border-color: var(--signal);
-  color: var(--night);
-  font-weight: 700;
+.planFigure {
+  margin: clamp(32px, 4vw, 48px) 0 0;
 }
 
 /* Closing call to action */
@@ -455,7 +403,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 28px 48px;
-  padding: clamp(56px, 8vw, 104px) 0 clamp(72px, 10vw, 128px);
+  padding: clamp(48px, 6vw, 80px) 0 clamp(64px, 8vw, 104px);
   border-top: 2px solid var(--line);
 }
 
@@ -463,7 +411,7 @@
   margin: 0;
   max-width: 14ch;
   font-family: var(--display);
-  font-size: clamp(3rem, 8vw, 7rem);
+  font-size: clamp(2.75rem, 6vw, 5rem);
   font-weight: 900;
   line-height: 0.9;
 }
@@ -477,7 +425,7 @@
   .templates {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .getSplit {
+  .gets {
     grid-template-columns: 1fr;
   }
 }
