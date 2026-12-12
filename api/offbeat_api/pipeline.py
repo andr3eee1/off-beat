@@ -11,6 +11,7 @@ Settings (env):
 - STORAGE_DIR: where job folders go.
 - OFFBEAT_MAX_JOBS: jobs processed at the same time (default 1).
 - OFFBEAT_LYRICS: "0" skips Whisper (faster, but no lyric text in clips).
+- OFFBEAT_FACES: "0" skips keeping the artist's face in frame (see faces.py).
 - OFFBEAT_UV: path to the uv binary (default: `uv` on PATH).
 """
 
@@ -30,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
-from . import copywriting
+from . import copywriting, faces
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AUDIO_DIR = REPO_ROOT / "audio"
@@ -187,12 +188,16 @@ class Pipeline:
     def run(self, job: Job) -> None:
         try:
             self.set_stage(job, "analyzing")
+            # photos and videos are framed while the audio is analysed
+            framing = faces.start(job.media, job.dir / "framed")
             analysis_path = job.dir / "analysis.json"
             analysis = analyze_track(job.audio, analysis_path, self.ticker(job))
 
             self.set_stage(job, "rendering")
+            tick = self.ticker(job)
+            media = framing.result(tick)
             clips_dir = job.dir / "clips"
-            result = render_clips(analysis_path, job.audio, job.media, clips_dir, self.ticker(job))
+            result = render_clips(analysis_path, job.audio, media, clips_dir, tick)
             clips = self.collect_clips(job, result)
             if not clips:
                 errors = {c.get("error") for c in result.get("clips", []) if c.get("error")}
