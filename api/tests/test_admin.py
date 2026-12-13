@@ -38,7 +38,7 @@ class Stages:
         self.fail = False
         self.analyzed = 0
 
-    def analyze(self, audio, out, tick):
+    def analyze(self, audio, out, tick, lyrics):
         self.analyzed += 1
         (out.parent / "audio.log").write_text("".join(f"line {n}\n" for n in range(300)))
         self.reached.set()

@@ -228,6 +228,7 @@ def create_job(
     artist_name: Annotated[str | None, Form()] = None,
     track_title: Annotated[str | None, Form()] = None,
     poster: Annotated[UploadFile | None, File()] = None,
+    subtitles: Annotated[bool, Form()] = True,
 ) -> dict:
     if audio is None or not audio.filename:
         raise HTTPException(422, "audio file is required")
@@ -253,6 +254,7 @@ def create_job(
             artist_name=artist_name,
             track_title=track_title,
             poster=(poster.filename, poster.file) if poster else None,
+            subtitles=subtitles,
         )
         return runner().status(job)
 

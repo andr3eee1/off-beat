@@ -26,7 +26,7 @@ class Calls:
             self.release.wait(20)
             raise RuntimeError("old server is gone")
 
-    def analyze(self, audio, out, tick):
+    def analyze(self, audio, out, tick, lyrics):
         self.analyzed += 1
         self.maybe_hang("analyzing")
         return fake_analyze(audio, out, tick)
