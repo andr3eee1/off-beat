@@ -44,6 +44,25 @@ def test_photos_are_cropped_around_the_face(tmp_path):
     assert found.x + found.w / 2 < 0.95
 
 
+@pytest.mark.parametrize("size", [(1600, 900), (900, 1200), (500, 1500)])
+def test_a_photo_of_the_audience_is_shown_whole(tmp_path, monkeypatch, size):
+    width, height = size
+    image = np.full((height, width, 3), 90, np.uint8)
+    image[:, : width // 10] = image[:, -(width // 10) :] = (0, 0, 255)  # the far sides
+    path = write(tmp_path / "fans.png", image)
+    monkeypatch.setattr(faces, "audience", lambda *_: True)
+
+    found = framing.Found()
+    [out] = framing.frame_media([path], tmp_path / "framed", RedFinder, found=found)
+    assert found.subjects == {0: "other"}
+    framed = faces.read_image(out)
+    assert framed.shape == (faces.HEIGHT, faces.WIDTH, 3)
+    middle = framed[faces.HEIGHT // 2].astype(int)
+    shown = min(faces.WIDTH, round(width * faces.HEIGHT / height))
+    for x in (faces.WIDTH // 2 - shown // 2 + 10, faces.WIDTH // 2 + shown // 2 - 10):
+        assert middle[x][2] > 200 and middle[x][0] < 50
+
+
 def test_tags_name_the_uploads_and_their_views(tmp_path, monkeypatch):
     monkeypatch.setenv("OFFBEAT_FACES", "0")
     media = [tmp_path / "a.mp4", tmp_path / "b.mov", tmp_path / "c.png", tmp_path / "d.mp4"]

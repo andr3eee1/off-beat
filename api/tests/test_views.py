@@ -49,6 +49,12 @@ def test_every_member_gets_a_view_and_the_largest_leads():
     assert all(v.seen == [(0.0, 10.0)] for v in found)
 
 
+def test_a_video_of_the_audience_gets_no_views():
+    upload = band(*[[face(0.2, BOB), face(0.5, CAT, 0.15), face(0.85, DAN)]] * 40)
+    assert views.plan(upload, ANA) == []
+    assert views.plan(upload, BOB)
+
+
 def test_the_artist_leads_even_when_smaller():
     upload = band(*[[face(0.2, ANA), face(0.7, BOB, 0.15)]] * 40)
     assert shows(views.plan(upload, ANA)[0], 5, 0.2)

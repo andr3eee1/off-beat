@@ -1,6 +1,7 @@
 """Frame the uploads of a job for 9:16 while its audio is analysed.
 
-Photos are cropped so the artist's face is in the picture (faces.py). Videos stay
+Photos are cropped so the artist's face is in the picture (faces.py), and photos of
+the audience are shown whole, over a blurred copy. Videos stay
 whole, so render can play them in time with the song, and get one 9:16 view per band
 member next to them (views.py). `Framing.tags` tells render about both, in the shape
 of contracts/media_tags.schema.json.
@@ -83,7 +84,9 @@ def frame_media(
         if upload is None or stop.is_set():
             return
         try:
-            if faces.is_image(path):
+            if faces.is_image(path) and faces.audience(upload, artist):
+                result[i] = faces.whole_photo(path, out_dir / path.name)
+            elif faces.is_image(path):
                 track = faces.artist_track(upload, artist)
                 plan = faces.plan_crop(track, upload.width, upload.height) if track else None
                 if plan is not None:
@@ -106,7 +109,10 @@ def frame_media(
     with ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="faces") as pool:
         uploads = list(pool.map(carry(look), media))
         artist = faces.find_artist([u for u in uploads if u])
-        found.subjects.update({i: faces.subject(u, artist) for i, u in enumerate(uploads) if u})
+        for i, upload in enumerate(uploads):
+            if upload:
+                fans = faces.audience(upload, artist)
+                found.subjects[i] = "other" if fans else faces.subject(upload, artist)
         for i, upload in enumerate(uploads):
             if upload and not faces.is_image(media[i]):
                 try:
