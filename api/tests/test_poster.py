@@ -91,7 +91,9 @@ def test_poster_survives_a_restart(rendered, monkeypatch, tmp_path):
     path.write_text(json.dumps({**state, "status": "rendering", "clips": [], "files": {}}))
     wait_done(make_client(monkeypatch, tmp_path), job_id)
     main._runner.pool.shutdown()
-    assert rendered[1]["poster"] == rendered[0]["poster"]
+    # jobs of the tests before this one may still be rendering
+    posters = [c["poster"] for c in rendered if c["poster"] and tmp_path in c["poster"].parents]
+    assert len(posters) == 2 and posters[0] == posters[1]
 
     del state["poster"]  # a job from before posters
     path.write_text(json.dumps(state))

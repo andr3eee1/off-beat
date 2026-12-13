@@ -49,6 +49,7 @@ from .faces import (
     Stopped,
     Upload,
     allowed,
+    audience,
     crop_size,
     ffmpeg_bin,
     offsets,
@@ -362,7 +363,10 @@ def plan_view(name: str, member: Member, upload: Upload) -> tuple[View, bool] | 
 
 
 def plan(upload: Upload, artist: np.ndarray | None) -> list[View]:
-    """The views of a video, the lead first; none if the middle crop is fine."""
+    """The views of a video, the lead first; none if the middle crop is fine, or if
+    there is only the audience to see: render shows a video without views whole."""
+    if audience(upload, artist):
+        return []
     views = [plan_view(name, m, upload) for name, m in cast(upload, artist)]
     views = [v for v in views if v is not None]
     if len(views) == 1 and not views[0][1]:

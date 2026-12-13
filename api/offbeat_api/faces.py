@@ -50,6 +50,9 @@ VIDEO_SIDE = 640  # the same for video frames, where there are many to check
 MIN_SCORE = 0.8
 MIN_FACE = 0.03  # of the picture's shorter side; smaller ones are passers-by
 CROWD = 8  # faces; among more than this, two strangers easily look alike
+AUDIENCE = 3  # faces; this many people without the artist are the audience
+CROWD_TIME = 1 / 3  # share of a video; with crowds for this long it shows the audience,
+ALONE_TIME = 0.1  # if one person alone is there for no more than this
 BACKGROUND = 0.6  # faces smaller than this share of the largest one stand behind it
 MIN_FRAME = 0.09  # of the crop's width; nobody sees who a smaller face is
 SAME_PERSON = 0.363  # SFace's own cosine threshold
@@ -352,6 +355,24 @@ def subject(upload: Upload, artist: np.ndarray | None) -> str:
     return "artist" if any(float(p @ artist) >= SAME_PERSON for p in prints) else "other"
 
 
+def audience(upload: Upload, artist: np.ndarray | None) -> bool:
+    """Whether an upload shows the audience: several people, none of them the artist.
+
+    It is shown whole: a crop would zoom in on one fan. While nobody knows who the
+    artist is, a photo must be a crowd with nobody in front, and a video must show
+    crowds for much of the time and hardly ever one person alone, as it does a band.
+    """
+    shots = [shot for shot in upload.shots if shot.faces]
+    if not shots:
+        return False
+    counts = np.array([len(shot.faces) for shot in shots])
+    if artist is not None and subject(upload, artist) == "other":
+        return bool(np.median(counts) >= AUDIENCE)
+    if len(shots) == 1:
+        return bool(counts[0] > CROWD and not in_front(shots[0], upload))
+    return bool(np.mean(counts > CROWD) >= CROWD_TIME and np.mean(counts == 1) <= ALONE_TIME)
+
+
 # -- cropping --------------------------------------------------------------------
 
 
@@ -416,8 +437,31 @@ def crop_photo(path: Path, out: Path, left: float, top: float) -> Path:
     w, h = crop_size(width, height)
     left, top = round(left), round(top)
     image = image[top : top + h, left : left + w]
-    how = cv2.INTER_AREA if h > HEIGHT else cv2.INTER_CUBIC
-    image = cv2.resize(image, (WIDTH, HEIGHT), interpolation=how)
+    return write_photo(resize(image, WIDTH, HEIGHT), out)
+
+
+def whole_photo(path: Path, out: Path) -> Path:
+    """The whole photo in 9:16, over a blurred, darker copy, like render shows wide videos."""
+    image = read_image(path)
+    height, width = image.shape[:2]
+    w, h = crop_size(width, height)
+    left, top = (width - w) // 2, (height - h) // 2
+    small = resize(image[top : top + h, left : left + w], WIDTH // 8, HEIGHT // 8)
+    back = resize(cv2.GaussianBlur(small, (0, 0), 5), WIDTH, HEIGHT)
+    back = cv2.convertScaleAbs(back, alpha=0.75)
+    scale = min(WIDTH / width, HEIGHT / height)
+    w, h = max(1, round(width * scale)), max(1, round(height * scale))
+    left, top = (WIDTH - w) // 2, (HEIGHT - h) // 2
+    back[top : top + h, left : left + w] = resize(image, w, h)
+    return write_photo(back, out)
+
+
+def resize(image: np.ndarray, width: int, height: int) -> np.ndarray:
+    how = cv2.INTER_AREA if image.shape[0] > height else cv2.INTER_CUBIC
+    return cv2.resize(image, (width, height), interpolation=how)
+
+
+def write_photo(image: np.ndarray, out: Path) -> Path:
     ok, data = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 95])
     if not ok:
         raise RuntimeError(f"cannot write {out.name}")

@@ -122,6 +122,29 @@ def test_upload_without_the_artist_uses_its_largest_face():
     assert faces.artist_track(photo(face(0.3, person=BOB)), ANA)[0][1].x == 0.3
 
 
+def test_people_without_the_artist_are_the_audience():
+    fans = [face(x, person=BOB) for x in (0.2, 0.5, 0.8)]
+    assert faces.audience(photo(*fans), ANA)
+    assert not faces.audience(photo(*fans[:2]), ANA)
+    assert not faces.audience(photo(*fans, face(0.6, person=ANA)), ANA)
+    assert not faces.audience(photo(*fans), None)  # may be the band
+    assert not faces.audience(photo(), ANA)
+
+
+def test_a_crowd_is_the_audience_unless_someone_stands_in_front():
+    crowd = [face(0.05 + 0.1 * i, size=0.04) for i in range(9)]
+    assert faces.audience(photo(*crowd), None)
+    assert not faces.audience(photo(*crowd, face(0.5, size=0.2)), None)
+
+
+def test_a_video_of_crowds_is_the_audience_unless_someone_is_filmed_alone():
+    crowd = [face(0.05 + 0.1 * i, size=0.04) for i in range(9)] + [face(0.5, size=0.2)]
+    few = [face(x) for x in (0.2, 0.5, 0.8)]
+    assert faces.audience(video(*[crowd] * 10, *[few] * 10), None)
+    assert not faces.audience(video(*[crowd] * 10, *[few] * 10, *[few[:1]] * 5), None)
+    assert not faces.audience(video(*[crowd] * 4, *[few] * 16), None)
+
+
 def test_face_seen_only_for_a_moment_is_ignored():
     assert faces.artist_track(video([face(0.9)], *[[]] * 19), None) == []
     assert faces.artist_track(photo(), None) == []
