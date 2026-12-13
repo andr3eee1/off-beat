@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from offbeat_render.ffmpeg import Shot, render_clip
-from offbeat_render.timeline import ClipPlan, downbeats
+from offbeat_render.timeline import MIN_SHOT, ClipPlan, downbeats
 from offbeat_render.timeline import with_poster as poster_plan
 
 # (workdir for text files, font file or None) -> ffmpeg filter chain or None
@@ -33,13 +33,14 @@ class Clip:
     punches: dict[int, float] | None = None  # None: the default punch on every cut
     info: dict = field(default_factory=dict)  # extra summary fields
     poster: bool = False  # the last segment is the poster: no overlay or punch over it
+    min_shot: float = MIN_SHOT  # seconds: the shortest shot this template cuts to
 
 
 def with_poster(clip: Clip, analysis: dict) -> Clip:
     """`clip` ending on a poster that starts on a downbeat (see `timeline.with_poster`).
 
     A clip that would be nothing but the poster keeps no poster."""
-    plan = poster_plan(clip.plan, downbeats(analysis))
+    plan = poster_plan(clip.plan, downbeats(analysis), clip.min_shot)
     if len(plan.cuts) < 3:
         return clip
     info = {**clip.info, "poster_start": plan.cuts[-2]}

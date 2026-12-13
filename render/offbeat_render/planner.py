@@ -72,7 +72,7 @@ SLOTS = [
     (
         "02_photo_dump",
         "photo_dump",
-        {"target_len": 10.0, "beats_per_photo": 1},
+        {"target_len": 10.0},
         "start",
         ["chorus", "middle"],
     ),
@@ -86,7 +86,7 @@ SLOTS = [
     (
         "05_photo_dump",
         "photo_dump",
-        {"target_len": 15.0, "beats_per_photo": 2},
+        {"target_len": 15.0},
         "start",
         ["middle", "edges", "verse", "chorus"],
     ),
