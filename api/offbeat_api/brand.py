@@ -24,7 +24,7 @@ from typing import BinaryIO
 
 from . import brief as briefs
 from . import catalogue as catalogues
-from . import matching, pipeline, quote
+from . import joblog, matching, pipeline, quote
 from .catalogue import Catalogue, Track
 from .jobstore import MAX_ATTEMPTS as MAX_ATTEMPTS
 from .jobstore import Cancelled, JobStore, Tracked, feed, read_saved, saved
@@ -96,6 +96,8 @@ class Matches(JobStore):
         with self.lock:
             self.matches[match_id] = match
         self.save(match)
+        with joblog.about(match):
+            log.info("a %d s spot, %s an ad video", length, "with" if saved else "without")
         self.submit(match)
         return match
 
@@ -197,7 +199,7 @@ class Matches(JobStore):
             error = str(e) if known else "Something went wrong on our side, try again."
             with self.lock:
                 self.end(match, "failed", error)
-            log.warning("%s failed: %s", match.id, e, exc_info=not known)
+            log.warning("%s failed: %s", match.id, e, exc_info=not isinstance(e, Cancelled))
         self.save(match)
         feed.publish(self, match)
 
@@ -259,7 +261,7 @@ class Matches(JobStore):
                 failed.add(result["track_id"])
 
         with ThreadPoolExecutor(max_workers=CUT_WORKERS) as pool:
-            list(pool.map(safe, [r for r in results if not matching.is_blocked(r)]))
+            list(pool.map(joblog.carry(safe), [r for r in results if not matching.is_blocked(r)]))
         return failed
 
     # -- reading -------------------------------------------------------------

@@ -1,0 +1,70 @@
+{
+  "files": [
+    {
+      "name": "api.log",
+      "kind": "log",
+      "size_bytes": 2140,
+      "modified_at": "2026-12-13T11:41:53Z"
+    },
+    {
+      "name": "audio.log",
+      "kind": "log",
+      "size_bytes": 5310,
+      "modified_at": "2026-12-13T11:41:53Z"
+    },
+    {
+      "name": "render.log",
+      "kind": "log",
+      "size_bytes": 8120,
+      "modified_at": "2026-12-13T11:41:53Z"
+    },
+    {
+      "name": "analysis.json",
+      "kind": "output",
+      "size_bytes": 41200,
+      "modified_at": "2026-12-13T11:41:53Z"
+    },
+    {
+      "name": "audio.out",
+      "kind": "output",
+      "size_bytes": 310,
+      "modified_at": "2026-12-13T11:41:53Z"
+    },
+    {
+      "name": "media_tags.json",
+      "kind": "output",
+      "size_bytes": 920,
+      "modified_at": "2026-12-13T11:41:53Z"
+    },
+    {
+      "name": "render.out",
+      "kind": "output",
+      "size_bytes": 2650,
+      "modified_at": "2026-12-13T11:41:53Z"
+    },
+    {
+      "name": "job.json",
+      "kind": "record",
+      "size_bytes": 7400,
+      "modified_at": "2026-12-13T11:41:53Z"
+    },
+    {
+      "name": "framed/views/media_01.singer.mp4",
+      "kind": "media",
+      "size_bytes": 9120000,
+      "modified_at": "2026-12-13T11:41:53Z"
+    },
+    {
+      "name": "input/media_01.mp4",
+      "kind": "media",
+      "size_bytes": 24800000,
+      "modified_at": "2026-12-13T11:41:53Z"
+    },
+    {
+      "name": "input/track.mp3",
+      "kind": "media",
+      "size_bytes": 4100000,
+      "modified_at": "2026-12-13T11:41:53Z"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ flow before the real pipeline is wired in.
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import time
 from copy import deepcopy
@@ -44,6 +45,18 @@ TEMPLATE_HASHTAG = {
 }
 
 POST_TIMES = ["12:00", "18:30", "19:00", "21:00"]
+
+
+def clips_dir() -> Path:
+    default = Path(__file__).resolve().parents[1] / "mock-clips"
+    return Path(os.environ.get("MOCK_CLIPS_DIR") or default)
+
+
+def sample_files() -> list[Path]:
+    folder = clips_dir()
+    if not folder.is_dir():
+        return []
+    return sorted(p for p in folder.iterdir() if p.suffix.lower() == ".mp4")
 
 
 def now() -> float:

@@ -12,6 +12,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import joblog
+
 log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3  # a job that keeps taking the server down is given up
@@ -99,6 +101,8 @@ class JobStore:
     # -- running ---------------------------------------------------------------------
 
     def submit(self, job) -> None:
+        with joblog.about(job):
+            log.info("%s: waiting in the queue, attempt %d", job.id, job.attempt)
         self.pool.submit(self.start, job, job.attempt)
         feed.publish(self, job)
 
@@ -111,7 +115,11 @@ class JobStore:
             job.stage_started = time.monotonic()
             job.started_at = time.time()
         feed.publish(self, job)
-        self.run(job)
+        with joblog.about(job):
+            log.info("%s: started with %s", job.id, job.status)
+            self.run(job)
+            took = job.finished_at - job.started_at if job.finished_at and job.started_at else 0
+            log.info("%s: %s after %.1f s", job.id, job.status, took)
 
     def enter(self, job, stage: str, progress: int) -> None:
         """Move a running job to its next stage, or stop it if it was cancelled."""
@@ -121,6 +129,7 @@ class JobStore:
                 self.close_stage(job)
                 job.status = stage
                 job.stage_started = time.monotonic()
+                log.info("%s: %s started", job.id, stage)
             job.progress = max(job.progress, progress)
         self.save_state(job)
         feed.publish(self, job)
@@ -130,13 +139,14 @@ class JobStore:
             raise Cancelled
 
     def close_stage(self, job) -> None:
-        job.stage_sec[job.status] = time.monotonic() - job.stage_started
+        job.stage_sec[job.status] = seconds = time.monotonic() - job.stage_started
+        log.info("%s: %s took %.1f s", job.id, job.status, seconds)
 
     def end(self, job, status: str, error: str | None = None) -> None:
         """Set the last state of a job. Called with the lock held."""
         if job.running:
             self.close_stage(job)
-        job.status, job.error = status, error
+        job.status, job.error = status, joblog.hide(error) if error else None
         job.finished_at = time.time()
         if status == "done":
             job.progress = 100
@@ -152,9 +162,12 @@ class JobStore:
                 job.queued_at = time.time()
         self.save_state(job)
         if give_up:
+            with joblog.about(job):
+                log.warning("%s failed: %s", job.id, job.error)
             feed.publish(self, job)
             return
-        log.warning("%s: continuing after a restart, attempt %d", job.id, job.attempt)
+        with joblog.about(job):
+            log.warning("%s: continuing after a restart, attempt %d", job.id, job.attempt)
         self.submit(job)
 
     gave_up = "The server kept stopping during this job, send it again."
@@ -172,6 +185,9 @@ class JobStore:
             else:
                 job.interrupted = False
                 self.end(job, "failed", CANCELLED)
+        with joblog.about(job):
+            now = "when this stage ends" if job.running else "before it started"
+            log.warning("%s: cancelled by an admin, stops %s", job.id, now)
         self.save_state(job)
         feed.publish(self, job)
         return job
@@ -187,6 +203,8 @@ class JobStore:
             job.started_at = job.finished_at = None
             job.queued_at = time.time()
             self.forget_results(job)
+        with joblog.about(job):
+            log.warning("%s: an admin asked to try again", job.id)
         self.save_state(job)
         self.submit(job)
         return job

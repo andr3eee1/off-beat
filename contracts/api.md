@@ -110,6 +110,8 @@ Every `/admin/*` request needs a session of an `admin`: `401 no_session` without
 | `GET /admin/queue/stream` | Server-Sent Events, see below | |
 | `GET /admin/jobs?status=&q=&limit=&cursor=` | **jobs_page** | `422 invalid_input` |
 | `GET /admin/jobs/{id}` | **job_detail** | |
+| `GET /admin/jobs/{id}/output` | **job_output** | |
+| `GET /admin/jobs/{id}/output/{name}?tail=` | the file, see below | `422 invalid_input` |
 | `POST /admin/jobs/{id}/cancel` | **job** | `409 wrong_state` when it already ended |
 | `POST /admin/jobs/{id}/retry` | **job**, queued again with `attempt` one higher | `409 wrong_state` when it has not failed |
 | `DELETE /admin/jobs/{id}` | `204`, its files are deleted too | `409 wrong_state` while it is running: cancel it first |
@@ -128,6 +130,16 @@ Every `/admin/*` request needs a session of an `admin`: `401 no_session` without
 - `max_jobs` is for clip jobs. Brand matches run next to them, one at a time, so `running` can have one more.
 - A job that a restart interrupted is listed as `queued`, but it is not in the queue until someone opens it or it is cancelled and retried.
 
+**Job output:** what a job made and was given, to find out what went wrong.
+- `log`: `api.log` (what the API did for the job: stages with their times, warnings, errors with the traceback), `audio.log`, `render.log`, and `tracks/<track>/*.log` of a brand match. Jobs from before this have no `api.log`.
+- `output`: what the stages answered (`audio.out`, `render.out`), `analysis.json` and `media_tags.json`.
+- `record`: `job.json` or `match.json`, the job as it is saved.
+- `media`: the uploads (`input/*`, the `ad.*` of a brand match) and the 9:16 crops of each band member (`framed/views/*.mp4`).
+- A job that was tried again has the files of the later attempts in `attempt_2/...` and so on.
+- Put a `name` from the list in the address as it is, with its slashes. Any other name gives `404 not_found`.
+- `media` comes with its own type and supports `Range`, so a `<video>` can play and seek it. The rest is `text/plain`: all of it, or the last `tail` lines. At most 5 MB are sent, the end of the file, after a first line that starts with `[truncated`.
+- Keys, passwords and session cookies are replaced with `[hidden]`.
+
 **Stream:** first one `job` event for every job in the queue, then one whenever a job's status or progress changes, also when it ends. A `ping` comes every 15 seconds. A deleted job sends nothing.
 ```
 event: job
@@ -142,4 +154,5 @@ With `OFFBEAT_PIPELINE=mock` the API answers sections 8 to 10 from memory, start
 - `admin@offbeat.test` is an admin and `user@offbeat.test` is a user with a few jobs and a match. The password of both is `mock-password`. These only exist in the mock.
 - `MOCK-INVITE` is a free admin invite, and `MOCK-INVITE-KAI` only works for `kai@offbeat.test`.
 - Jobs and matches sent while logged in show up in `/account/jobs` and `/account/matches`, but not in the dashboard.
+- `output` of a made-up job has short logs and a sound. With sample clips (`MOCK_CLIPS_DIR`) there is a video too.
 - The queue always moves: three made-up jobs run one after the other, about 13 seconds each, and start over. Cancel, retry and delete work on them; a cancelled one stays out until you retry it.

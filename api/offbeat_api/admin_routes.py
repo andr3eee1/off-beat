@@ -6,11 +6,12 @@ import json
 from collections.abc import AsyncIterator, Callable
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
+from . import joboutput
 from .accounts import AdminError
 from .auth_routes import (
     Address,
@@ -25,6 +26,7 @@ from .auth_routes import (
 )
 from .jobstore import ENDED
 from .pipeline import REPO_ROOT
+from .streaming import stream_media
 
 PING_EVERY = 15.0  # seconds
 JOB_STATUSES = json.loads(
@@ -94,6 +96,30 @@ def get_jobs(
 @dashboard.get("/jobs/{job_id}")
 def get_job(job_id: str, server: Server) -> dict:
     return server.jobs.detail(job_id)
+
+
+@dashboard.get("/jobs/{job_id}/output")
+def get_outputs(job_id: str, server: Server) -> dict:
+    return {"files": joboutput.describe(server.jobs.outputs(job_id))}
+
+
+@dashboard.api_route("/jobs/{job_id}/output/{name:path}", methods=["GET", "HEAD"])
+def get_output(
+    job_id: str, name: str, request: Request, server: Server, tail: str = ""
+) -> Response:
+    output = next((o for o in server.jobs.outputs(job_id) if o.name == name), None)
+    if output is None:
+        raise AdminError(404, "not_found", "This job has no such file.")
+    if tail and not (tail.isdecimal() and 1 <= int(tail[:9]) and len(tail) < 9):
+        raise AdminError(422, "invalid_input", "tail must be a number of lines, from 1.")
+    try:
+        if output.kind == "media":
+            return stream_media(request, output.path, output.media_type)
+        text = joboutput.read_text(output.path, int(tail) if tail else None)
+    except OSError:  # deleted meanwhile
+        raise AdminError(404, "not_found", "This job has no such file.") from None
+    headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+    return PlainTextResponse(text, headers=headers)
 
 
 @dashboard.post("/jobs/{job_id}/cancel")

@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import faces, views
+from .joblog import carry
 
 log = logging.getLogger(__name__)
 
@@ -92,12 +93,12 @@ def frame_media(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="faces") as pool:
-        uploads = list(pool.map(look, media))
+        uploads = list(pool.map(carry(look), media))
         artist = faces.find_artist([u for u in uploads if u])
         found.subjects.update({i: faces.subject(u, artist) for i, u in enumerate(uploads) if u})
         # photos first: they are quick, so they are ready even if time runs out
         order = sorted(range(len(media)), key=lambda i: not faces.is_image(media[i]))
-        list(pool.map(crop, order))
+        list(pool.map(carry(crop), order))
     return result
 
 
@@ -113,7 +114,7 @@ class Framing:
             return
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="framing")
         self.future = pool.submit(
-            frame_media,
+            carry(frame_media),
             list(media),
             out_dir,
             result=self.ready,

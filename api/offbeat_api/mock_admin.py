@@ -11,15 +11,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
+import tempfile
 import threading
 from collections import Counter
 from collections.abc import AsyncIterator
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from argon2 import PasswordHasher
 
-from . import accounts, mock, mock_brand
+from . import accounts, joboutput, mock, mock_brand
 from .accounts import Accounts, AdminError, iso
 from .admin_jobs import clip_job
 from .auth_routes import Backend
@@ -75,6 +78,8 @@ def mock_accounts(shift: timedelta) -> Accounts:
 class MockJobs:
     def __init__(self) -> None:
         self.lock = threading.RLock()
+        self.made = tempfile.TemporaryDirectory(prefix="offbeat-mock-", ignore_cleanup_errors=True)
+        self.folder = Path(self.made.name)
         self.started = accounts.now()
         shift = self.started - MOCKS_WRITTEN
         self.base_stats: dict = load("stats", shift)
@@ -233,6 +238,33 @@ class MockJobs:
         has_logs = job["started_at"] and job["kind"] == "clips"
         logs = self.logs if has_logs else {"audio": [], "render": []}
         return {**job, "clips": clips, "log_tail": logs}
+
+    def outputs(self, job_id: str) -> list[joboutput.Output]:
+        """Made-up files, written in a temporary folder each time someone asks."""
+        job = self.detail(job_id)
+        folder = self.folder / job_id
+        (folder / "input").mkdir(parents=True, exist_ok=True)
+        times = {k: v for k, v in job["stage_sec"].items() if v is not None}
+        lines = [f"{job['created_at']} INFO jobstore: {job_id}: waiting in the queue, attempt 1"]
+        lines += [f"{job['started_at']} INFO jobstore: {k} took {v} s" for k, v in times.items()]
+        if job["error"]:
+            lines.append(f"{job['finished_at']} WARNING pipeline: {job_id} failed: {job['error']}")
+        record = "job.json" if job["kind"] == "clips" else "match.json"
+        hidden = ("clips", "log_tail")
+        state = {k: v for k, v in job.items() if k not in hidden}
+        files = {"api.log": "\n".join(lines), record: json.dumps(state, indent=1)}
+        for stage, log in job["log_tail"].items():
+            if log:
+                files[f"{stage}.log"] = "\n".join(log)
+                files[f"{stage}.out"] = json.dumps({"mock": True})
+        for name, text in files.items():
+            (folder / name).write_text(text + "\n", encoding="utf-8")
+        if job["kind"] == "clips":
+            shutil.copyfile(mock_brand.tone(6), folder / "input" / "track.wav")
+            if samples := mock.sample_files():
+                (folder / "framed" / "views").mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(samples[0], folder / "framed" / "views" / "media_01.singer.mp4")
+        return joboutput.find(folder)
 
     def cancel(self, job_id: str) -> dict:
         with self.lock:
