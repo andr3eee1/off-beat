@@ -30,6 +30,12 @@ Two questions per segment, in this order:
 - A close-up is never followed by the same member, not zoomed, in the same
   scene: that reads as a zoom in and straight back out. The whole frame
   follows instead.
+- In a take with member views, moments when no member is seen (the
+  audience, an empty stage; see `Take.band`) go last: footage off its own
+  moment comes from moments with the band in the picture when one fits, a
+  synced moment that shows mostly the audience gives way to other footage
+  when there is some, and photo_dump's screenshots come only from the band
+  when the video has such moments.
 - Still cards (a YouTube end screen, a title card; see footage.py) are never
   shown, not even at a synced video's own moment.
 
@@ -344,6 +350,16 @@ def pick_shots(
                 sung = song.sung(a, b)
                 if sung:
                     free = [m for m in pool if may_show_while_sung(m)]
+                # a synced moment that shows the audience, not the band, goes last
+                on_band = [
+                    m
+                    for m in in_time
+                    if not by_path[m].crowd(a - by_path[m].sync, b - by_path[m].sync)
+                ]
+                if in_time and not on_band and [m for m in free if m not in in_time]:
+                    in_time = []
+                else:
+                    in_time = on_band or in_time
                 if in_time and all(m == prev for m in in_time):
                     other = [m for m in free if m != prev and m not in in_time]
                     in_time = [] if other else in_time
@@ -378,8 +394,13 @@ def pick_shots(
                 if hot is not None:
                     ranges = overlap(ranges, hot)
                 avoid = take.scene(prior.offset) if prior else None
+                band = take.band()
                 found = None
-                if long or hot is not None or take.stills:
+                if band is not None:  # moments with the band in the picture first
+                    found = scene_offset(
+                        take, overlap(ranges, band), seconds, avoid, scenes_used, rng
+                    )
+                if found is None and (long or hot is not None or take.stills):
                     found = scene_offset(take, ranges, seconds, avoid, scenes_used, rng)
                 now = a - take.sync if a is not None and take.sync is not None else None
                 room = take.length - seconds
@@ -426,21 +447,25 @@ def key_moments(take: Take, song: Song, n: int) -> list[Shot]:
     A synced take gives its own moment of the hook, choruses and drops; any other
     take its scenes. Each frame is the middle of a piece of one scene at least
     `KEY_MIN` long, so never at a camera cut, and never on a still card; the
-    pieces are spread over the take. They alternate between the artist (the
+    pieces are spread over the take. A take with member views gives only
+    moments when a member is seen, while it has any. They alternate between the artist (the
     lead's view, when the lead is in frame) and the whole frame.
     """
     length = take.length or 0.0
     if n <= 0 or length <= 0:
         return []
-    ranges = [(0.0, length)]
+    scenes = take.scenes() or [(0.0, length)]
+    band = take.band()
     hot = hot_parts(take, song)
-    if hot:
-        ranges = hot
-    pieces = [
-        (a, b)
-        for a, b in take.live(overlap(ranges, take.scenes() or [(0.0, length)]))
-        if b - a >= KEY_MIN
-    ]
+    whole = [(0.0, length)]
+    choices = [hot or whole]
+    if band is not None:  # the band in the picture: at the key moments, else anywhere
+        choices = [overlap(hot or whole, band), overlap(whole, band), hot or whole]
+    pieces: list[tuple[float, float]] = []
+    for ranges in choices:
+        pieces = [(a, b) for a, b in take.live(overlap(ranges, scenes)) if b - a >= KEY_MIN]
+        if pieces:
+            break
     if not pieces:
         return []
     if len(pieces) > n:  # spread over the take

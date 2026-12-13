@@ -82,6 +82,34 @@ class Take:
         """Views whose member is in frame from `a` to `b`, the lead first."""
         return [v for v in self.views if v.visible(a, b)]
 
+    def band(self) -> list[tuple[float, float]] | None:
+        """When some band member is in the picture, as sorted, merged (start, end).
+
+        None when render cannot tell: a take without views. Everything outside
+        these ranges shows nobody from the band (the audience, the stage, a crowd).
+        """
+        if not self.views:
+            return None
+        end = self.length or float("inf")
+        if any(v.seen is None for v in self.views):
+            return [(0.0, end)]
+        merged: list[list[float]] = []
+        for a, b in sorted(r for v in self.views for r in v.seen or ()):
+            a, b = max(0.0, a - SEEN_SLACK), min(end, b + SEEN_SLACK)
+            if merged and a <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], b)
+            elif b > a:
+                merged.append([a, b])
+        return [(a, b) for a, b in merged]
+
+    def crowd(self, a: float, b: float) -> bool:
+        """Nobody from the band is in the picture for most of `a` to `b`."""
+        band = self.band()
+        if band is None or b <= a:
+            return False
+        shown = sum(max(0.0, min(b, d) - max(a, c)) for c, d in band)
+        return shown < (b - a) / 2
+
     def scene(self, t: float) -> tuple[float, float]:
         """(start, end) of the scene playing at `t`; the last one ends at infinity."""
         i = bisect_right(self.cuts, t)

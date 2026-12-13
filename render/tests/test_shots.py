@@ -249,3 +249,56 @@ def test_without_videos_there_are_no_key_shots():
     from offbeat_render.shots import key_shots
 
     assert key_shots([], Song(hot=[(0.0, 10.0)])) == []
+
+
+def _stage_and_crowd(**kw) -> Take:
+    """A 60 s take with 6 scenes of 10 s: the band is seen only in 10-20 s and 40-50 s."""
+    seen = ((10.0, 20.0), (40.0, 50.0))
+    return take(
+        ARTIST,
+        length=60.0,
+        aspect=16 / 9,
+        cuts=[10.0, 20.0, 30.0, 40.0, 50.0],
+        views=[View("singer", Path("singer.mp4"), seen), View("bass", Path("bass.mp4"), seen)],
+        **kw,
+    )
+
+
+def _on_band(s: Shot, seconds: float = 0.0) -> bool:
+    return (
+        10.0 <= s.offset
+        and s.offset + seconds <= 20.0
+        or (40.0 <= s.offset and s.offset + seconds <= 50.0)
+    )
+
+
+def test_key_moments_come_from_when_the_band_is_seen():
+    from offbeat_render.shots import key_moments
+
+    shots = key_moments(_stage_and_crowd(), Song(), 8)
+    assert shots and all(_on_band(s) for s in shots)
+    # a synced take whose hot part is the audience: the band elsewhere instead
+    synced = _stage_and_crowd(sync=0.0)
+    shots = key_moments(synced, Song(hot=[(20.0, 40.0)]), 8)
+    assert shots and all(_on_band(s) for s in shots)
+    # nobody seen anywhere: the take is still used
+    empty = take(ARTIST, length=60.0, views=[View("singer", Path("singer.mp4"), ())])
+    assert key_moments(empty, Song(), 4)
+
+
+def test_footage_off_its_moment_shows_the_band():
+    reqs = [ClipRequest(f"c{i}", "base", SEG, None) for i in range(6)]
+    got = pick_shots(reqs, [], [_stage_and_crowd()], Song())
+    shots = [s for row in got.values() for s in row]
+    assert shots and all(_on_band(s, 2.0) for s in shots)
+
+
+def test_a_synced_moment_of_the_audience_gives_way_to_other_footage():
+    crowd = _stage_and_crowd(sync=0.0)
+    other = take(OTHER, length=30.0)
+    # 22-30 s of the song is the audience in the synced take
+    got = pick_shots(clip(start=22.0), [], [crowd, other], Song())["c"]
+    assert all(s.take == OTHER or _on_band(s, 2.0) for s in got)
+    # while it is the only footage, it still plays its own moment
+    got = pick_shots(clip(start=22.0), [], [crowd], Song())["c"]
+    assert [s.offset for s in got] == [22.0, 24.0, 26.0, 28.0]

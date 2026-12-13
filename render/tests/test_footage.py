@@ -104,3 +104,22 @@ def test_an_end_screen_is_found_as_a_still_card(tmp_path):
     ((start, end),) = take.stills
     assert abs(start - 9.0) < 0.1 and abs(end - 13.0) < 0.1
     assert take.live([(0.0, take.length)]) == [(0.0, start)]
+
+
+def test_band_is_when_some_member_is_seen():
+    from offbeat_render.footage import Take
+
+    assert Take(Path("a.mp4"), length=60.0).band() is None  # no views: render cannot tell
+    t = Take(
+        Path("a.mp4"),
+        length=60.0,
+        views=[
+            View("singer", Path("s.mp4"), ((0.0, 10.0), (30.0, 40.0))),
+            View("bass", Path("b.mp4"), ((9.0, 20.0),)),
+        ],
+    )
+    assert t.band() == [(0.0, 20.25), (29.75, 40.25)]
+    assert t.crowd(22.0, 28.0) and t.crowd(45.0, 50.0)
+    assert not t.crowd(5.0, 15.0) and not t.crowd(18.0, 21.0)
+    whole = Take(Path("a.mp4"), length=60.0, views=[View("singer", Path("s.mp4"))])
+    assert whole.band() == [(0.0, 60.0)] and not whole.crowd(45.0, 50.0)
