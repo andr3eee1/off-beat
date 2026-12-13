@@ -107,3 +107,21 @@ def test_a_real_job_with_member_views_and_photos_ends_on_the_poster(
         path = Path(clip["path"])
         last = probe(path)["frames"] - 1
         assert _magenta(path, last) and _magenta(path, last - 30)
+
+
+def test_no_subtitles_plans_the_job_without_lyrics(assets, tmp_path, monkeypatch):
+    import offbeat_render.__main__ as cli
+
+    seen = {}
+
+    def fake_batch(analysis, *args, **kwargs):
+        seen["analysis"] = analysis
+        return {"clips": [], "rendered": 0, "failed": 0, "render_sec": 0.0}
+
+    monkeypatch.setattr(cli, "render_batch", fake_batch)
+    argv = [str(assets / f) for f in ("analysis.json", "track.wav", "photo.png")]
+    lyrics = json.loads((assets / "analysis.json").read_text()).get("lyrics")
+    assert main([*argv, "-o", str(tmp_path), "--batch"]) == 0
+    assert seen["analysis"].get("lyrics") == lyrics
+    assert main([*argv, "-o", str(tmp_path), "--batch", "--no-subtitles"]) == 0
+    assert seen["analysis"]["lyrics"] == []

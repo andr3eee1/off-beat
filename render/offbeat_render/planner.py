@@ -9,8 +9,10 @@ the hook. Base clips fill up to `count`, each on a bar nobody else uses.
 
 Lyric templates (karaoke, pov_lyrics) go where the most lyric lines are sung
 that no other lyric clip shows yet, so they never sit where nobody sings. A
-karaoke clip with fewer than `MIN_LYRIC_LINES` lines anywhere becomes a
-photo_dump instead; a POV clip still works without lyrics (its POV caption).
+karaoke clip with fewer than `MIN_LYRIC_LINES` lines anywhere (no lyrics, or
+subtitles turned off) becomes a base clip on a chorus or verse no other clip
+starts on: the job already has two photo_dumps, so that adds the most variety.
+A POV clip still works without lyrics (its POV caption).
 """
 
 from __future__ import annotations
@@ -92,11 +94,11 @@ SLOTS = [
 # what a karaoke slot becomes when the track has too few lyrics
 NO_LYRICS = {
     "karaoke": (
-        "07_photo_dump",
-        "photo_dump",
-        {"target_len": 12.0, "beats_per_photo": 2},
+        "07_base",
+        "base",
+        {"target_len": 12.0, "bars_per_cut": 2},
         "start",
-        ["chorus", "middle", "verse"],
+        ["chorus", "verse", "middle"],
     )
 }
 

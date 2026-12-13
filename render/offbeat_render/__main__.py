@@ -41,6 +41,12 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="image every clip ends on (release artwork, tour poster), from a downbeat",
     )
+    p.add_argument(
+        "--no-subtitles",
+        action="store_true",
+        help="no lyric text in any clip, even if the analysis has lyrics; "
+        "POV and behind-the-scenes captions stay",
+    )
     p.add_argument("--template", choices=sorted(registry()), default="base", help="clip template")
     p.add_argument("--start", type=float, help="clip start in seconds (snaps to a downbeat)")
     p.add_argument("--length", type=float, default=12.0, help="target length in seconds")
@@ -63,6 +69,10 @@ def main(argv: list[str] | None = None) -> int:
         if not f.is_file():
             p.error(f"file not found: {f}")
     analysis = json.loads(args.analysis.read_text())
+    if args.no_subtitles:
+        # the clips are planned as for a track without lyrics: no lyric text,
+        # and the karaoke slot becomes another kind of clip
+        analysis = {**analysis, "lyrics": []}
     tags = json.loads(args.media_tags.read_text()) if args.media_tags else None
     tags_dir = args.media_tags.parent if args.media_tags else None
 
