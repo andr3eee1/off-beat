@@ -28,7 +28,12 @@ the built-in fallback copy is used.
 
 Other settings come from the environment or `.env`: `STORAGE_DIR`,
 `OFFBEAT_LYRICS=0` (skip Whisper, faster), `OFFBEAT_FACES=0` (plain centre crop),
-`OFFBEAT_MAX_JOBS`, `OFFBEAT_LLM=0`.
+`OFFBEAT_MAX_JOBS`, `OFFBEAT_LLM=0`, `OFFBEAT_FRAMING_WAIT`.
+
+`OFFBEAT_FRAMING_WAIT` is how many seconds a job with videos waits for the close-ups of the band
+members once the audio is analysed (30 by default). On a slow server that can be too short: the
+clips then have no close-ups, and the job's `api.log` says "member close-ups skipped". Set it to
+300 there.
 
 Making clips and brand matches needs an account. Make one before the demo, an admin has no
 limit on how many jobs run (a user has 2 at a time):

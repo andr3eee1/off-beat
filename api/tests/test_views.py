@@ -1,6 +1,9 @@
 """Views of the band members, with made-up faces and red squares for faces."""
 
 import shutil
+import subprocess
+import threading
+import time
 
 import numpy as np
 import pytest
@@ -233,8 +236,6 @@ def test_view_keeps_time_when_the_picture_starts_late(tmp_path):
 
 @needs_ffmpeg
 def test_stop_ends_a_running_encode(tmp_path):
-    import threading
-
     src = video(tmp_path / "a.mp4", [540] * 300)
     stop = threading.Event()
     stop.set()
@@ -246,3 +247,33 @@ def test_stop_ends_a_running_encode(tmp_path):
             stop,
         )
     assert plans
+
+
+@needs_ffmpeg
+def test_stopped_in_the_middle_leaves_only_files_that_play(tmp_path):
+    small = video(tmp_path / "small.mp4", [540] * 60)
+    big = tmp_path / "big.mp4"
+    make = ["-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30:duration=120"]
+    subprocess.run(["ffmpeg", "-v", "error", *make, "-preset", "ultrafast", str(big)], check=True)
+    plans = views.plan(band(*[[face(0.2, ANA), face(0.8, BOB)]] * 40, size=(640, 360)), None)
+    folder = tmp_path / "views"
+    views.write(small, plans, folder, 640, 360)
+
+    stop = threading.Event()
+    halfway = []
+
+    def stop_halfway():
+        while not any(p.stat().st_size > 1000 for p in folder.glob("big.*")):
+            time.sleep(0.01)
+        halfway.extend(p.name for p in folder.glob("big.*"))
+        stop.set()
+
+    watcher = threading.Thread(target=stop_halfway)
+    watcher.start()
+    with pytest.raises(faces.Stopped):
+        views.write(big, plans, folder, 1920, 1080, stop)
+    watcher.join()
+    assert halfway and not any(name.endswith(".mp4") for name in halfway)
+    left = sorted(folder.iterdir())
+    assert [p.name for p in left] == ["small.member_2.mp4", "small.singer.mp4"]
+    assert all(length(p) > 1 for p in left)

@@ -7,6 +7,7 @@ from pathlib import Path
 import cv2
 import jsonschema
 import numpy as np
+import pytest
 from offbeat_api import faces, framing, mock, views
 from offbeat_api.faces import Face, Shot, Upload
 from red import RedFinder, picture
@@ -82,7 +83,30 @@ def test_failure_and_off_switch_keep_the_originals(tmp_path, monkeypatch):
     assert framing.start(media, tmp_path).future is None
 
 
-def test_timeout_keeps_what_is_ready_and_starts_nothing_new(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("value", "videos", "photos"),
+    [(None, 30, 30), ("", 30, 30), ("240", 240, 30), ("5", 5, 5), ("x", 30, 30), ("-1", 30, 30)],
+)
+def test_the_wait_is_a_setting(monkeypatch, value, videos, photos):
+    monkeypatch.delenv("OFFBEAT_FRAMING_WAIT", raising=False)
+    if value is not None:
+        monkeypatch.setenv("OFFBEAT_FRAMING_WAIT", value)
+    assert framing.wait_setting([Path("a.jpg"), Path("b.mp4")]) == videos
+    assert framing.wait_setting([Path("a.jpg"), Path("b.png")]) == photos
+
+
+def test_timeout_before_the_faces_are_found(tmp_path, monkeypatch, caplog):
+    def scan(path, finder, stop):
+        assert stop.wait(5)
+        raise faces.Stopped
+
+    monkeypatch.setattr(faces, "Finder", RedFinder)
+    monkeypatch.setattr(faces, "scan", scan)
+    assert framing.start([Path("a.mp4")], tmp_path).result(wait=0.2) == [Path("a.mp4")]
+    assert "1 videos not searched for faces yet" in caplog.text
+
+
+def test_timeout_keeps_what_is_ready_and_starts_nothing_new(tmp_path, monkeypatch, caplog):
     media = [Path("slow.mp4"), Path("later.mp4"), Path("quick.jpg")]
     begun = []
 
@@ -103,4 +127,6 @@ def test_timeout_keeps_what_is_ready_and_starts_nothing_new(tmp_path, monkeypatc
     framed.future.result()
     assert time.monotonic() - began < 2
     assert begun == ["slow.mp4"]
+    [line] = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert "member close-ups skipped: framing stopped after 0.3 s (2 views unfinished)" in line
     assert all("views" not in entry for entry in framed.tags(ready, tmp_path)["media"].values())
