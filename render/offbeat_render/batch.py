@@ -5,7 +5,9 @@
    loaded as takes with their member views and scenes (footage.py), and placed
    in the song from their sound (sync.py). All of it runs on the pool.
 3. Pick every clip's shots together, so usage is balanced over the job (shots.py).
-   photo_dump's video shots become stills, grabbed once per job on the pool.
+   photo_dump also shows screenshots of the song's key moments (hook, choruses,
+   drops) from the videos, on the artist or the whole frame (`key_shots`), and
+   any video shot it still picks becomes a still. All grabbed once per job on the pool.
    With a poster, each clip's last segment is the poster instead (never a shot).
 4. Render the clips at the same time. ffmpeg does the work in its own process,
    so a thread pool keeps every core busy; each ffmpeg gets `cpu_count / workers` (rounded up)
@@ -27,7 +29,7 @@ from pathlib import Path
 from offbeat_render import footage, templates
 from offbeat_render.ffmpeg import Shot, compose_poster, ffmpeg_exe, grab_still
 from offbeat_render.planner import ClipJob, default_jobs, plan_job
-from offbeat_render.shots import ClipRequest, Song, pick_shots, stills
+from offbeat_render.shots import STILLS, ClipRequest, Song, key_shots, pick_shots, stills
 from offbeat_render.sync import Locator
 from offbeat_render.timeline import HEIGHT, WIDTH
 
@@ -137,8 +139,18 @@ def render_jobs(
             )
             for name, c in clips.items()
         ]
-        shots = pick_shots(requests, photos, takes, Song.from_analysis(analysis))
+        song = Song.from_analysis(analysis)
         grabbed = itertools.count()
+        key = []
+        if any(c.template in STILLS for c in clips.values()):
+            # screenshots of the song's key moments join photo_dump's photos
+            key = list(
+                pool.map(
+                    lambda s: grab_still(s, Path(tmp) / f"key{next(grabbed):03d}.jpg"),
+                    key_shots(takes, song),
+                )
+            )
+        shots = pick_shots(requests, photos, takes, song, key_stills=key)
         shots = stills(
             shots,
             {name: c.template for name, c in clips.items()},

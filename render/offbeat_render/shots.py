@@ -15,7 +15,9 @@ Two questions per segment, in this order:
 - Otherwise each segment takes the upload used least so far across the whole
   job (ties at random, seeded with the clip name so a re-render is the same),
   and every clip opens on different footage while there is enough of it.
-- photo_dump shows photos; the other templates show videos and end on one
+- photo_dump shows the photos and screenshots of the song's key moments
+  (`key_shots`: the hook, choruses and drops of the videos, on the artist or
+  the whole frame); the other templates show videos and end on one
   photo, so photos never interrupt footage. A clip that ends on the poster
   (`ClipRequest.poster`) is picked without its poster segment and has no
   closing photo: the poster replaces it. photo_dump never shows moving
@@ -48,6 +50,7 @@ close (another member, else a close-up) and wide when it was wide.
 
 from __future__ import annotations
 
+import itertools
 import random
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
@@ -70,6 +73,9 @@ GROUP = {  # how the whole band is shown, in turn
 }
 DEFAULT_GROUP = [FIT]
 CLOSE_UP = 1.4
+DROP_SPAN = 4.0  # seconds after a drop that count as one of the song's key moments
+KEY_STILLS = 8  # screenshots of key moments per job, added to photo_dump's photos
+KEY_MIN = 1.0  # seconds: a key moment's piece of one scene must last this long
 
 
 @dataclass
@@ -90,6 +96,7 @@ class Song:
         hook = analysis.get("hook") or None
         if hook:
             hot.append((float(hook["start"]), float(hook["end"])))
+        hot += [(float(d), float(d) + DROP_SPAN) for d in analysis.get("drops") or []]
         return cls(vocals=vocals, hot=sorted(hot))
 
     def sung(self, a: float, b: float) -> bool:
@@ -271,11 +278,17 @@ def on_member(shot: Shot) -> bool:
 
 
 def _pool(
-    template: str, k: int, segments: int, photos: list[Path], videos: list[Path], poster: bool
+    template: str,
+    k: int,
+    segments: int,
+    photos: list[Path],
+    videos: list[Path],
+    poster: bool,
+    dump: list[Path] | None = None,
 ):
     """Files segment `k` of `segments` may show (see the module docstring)."""
     if template in PHOTOS_FIRST:
-        return photos or videos
+        return dump or photos or videos
     if photos and not poster and segments > 1 and k == segments - 1:
         return photos
     return videos or photos
@@ -287,12 +300,17 @@ def pick_shots(
     takes: Sequence[Take],
     song: Song | None = None,
     fps: int = FPS,
+    key_stills: Sequence[Path] = (),
 ) -> dict[str, list[Shot]]:
-    """One shot per segment for each clip, by clip name. Clips pick in the order given."""
+    """One shot per segment for each clip, by clip name. Clips pick in the order given.
+
+    photo_dump draws from the photos and the `key_stills` (see `key_moments`) together.
+    """
     photos = [Path(p) for p in photos]
+    dump = photos + [Path(p) for p in key_stills]
     by_path = {t.path: t for t in takes}
     videos = list(by_path)
-    media = photos + videos
+    media = dump + videos
     if not media:
         return {}
     song = song or Song()
@@ -313,7 +331,7 @@ def pick_shots(
         n = len(clip.segment_frames)
         for k, frames in enumerate(clip.segment_frames):
             seconds = frames / fps
-            pool = _pool(clip.template, k, n, photos, videos, clip.poster)
+            pool = _pool(clip.template, k, n, photos, videos, clip.poster, dump)
             prev = shots[-1].take if shots else None
             in_time: list[Path] = []
             sung = False
@@ -400,6 +418,51 @@ def pick_shots(
             shots.append(shot)
         picked[clip.name] = shots
     return picked
+
+
+def key_moments(take: Take, song: Song, n: int) -> list[Shot]:
+    """Up to `n` frames of `take` at the song's key moments, for screenshots.
+
+    A synced take gives its own moment of the hook, choruses and drops; any other
+    take its scenes. Each frame is the middle of a piece of one scene at least
+    `KEY_MIN` long, so never at a camera cut, and never on a still card; the
+    pieces are spread over the take. They alternate between the artist (the
+    lead's view, when the lead is in frame) and the whole frame.
+    """
+    length = take.length or 0.0
+    if n <= 0 or length <= 0:
+        return []
+    ranges = [(0.0, length)]
+    hot = hot_parts(take, song)
+    if hot:
+        ranges = hot
+    pieces = [
+        (a, b)
+        for a, b in take.live(overlap(ranges, take.scenes() or [(0.0, length)]))
+        if b - a >= KEY_MIN
+    ]
+    if not pieces:
+        return []
+    if len(pieces) > n:  # spread over the take
+        pieces = [pieces[round(i * (len(pieces) - 1) / max(1, n - 1))] for i in range(n)]
+    shots = []
+    for k, (a, b) in enumerate(pieces):
+        t = round((a + b) / 2, 3)
+        lead = take.visible(t, t + 0.2)[:1]
+        if k % 2 == 0 and lead and lead[0] == take.views[0]:
+            shots.append(_view_shot(take, lead[0], t))
+        else:
+            shots.append(Shot(take.path, t, FIT if take.wide else FILL))
+    return shots
+
+
+def key_shots(takes: Sequence[Take], song: Song, count: int = KEY_STILLS) -> list[Shot]:
+    """`count` key-moment frames over all `takes`, shared out in turn, for screenshots."""
+    per = [key_moments(t, song, count) for t in takes]
+    out: list[Shot] = []
+    for row in itertools.zip_longest(*per):
+        out += [s for s in row if s is not None]
+    return list(dict.fromkeys(out))[:count]
 
 
 def stills(
