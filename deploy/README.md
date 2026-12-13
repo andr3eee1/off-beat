@@ -141,3 +141,17 @@ A nightly backup, kept for 14 days (add with `sudo crontab -e`):
 ```
 15 3 * * * mkdir -p /var/backups/offbeat && sudo -u postgres pg_dump -Fc offbeat > /var/backups/offbeat/offbeat-$(date +\%F).dump && find /var/backups/offbeat -name '*.dump' -mtime +14 -delete
 ```
+
+## Demo ad for SyncScout
+
+SyncScout syncs the matched song to the brand's ad. For the demo, make a sample ad for an
+invented brand ("DEMO LAGER"), with no footage we would need rights for:
+
+```bash
+deploy/demo-ad.sh demo-ad.mp4      # needs ffmpeg and a system font (fonts-dejavu-core)
+```
+
+It is 30 s, 1920x1080, with scene cuts at 6, 12 and 18 s; the one at 18 s (dark sea to the
+bright logo) is the biggest, so the drop of the matched song lands on the logo reveal.
+Upload it under **3 Ad video** in the Brand match tab. Make it on the demo machine; media files
+are never committed.
