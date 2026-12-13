@@ -33,6 +33,7 @@ export default function Studio() {
   const [submitting, setSubmitting] = useState(false);
   const [extracting, setExtracting] = useState(false);
   const [videoAsFootage, setVideoAsFootage] = useState(true);
+  const [subtitles, setSubtitles] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<JobStatus | null>(null);
   const [latest, setLatest] = useState<JobStatus | null>(null);
@@ -84,6 +85,7 @@ export default function Studio() {
         artistName: artistName.trim() || undefined,
         trackTitle: trackTitle.trim() || undefined,
         poster: poster[0],
+        subtitles,
       });
       setLatest(null);
       setView("clips");
@@ -150,6 +152,7 @@ export default function Studio() {
             <span>
               {footage.length} photo{footage.length === 1 ? "" : "s"} and clip{footage.length === 1 ? "" : "s"}
               {poster.length > 0 && ", ending on your poster"}
+              {!subtitles && ", no subtitles"}
             </span>
           </p>
           <JobProgress key={job.id} initial={job} onUpdate={setLatest} />
@@ -214,6 +217,30 @@ export default function Studio() {
             <StepMark n={4} />
             <span className="drop-title">Details</span>
           </p>
+          <div className="switch-row">
+            <button
+              type="button"
+              role="switch"
+              id="subtitles-switch"
+              className="switch"
+              aria-checked={subtitles}
+              aria-describedby="subtitles-hint"
+              onClick={() => setSubtitles((on) => !on)}
+            >
+              <span className="switch-track" aria-hidden="true">
+                <span className="switch-thumb" />
+              </span>
+              <span className="switch-label">Subtitles</span>
+              <span className="switch-state" aria-hidden="true">
+                {subtitles ? "On" : "Off"}
+              </span>
+            </button>
+            <p id="subtitles-hint" className="switch-hint">
+              {subtitles
+                ? "The lyrics show on the clips that use them."
+                : "No lyrics on any clip, and the job is faster. Karaoke clips become photo dumps."}
+            </p>
+          </div>
           <div className="upload-row">
             <label className="field">
               <span>Artist name</span>
