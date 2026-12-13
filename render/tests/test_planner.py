@@ -99,9 +99,15 @@ def test_lyric_clips_go_where_the_lyrics_are():
         assert _lines(plan_job(jobs[name], LIVE).plan, LIVE) >= 2, name
 
 
-def test_karaoke_without_lyrics_becomes_a_photo_dump():
-    analysis = {**LIVE, "lyrics": LIVE["lyrics"][:1]}
-    jobs = {j.name: j for j in default_jobs(analysis)}
-    assert "07_karaoke" not in jobs
-    assert jobs["07_photo_dump"].template == "photo_dump"
-    assert len(jobs) >= MIN_CLIPS
+def test_karaoke_without_lyrics_becomes_a_base_clip_not_a_third_photo_dump():
+    for lyrics in (LIVE["lyrics"][:1], []):
+        analysis = {**LIVE, "lyrics": lyrics}
+        jobs = {j.name: j for j in default_jobs(analysis)}
+        assert "07_karaoke" not in jobs
+        assert jobs["07_base"].template == "base"
+        assert len(jobs) >= MIN_CLIPS
+        templates = [j.template for j in jobs.values()]
+        assert templates.count("photo_dump") == 2
+        assert {"pov_lyrics", "drop_transition", "behind_the_scenes", "base"} <= set(templates)
+        starts = [plan_job(j, analysis).plan.start for j in jobs.values()]
+        assert len(set(starts)) == len(starts)
