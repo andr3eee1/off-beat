@@ -20,6 +20,8 @@ export interface CreateJobInput {
   trackTitle?: string;
   // Optional release artwork or tour poster every clip ends on.
   poster?: File;
+  // Lyrics on the clips (contracts/api.md, POST /jobs). Default on.
+  subtitles?: boolean;
 }
 
 export async function createJob(input: CreateJobInput): Promise<JobStatus> {
@@ -29,6 +31,8 @@ export async function createJob(input: CreateJobInput): Promise<JobStatus> {
   if (input.artistName) form.append("artist_name", input.artistName);
   if (input.trackTitle) form.append("track_title", input.trackTitle);
   if (input.poster) form.append("poster", input.poster);
+  // Without the field the API keeps subtitles on, so only "false" changes anything.
+  if (input.subtitles !== undefined) form.append("subtitles", input.subtitles ? "true" : "false");
 
   const res = await fetch(`${API_BASE}/jobs`, { method: "POST", body: form });
   if (!res.ok) {

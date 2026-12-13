@@ -20,8 +20,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ detail: "poster must be a .jpg, .png or .webp image" }, { status: 422 });
   }
 
+  // Optional subtitles switch (#225): "true" (default) or "false". With
+  // "false" the id says so, and the finished job has no lyric clips.
+  const subtitles = form.get("subtitles");
+  if (subtitles !== null && subtitles !== "true" && subtitles !== "false") {
+    return NextResponse.json({ detail: "subtitles must be true or false" }, { status: 422 });
+  }
+
   const job: JobStatus = {
-    id: `job_mock_${Date.now().toString(36)}`,
+    id: `job_mock_${Date.now().toString(36)}${subtitles === "false" ? "_ns" : ""}`,
     status: "queued",
     progress: 0,
     error: null,

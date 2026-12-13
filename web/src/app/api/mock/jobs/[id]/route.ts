@@ -16,7 +16,7 @@ const TIMELINE: { stage: JobStage; until: number; from: number; to: number }[] =
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const match = /^job_mock_([0-9a-z]+)$/.exec(id);
+  const match = /^job_mock_([0-9a-z]+)(_ns)?$/.exec(id);
   if (!match) {
     return NextResponse.json({ detail: "job not found" }, { status: 404 });
   }
@@ -43,7 +43,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   }
 
   const base = doneJob as JobStatus;
-  const clips = tenClips(base.clips);
+  // Subtitles off: no lyrics were looked for, so karaoke clips are made as
+  // photo dumps instead (pov_lyrics keeps only its POV caption).
+  const noSubtitles = match[2] === "_ns";
+  const clips = tenClips(base.clips).map((c) =>
+    noSubtitles && c.template === "karaoke"
+      ? { ...c, template: "photo_dump" as ClipTemplate, hashtags: c.hashtags.map((h) => (h === "#singalong" ? "#photodump" : h)) }
+      : c,
+  );
   const job: JobStatus = {
     ...base,
     id,
