@@ -65,14 +65,21 @@ export default function LiveQueue() {
 
     const open = () => {
       es = new EventSource(`${ADMIN_API}/admin/queue/stream`, { withCredentials: true });
-      es.onopen = () => {
-        if (gone) return;
+      // Live once the stream opens or, behind a proxy that holds the headers
+      // back until the first bytes, once the first event or ping arrives.
+      let up = false;
+      const isUp = () => {
+        if (gone || up) return;
+        up = true;
         setLink("live");
         stopPolling();
         void load(); // catch up on what changed while the stream was away
       };
+      es.onopen = isUp;
+      es.addEventListener("ping", isUp);
       es.onerror = () => {
         if (gone) return;
+        up = false;
         setLink("reconnecting");
         startPolling();
         // The browser retries by itself unless it gave up (CLOSED): then
@@ -83,6 +90,7 @@ export default function LiveQueue() {
         }
       };
       es.addEventListener("job", (e) => {
+        isUp();
         try {
           apply(JSON.parse((e as MessageEvent).data) as AdminJob);
         } catch {
