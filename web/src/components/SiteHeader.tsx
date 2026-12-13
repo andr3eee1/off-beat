@@ -1,11 +1,12 @@
 import Link from "next/link";
+import AccountMenu from "./account/AccountMenu";
 import ThemeToggle from "./ThemeToggle";
 
 interface Props {
-  page: "home" | "studio";
+  page: "home" | "studio" | "account";
 }
 
-// Nav shared by the landing page and the studio.
+// Nav shared by the landing page, the studio and the account pages.
 export default function SiteHeader({ page }: Props) {
   return (
     <header className="site-header">
@@ -32,7 +33,8 @@ export default function SiteHeader({ page }: Props) {
         </ul>
         <div className="nav-actions">
           <ThemeToggle />
-          {page === "home" ? (
+          <AccountMenu />
+          {page !== "studio" ? (
             <Link href="/studio" className="btn btn-primary">
               Make clips
             </Link>

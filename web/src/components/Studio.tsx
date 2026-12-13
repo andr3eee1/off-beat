@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createJob } from "@/lib/api";
+import { createJob, getJob } from "@/lib/api";
 import { rememberSession } from "@/lib/session";
 import { isVideo, videoToWav } from "@/lib/videoAudio";
 import type { JobStatus } from "@/lib/types";
+import { useAccount } from "./account/AccountProvider";
 import BeatRuler, { type RulerState } from "./BeatRuler";
 import BrandBrief from "./BrandBrief";
 import BrandResults from "./BrandResults";
@@ -41,6 +43,11 @@ export default function Studio() {
   const [mode, setMode] = useState<Mode>("artist");
   const [match, setMatch] = useState<{ id: string; hasVideo: boolean } | null>(null);
   const results = useRef<HTMLElement>(null);
+  const { user, ready } = useAccount();
+  // A job or match opened from the account page (?job= / ?match=), with no
+  // files picked here.
+  const [opened, setOpened] = useState(false);
+  const [openError, setOpenError] = useState<string | null>(null);
 
   const current = latest ?? job;
   const finished = current?.status === "done" || current?.status === "failed";
@@ -56,6 +63,34 @@ export default function Studio() {
 
   let rulerState: RulerState = "idle";
   if (current) rulerState = current.status === "done" ? "done" : current.status === "failed" ? "failed" : "running";
+
+  // Open a saved job or match from its link, once the session is known (a
+  // logged-in user's jobs are read through their account's API).
+  useEffect(() => {
+    if (!ready) return;
+    const q = new URLSearchParams(window.location.search);
+    const jobId = q.get("job");
+    const matchId = q.get("match");
+    if (matchId) {
+      setMode("brand");
+      setMatch({ id: matchId, hasVideo: false });
+      return;
+    }
+    if (!jobId) return;
+    const ctl = new AbortController();
+    getJob(jobId, ctl.signal).then(
+      (j) => {
+        setOpened(true);
+        setOpenError(null);
+        setJob(j);
+        setLatest(j.status === "done" || j.status === "failed" ? j : null);
+      },
+      (err) => {
+        if (!ctl.signal.aborted) setOpenError(`Couldn't open that job. ${err instanceof Error ? err.message : ""}`.trim());
+      },
+    );
+    return () => ctl.abort();
+  }, [ready]);
 
   // Bring the finished clips into view once, when they arrive.
   useEffect(() => {
@@ -89,6 +124,7 @@ export default function Studio() {
       });
       setLatest(null);
       setView("clips");
+      setOpened(false);
       setJob(created);
       rememberSession(artistName.trim());
     } catch (err) {
@@ -101,6 +137,10 @@ export default function Studio() {
   function startOver() {
     setJob(null);
     setLatest(null);
+    if (opened) {
+      setOpened(false);
+      window.history.replaceState(null, "", "/studio");
+    }
   }
 
   return (
@@ -132,7 +172,10 @@ export default function Studio() {
             key={match.id}
             matchId={match.id}
             hasVideo={match.hasVideo}
-            onEdit={() => setMatch(null)}
+            onEdit={() => {
+              setMatch(null);
+              if (new URLSearchParams(window.location.search).has("match")) window.history.replaceState(null, "", "/studio");
+            }}
           />
         )}
         {/* stays mounted, so "Edit the brief" comes back to what was typed */}
@@ -147,14 +190,28 @@ export default function Studio() {
 
       {job ? (
         <section className="jobbar">
-          <p className="jobbar-files">
-            {trackTitle.trim() || audio[0]?.name}
-            <span>
-              {footage.length} photo{footage.length === 1 ? "" : "s"} and clip{footage.length === 1 ? "" : "s"}
-              {poster.length > 0 && ", ending on your poster"}
-              {!subtitles && ", no subtitles"}
-            </span>
-          </p>
+          {opened ? (
+            <p className="jobbar-files">
+              Saved job
+              <span>
+                {job.id}
+                {user && (
+                  <>
+                    , from <Link href="/account">your account</Link>
+                  </>
+                )}
+              </span>
+            </p>
+          ) : (
+            <p className="jobbar-files">
+              {trackTitle.trim() || audio[0]?.name}
+              <span>
+                {footage.length} photo{footage.length === 1 ? "" : "s"} and clip{footage.length === 1 ? "" : "s"}
+                {poster.length > 0 && ", ending on your poster"}
+                {!subtitles && ", no subtitles"}
+              </span>
+            </p>
+          )}
           <JobProgress key={job.id} initial={job} onUpdate={setLatest} />
           {finished && (
             <button type="button" className="btn" onClick={startOver}>
@@ -164,6 +221,11 @@ export default function Studio() {
         </section>
       ) : (
         <form className="upload" onSubmit={onSubmit}>
+          {openError && (
+            <p className="error" role="alert">
+              {openError}
+            </p>
+          )}
           <div className="drops">
             <DropZone
               name="audio"
@@ -277,6 +339,11 @@ export default function Studio() {
               </button>
             </div>
           </div>
+          {user && (
+            <p className="saved-note">
+              This job will be saved to <Link href="/account">your account</Link>.
+            </p>
+          )}
           {error && (
             <p className="error" role="alert">
               {error}

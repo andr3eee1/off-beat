@@ -16,6 +16,10 @@ const ACTION: Record<AuditAction, string> = {
   job_cancelled: "Cancelled a job",
   job_retried: "Retried a job",
   job_deleted: "Deleted a job",
+  user_promoted: "Made someone an admin",
+  user_demoted: "Made an admin a user",
+  password_changed: "Changed their password",
+  password_reset: "Reset a password",
 };
 
 const fullTime = (iso: string) =>

@@ -167,7 +167,9 @@ export default function JobsTable() {
                     <Link href={`/admin/jobs/${encodeURIComponent(j.id)}`} className="qjob-name">
                       {jobName(j)}
                     </Link>
-                    <span className="job-id">{j.id}</span>
+                    <span className="job-id">
+                      {j.id}, {j.owner ? `by ${j.owner.email}` : "sent logged out"}
+                    </span>
                     {j.status === "failed" && j.error && <span className="job-err">{j.error}</span>}
                   </td>
                   <td>

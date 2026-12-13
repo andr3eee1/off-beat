@@ -4,11 +4,22 @@ import type { BrandLength, BrandMatch, BrandMatchCreated, JobStatus } from "./ty
 // built-in mock under /api/mock so the UI works before the API is ready.
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "/api/mock").replace(/\/$/, "");
 
+// Logged in, every call goes through the site's own /backend instead: the
+// session cookie rides along, so the API saves the job or match to the
+// account (contracts/api.md, "What is mine"), and the job is then followed on
+// that same API. Logged out, nothing changes.
+const ACCOUNT_BASE = (process.env.NEXT_PUBLIC_ADMIN_API || "/backend").replace(/\/$/, "");
+let base = API_BASE;
+
+export function setAccountApi(loggedIn: boolean) {
+  base = loggedIn ? ACCOUNT_BASE : API_BASE;
+}
+
 // Urls from the API are paths like `/clips/clip_01` or `/jobs/{id}/export`;
 // resolve them against the API base so the browser hits the right server.
 export function apiUrl(url: string): string {
   if (/^https?:\/\//.test(url)) return url;
-  return `${API_BASE}${url.startsWith("/") ? "" : "/"}${url}`;
+  return `${base}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
 export const clipSrc = apiUrl;
@@ -34,7 +45,7 @@ export async function createJob(input: CreateJobInput): Promise<JobStatus> {
   // Without the field the API keeps subtitles on, so only "false" changes anything.
   if (input.subtitles !== undefined) form.append("subtitles", input.subtitles ? "true" : "false");
 
-  const res = await fetch(`${API_BASE}/jobs`, { method: "POST", body: form });
+  const res = await fetch(`${base}/jobs`, { method: "POST", body: form });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     throw new Error(`POST /jobs failed (${res.status})${detail ? `: ${detail}` : ""}`);
@@ -43,7 +54,7 @@ export async function createJob(input: CreateJobInput): Promise<JobStatus> {
 }
 
 export async function getJob(id: string, signal?: AbortSignal): Promise<JobStatus> {
-  const res = await fetch(`${API_BASE}/jobs/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${base}/jobs/${encodeURIComponent(id)}`, {
     cache: "no-store",
     signal,
   });
@@ -67,7 +78,7 @@ export async function createBrandMatch(input: CreateBrandMatchInput): Promise<Br
   form.append("length", String(input.length));
   if (input.adVideo) form.append("ad_video", input.adVideo);
 
-  const res = await fetch(`${API_BASE}/brand/matches`, { method: "POST", body: form });
+  const res = await fetch(`${base}/brand/matches`, { method: "POST", body: form });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     throw new Error(`POST /brand/matches failed (${res.status})${detail ? `: ${detail}` : ""}`);
@@ -76,7 +87,7 @@ export async function createBrandMatch(input: CreateBrandMatchInput): Promise<Br
 }
 
 export async function getBrandMatch(id: string, signal?: AbortSignal): Promise<BrandMatch> {
-  const res = await fetch(`${API_BASE}/brand/matches/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${base}/brand/matches/${encodeURIComponent(id)}`, {
     cache: "no-store",
     signal,
   });

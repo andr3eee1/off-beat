@@ -82,6 +82,10 @@ export default function JobDetailView({ id }: { id: string }) {
             <dd className="job-id">{job.id}</dd>
           </div>
           <div>
+            <dt>Sent by</dt>
+            <dd>{job.owner ? job.owner.email : "Logged out, no account"}</dd>
+          </div>
+          <div>
             <dt>Kind</dt>
             <dd>{job.kind === "clips" ? "Artist clips" : "Brand match"}</dd>
           </div>
