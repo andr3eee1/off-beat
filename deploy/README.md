@@ -107,9 +107,21 @@ as the checkout's owner, like git:
 ```bash
 cd /opt/off-beat
 O="$(stat -c %U .)"
-sudo -u "$O" uv run --directory api python -m offbeat_api.admin create-admin --email you@example.com    # asks for a password
-sudo -u "$O" uv run --directory api python -m offbeat_api.admin set-role --email you@example.com --role admin   # or --role user
-sudo -u "$O" uv run --directory api python -m offbeat_api.admin reset-password --email you@example.com  # also logs them out everywhere
+UV="$(sudo -u "$O" bash -lc 'command -v uv')"   # full path: sudo drops ~/.local/bin from PATH
+echo "uv: ${UV:-NOT FOUND}"
+sudo -u "$O" "$UV" run --directory api python -m offbeat_api.admin create-admin --email you@example.com    # asks for a password
+sudo -u "$O" "$UV" run --directory api python -m offbeat_api.admin set-role --email you@example.com --role admin   # or --role user
+sudo -u "$O" "$UV" run --directory api python -m offbeat_api.admin reset-password --email you@example.com  # also logs them out everywhere
+```
+
+A plain `sudo -u "$O" uv ...` fails with `sudo: uv: command not found`. `sudo` replaces PATH
+with its own short `secure_path`, and `uv` lives in the user's `~/.local/bin`, which is not on it.
+If `uv: NOT FOUND` is printed, take the path the service uses and set it by hand:
+
+```bash
+systemctl cat offbeat | grep -E 'ExecStart|PATH'          # shows the uv (or the script) the service runs
+ls -l /root/.local/bin/uv /home/*/.local/bin/uv 2>/dev/null  # the usual places
+UV=/root/.local/bin/uv                                     # for example
 ```
 
 Locked out (no admin can log in, and the code is used up)? `create-admin` or `set-role`
