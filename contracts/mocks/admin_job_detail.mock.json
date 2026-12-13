@@ -56,5 +56,9 @@
       "02_photo_dump: 9.6 s",
       "10 rendered, 0 failed"
     ]
+  },
+  "owner": {
+    "id": "user_mock_004",
+    "email": "user@offbeat.test"
   }
 }

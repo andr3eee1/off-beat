@@ -46,11 +46,12 @@ an interrupted job continues by itself. This does not apply to `--mock`.
 
 ## Admin area
 
-`/admin` in the web app shows the live queue, every job and its logs, and the admins. The public
+`/admin` in the web app shows the live queue, every job and its logs, and the users. The public
 pages work without it and without login.
 
-- The first admin registers at `/admin/register` with `ADMIN_INVITE_CODE` from `.env`; the code
-  stops working after that. The next ones get invites from the dashboard.
+- Anyone can register, as a plain user. Whoever registers with `ADMIN_INVITE_CODE` from `.env`
+  is an admin; the code stops working once there is one. Admins make more admins from the
+  dashboard, with an invite or by changing a user's role.
 - Accounts are in the database from `DATABASE_URL` (PostgreSQL, `deploy/install-db.sh` sets it
   up). Without it they are in SQLite, in `STORAGE_DIR/offbeat.db`. Tables are made at start.
 - From the command line, on the server (both ask for the password):
@@ -58,7 +59,7 @@ pages work without it and without login.
   uv run --directory api python -m offbeat_api.admin create-admin --email you@example.com
   uv run --directory api python -m offbeat_api.admin reset-password --email you@example.com
   ```
-- If the database is down, only the admin area stops.
+- If the database is down, only accounts and the admin area stop.
 - Tests on PostgreSQL: set `OFFBEAT_TEST_DATABASE_URL` to an empty test database. Its tables are dropped.
 
 ## SyncScout catalogue

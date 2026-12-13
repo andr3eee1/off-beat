@@ -69,11 +69,31 @@ def test_first_admin_code_works_once(db, boss):
     refused("invalid_invite", db.register, "b@x.test", PASSWORD, "B", CODE, None)
 
 
-@pytest.mark.parametrize("code", ["", " ", "wrong"])
-def test_no_code_no_account(db, monkeypatch, code):
-    refused("invalid_invite", db.register, "b@x.test", PASSWORD, "B", code, None)
-    monkeypatch.setenv("ADMIN_INVITE_CODE", "")  # not set: an empty code must not match it
-    refused("invalid_invite", db.register, "b@x.test", PASSWORD, "B", code, None)
+def test_wrong_code_makes_no_account(db):
+    refused("invalid_invite", db.register, "b@x.test", PASSWORD, "B", "wrong", None)
+    assert db.list_users() == []
+
+
+@pytest.mark.parametrize("code", [None, "", " "])
+@pytest.mark.parametrize("first_code", [CODE, ""])
+def test_no_code_makes_a_user(db, monkeypatch, code, first_code):
+    monkeypatch.setenv("ADMIN_INVITE_CODE", first_code)  # "" must not match an empty code
+    assert db.register("b@x.test", PASSWORD, "B", code, None)[0]["role"] == "user"
+
+
+def test_first_admin_code_works_after_users_registered(db):
+    db.register("u@x.test", PASSWORD, "U", None, None)
+    assert db.register("b@x.test", PASSWORD, "B", CODE, None)[0]["role"] == "admin"
+
+
+def test_two_admins_demoting_each_other_leave_one(db, boss):
+    code = db.create_invite(None, boss, None)["code"]
+    other, _ = db.register("o@x.test", PASSWORD, "O", code, None)
+    db.change_user(other["id"], boss, None, role="user")
+    # the other one was still an admin when their request came in
+    refused("last_admin", db.change_user, boss["id"], other, None, None, "user")
+    refused("last_admin", db.change_user, boss["id"], other, None, True)
+    assert [u["role"] for u in db.list_users()] == ["admin", "user"]
 
 
 def test_invite_used_by_many_at_once_gives_one_account(db, boss):
@@ -81,7 +101,7 @@ def test_invite_used_by_many_at_once_gives_one_account(db, boss):
 
     def register(n):
         try:
-            return db.register(f"u{n}@x.test", PASSWORD, "U", code, None)
+            return db.register(f"u{n}@x.test", PASSWORD, "U", code, f"1.1.1.{n}")
         except AdminError as e:
             return e.code
 
@@ -141,9 +161,9 @@ def test_used_session_is_renewed(db, boss, later):
 def test_disabling_ends_the_sessions(db, boss):
     code = db.create_invite(None, boss, None)["code"]
     other, token = db.register("o@x.test", PASSWORD, "O", code, None)
-    db.set_disabled(other["id"], True, boss, None)
+    db.change_user(other["id"], boss, None, off=True)
     refused("account_disabled", db.session_user, token)
-    db.set_disabled(other["id"], False, boss, None)
+    db.change_user(other["id"], boss, None, off=False)
     refused("no_session", db.session_user, token)
 
 

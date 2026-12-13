@@ -33,9 +33,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from . import (
+    account_routes,
     accounts,
     admin_jobs,
     admin_routes,
+    auth_routes,
     brand,
     matching,
     mock,
@@ -100,7 +102,8 @@ app.add_middleware(
     ],
 )
 
-app.include_router(admin_routes.auth)
+app.include_router(auth_routes.auth)
+app.include_router(account_routes.account)
 app.include_router(admin_routes.dashboard)
 
 store = mock.MockStore()
@@ -160,10 +163,10 @@ def prepare_accounts() -> None:
         pass  # logged, and tried again when an admin comes
 
 
-def admin_backend() -> admin_routes.Backend:
+def admin_backend() -> auth_routes.Backend:
     if use_mock():
         return mock_admin.backend()
-    return admin_routes.Backend(admin_accounts(), admin_jobs.AdminJobs(runner(), matches()))
+    return auth_routes.Backend(admin_accounts(), admin_jobs.AdminJobs(runner(), matches()))
 
 
 app.state.admin_backend = admin_backend
@@ -207,8 +210,8 @@ def admin_error(_: Request, e: AdminError) -> Response:
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, e: RequestValidationError) -> Response:
-    """The admin area has its own error format; everything else keeps FastAPI's."""
-    if not request.url.path.startswith(("/auth/", "/admin/")):
+    """Accounts have their own error format; everything else keeps FastAPI's."""
+    if not request.url.path.startswith(("/auth/", "/account", "/admin/")):
         return await request_validation_exception_handler(request, e)
     first = e.errors()[0]
     field = ".".join(str(p) for p in first["loc"][1:])
@@ -221,6 +224,16 @@ def health() -> dict:
     return {"ok": True}
 
 
+def save_to_account(token: str | None, job: mock.MockJob | mock_brand.MockMatch) -> None:
+    """Link a mock job to whoever is logged in, if anyone."""
+    server = mock_admin.backend()
+    try:
+        user, _ = server.accounts.session_user(token)
+    except AdminError:  # sent without a login
+        return
+    server.jobs.send(user, job)
+
+
 @app.post("/jobs", status_code=202)
 def create_job(
     audio: Annotated[UploadFile | None, File()] = None,
@@ -229,6 +242,7 @@ def create_job(
     track_title: Annotated[str | None, Form()] = None,
     poster: Annotated[UploadFile | None, File()] = None,
     subtitles: Annotated[bool, Form()] = True,
+    token: auth_routes.Token = None,
 ) -> dict:
     if audio is None or not audio.filename:
         raise HTTPException(422, "audio file is required")
@@ -263,6 +277,7 @@ def create_job(
         track_title=track_title,
         files=[audio.filename, *(m.filename for m in media)],
     )
+    save_to_account(token, job)
     return mock.job_status(job)
 
 
@@ -272,10 +287,12 @@ def status_or_404(job_id: str) -> dict:
         if job is None:
             raise HTTPException(404, "job not found")
         return runner().status(job)
-    job = store.get(job_id)
-    if job is None:
+    if job := store.get(job_id):
+        return mock.job_status(job)
+    made_up = mock_admin.backend().jobs.public_status(job_id)
+    if made_up is None:
         raise HTTPException(404, "job not found")
-    return mock.job_status(job)
+    return made_up
 
 
 @app.get("/jobs/{job_id}")
@@ -377,6 +394,7 @@ def create_match(
     brief: Annotated[str | None, Form()] = None,
     length: Annotated[str | None, Form()] = None,
     ad_video: Annotated[UploadFile | None, File()] = None,
+    token: auth_routes.Token = None,
 ) -> dict:
     brief = (brief or "").strip()
     if not brief:
@@ -391,7 +409,9 @@ def create_match(
     if has_ad and not 0 < (ad_video.size or 0) <= MAX_AD_MB * 1024 * 1024:
         raise HTTPException(422, f"ad_video must be a file of at most {MAX_AD_MB} MB")
     if use_mock():
-        return {"match_id": mock_matches.create(int(length), has_ad).id}
+        match = mock_matches.create(int(length), has_ad, brief)
+        save_to_account(token, match)
+        return {"match_id": match.id}
     ad = (ad_video.filename, ad_video.file) if has_ad else None
     return {"match_id": matches().create(brief, int(length), ad).id}
 

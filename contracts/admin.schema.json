@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Admin",
-  "description": "Answers of the /auth/* and /admin/* endpoints in api.md. Each one is in $defs. Times are ISO 8601 in UTC.",
+  "description": "Answers of the /admin/* endpoints in api.md. Each one is in $defs; users and errors are in account.schema.json. Times are ISO 8601 in UTC.",
   "anyOf": [
     {
       "$ref": "#/$defs/queue"
@@ -16,9 +16,6 @@
       "$ref": "#/$defs/stats"
     },
     {
-      "$ref": "#/$defs/user_answer"
-    },
-    {
       "$ref": "#/$defs/users"
     },
     {
@@ -29,67 +26,9 @@
     },
     {
       "$ref": "#/$defs/audit_page"
-    },
-    {
-      "$ref": "#/$defs/error"
     }
   ],
   "$defs": {
-    "user": {
-      "type": "object",
-      "required": [
-        "id",
-        "email",
-        "name",
-        "role",
-        "created_at",
-        "last_login_at",
-        "disabled"
-      ],
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "email": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "role": {
-          "type": "string",
-          "enum": [
-            "admin"
-          ]
-        },
-        "created_at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "last_login_at": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "format": "date-time"
-        },
-        "disabled": {
-          "type": "boolean"
-        }
-      }
-    },
-    "user_answer": {
-      "type": "object",
-      "description": "Answer of /auth/register, /auth/login, /auth/me and PATCH /admin/users/{id}.",
-      "required": [
-        "user"
-      ],
-      "properties": {
-        "user": {
-          "$ref": "#/$defs/user"
-        }
-      }
-    },
     "users": {
       "type": "object",
       "description": "Answer of GET /admin/users, oldest first.",
@@ -100,7 +39,7 @@
         "users": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/user"
+            "$ref": "#/$defs/user_row"
           }
         }
       }
@@ -122,7 +61,8 @@
         "finished_at",
         "duration_sec",
         "stage_sec",
-        "clip_count"
+        "clip_count",
+        "owner"
       ],
       "properties": {
         "id": {
@@ -240,6 +180,29 @@
         "clip_count": {
           "type": "integer",
           "minimum": 0
+        },
+        "owner": {
+          "description": "Who sent it. Null without a login.",
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "id",
+                "email"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -533,10 +496,13 @@
             "invite_revoked",
             "user_disabled",
             "user_enabled",
+            "user_promoted",
+            "user_demoted",
             "job_cancelled",
             "job_retried",
             "job_deleted",
-            "password_reset"
+            "password_reset",
+            "password_changed"
           ]
         },
         "target": {
@@ -576,36 +542,26 @@
         }
       }
     },
-    "error": {
-      "type": "object",
-      "description": "Every error of /auth/* and /admin/*.",
-      "required": [
-        "error",
-        "code"
-      ],
-      "properties": {
-        "error": {
-          "type": "string",
-          "description": "A sentence that can be shown to the user."
+    "user_row": {
+      "description": "A user in the list of users.",
+      "allOf": [
+        {
+          "$ref": "account.schema.json#/$defs/user"
         },
-        "code": {
-          "type": "string",
-          "enum": [
-            "invalid_input",
-            "wrong_login",
-            "no_session",
-            "account_disabled",
-            "invalid_invite",
-            "bad_origin",
-            "not_found",
-            "email_taken",
-            "wrong_state",
-            "own_account",
-            "too_many_tries",
-            "not_ready"
-          ]
+        {
+          "type": "object",
+          "required": [
+            "job_count"
+          ],
+          "properties": {
+            "job_count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Clip jobs and brand matches sent while logged in."
+            }
+          }
         }
-      }
+      ]
     }
   }
 }

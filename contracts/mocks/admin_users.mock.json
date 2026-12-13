@@ -7,7 +7,8 @@
       "role": "admin",
       "created_at": "2026-12-10T09:00:00Z",
       "last_login_at": "2026-12-13T11:55:00Z",
-      "disabled": false
+      "disabled": false,
+      "job_count": 0
     },
     {
       "id": "user_mock_002",
@@ -16,16 +17,28 @@
       "role": "admin",
       "created_at": "2026-12-11T14:20:00Z",
       "last_login_at": "2026-12-12T18:02:00Z",
-      "disabled": false
+      "disabled": false,
+      "job_count": 1
     },
     {
       "id": "user_mock_003",
       "email": "old@offbeat.test",
       "name": "Sam Old",
-      "role": "admin",
+      "role": "user",
       "created_at": "2026-12-11T15:00:00Z",
       "last_login_at": null,
-      "disabled": true
+      "disabled": true,
+      "job_count": 0
+    },
+    {
+      "id": "user_mock_004",
+      "email": "user@offbeat.test",
+      "name": "Nova",
+      "role": "user",
+      "created_at": "2026-12-12T08:00:00Z",
+      "last_login_at": "2026-12-13T09:20:00Z",
+      "disabled": false,
+      "job_count": 4
     }
   ]
 }

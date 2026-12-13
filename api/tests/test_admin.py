@@ -5,27 +5,14 @@ import json
 import threading
 import time
 
-import jsonschema
 import pytest
+from answers import check, fails, matches
 from fastapi.testclient import TestClient
-from offbeat_api import accounts, admin_jobs, admin_routes, brand, jobstore, main, mock, pipeline
+from offbeat_api import accounts, admin_jobs, admin_routes, brand, jobstore, main, pipeline
 from test_pipeline import fake_analyze, fake_render, upload, wait_done
 
-SCHEMA = json.loads(
-    (mock.REPO_ROOT / "contracts" / "admin.schema.json").read_text(encoding="utf-8")
-)
 BOSS = {"email": "boss@x.test", "password": "a long password"}
 BRIEF = {"brief": "beer, upbeat", "length": "15"}
-
-
-def check(res, name, status=200):
-    assert res.status_code == status, res.text
-    jsonschema.validate(res.json(), {"$ref": f"#/$defs/{name}", "$defs": SCHEMA["$defs"]})
-    return res.json()
-
-
-def fails(res, status, code):
-    assert check(res, "error", status)["code"] == code
 
 
 class Stages:
@@ -312,7 +299,7 @@ def test_stream_follows_a_real_job(client, stages, monkeypatch):
                 stages.go.set()
                 continue
             job = json.loads(event.split("data: ")[1])
-            jsonschema.validate(job, {"$ref": "#/$defs/job", "$defs": SCHEMA["$defs"]})
+            matches(job, "job")
             seen.append(job["status"])
             if job["status"] == "done":
                 return seen, pings

@@ -1,0 +1,11 @@
+{
+  "user": {
+    "id": "user_mock_004",
+    "email": "user@offbeat.test",
+    "name": "Nova",
+    "role": "user",
+    "created_at": "2026-12-12T08:00:00Z",
+    "last_login_at": "2026-12-13T09:20:00Z",
+    "disabled": false
+  }
+}

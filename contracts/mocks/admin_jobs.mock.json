@@ -18,7 +18,11 @@
         "render": 66.1,
         "copy": 6.7
       },
-      "clip_count": 10
+      "clip_count": 10,
+      "owner": {
+        "id": "user_mock_004",
+        "email": "user@offbeat.test"
+      }
     },
     {
       "id": "match_mock_001",
@@ -38,7 +42,11 @@
         "render": null,
         "copy": null
       },
-      "clip_count": 0
+      "clip_count": 0,
+      "owner": {
+        "id": "user_mock_004",
+        "email": "user@offbeat.test"
+      }
     },
     {
       "id": "job_mock_002",
@@ -58,7 +66,11 @@
         "render": null,
         "copy": null
       },
-      "clip_count": 0
+      "clip_count": 0,
+      "owner": {
+        "id": "user_mock_004",
+        "email": "user@offbeat.test"
+      }
     },
     {
       "id": "job_mock_003",
@@ -78,7 +90,8 @@
         "render": 74.0,
         "copy": 6.5
       },
-      "clip_count": 10
+      "clip_count": 10,
+      "owner": null
     },
     {
       "id": "job_mock_004",
@@ -98,7 +111,11 @@
         "render": 25.0,
         "copy": null
       },
-      "clip_count": 0
+      "clip_count": 0,
+      "owner": {
+        "id": "user_mock_002",
+        "email": "vera@offbeat.test"
+      }
     }
   ],
   "next_cursor": null

@@ -56,6 +56,7 @@ def describe(store: JobStore, job: Tracked) -> dict:
                 for name, stage in STAGES.items()
             },
             "clip_count": len(job.clips) if clips else 0,
+            "owner": None,  # jobs are linked to accounts in #231
         }
 
 
@@ -83,6 +84,17 @@ class AdminJobs:
 
     def all(self) -> list[dict]:
         return [describe(store, job) for store, job in self.jobs()]
+
+    # Real jobs are not linked to accounts yet (#231), so nobody has any.
+
+    def job_counts(self) -> dict[str, int]:
+        return {}
+
+    def clip_jobs_of(self, user_id: str) -> list[dict]:
+        return []
+
+    def matches_of(self, user_id: str) -> list[dict]:
+        return []
 
     def queue(self) -> dict:
         # One that waits after a restart until someone opens it is not in the queue.
