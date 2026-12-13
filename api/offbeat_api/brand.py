@@ -80,12 +80,18 @@ class Matches(JobStore):
             else:
                 self.matches[match.id] = match
 
-    def create(self, brief: str, length: int, ad: tuple[str, BinaryIO] | None = None) -> Match:
+    def create(
+        self,
+        brief: str,
+        length: int,
+        ad: tuple[str, BinaryIO] | None = None,
+        owner: dict | None = None,
+    ) -> Match:
         match_id = f"match_{secrets.token_hex(6)}"
         folder = self.root / "matches" / match_id
         folder.mkdir(parents=True)
         saved = pipeline.save(ad[1], folder / f"ad{Path(ad[0]).suffix.lower()}") if ad else None
-        match = Match(match_id, folder, brief, length, saved)
+        match = Match(match_id, folder, brief, length, saved, owner=owner)
         match.stage_started = time.monotonic()
         with self.lock:
             self.matches[match_id] = match

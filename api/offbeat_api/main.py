@@ -26,7 +26,7 @@ from typing import Annotated
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -139,7 +139,7 @@ def matches() -> brand.Matches:
 
 
 def admin_accounts() -> accounts.Accounts:
-    """The accounts database. If it does not answer only the admin area is down, and it is
+    """The accounts database. If it does not answer only accounts are down, and it is
     tried again later."""
     global _accounts, _accounts_down_until
     with _accounts_lock:
@@ -160,7 +160,7 @@ def prepare_accounts() -> None:
     try:
         admin_accounts()
     except AdminError:
-        pass  # logged, and tried again when an admin comes
+        pass  # logged, and tried again when someone logs in
 
 
 def admin_backend() -> auth_routes.Backend:
@@ -224,14 +224,20 @@ def health() -> dict:
     return {"ok": True}
 
 
-def save_to_account(token: str | None, job: mock.MockJob | mock_brand.MockMatch) -> None:
-    """Link a mock job to whoever is logged in, if anyone."""
-    server = mock_admin.backend()
+def sender(token: auth_routes.Token = None) -> dict | None:
+    """The account a job is sent from, as {id, email}. None without a login that works, also
+    while the database is down: sending a job never depends on the accounts."""
+    if not token:
+        return None
     try:
-        user, _ = server.accounts.session_user(token)
-    except AdminError:  # sent without a login
-        return
-    server.jobs.send(user, job)
+        people = mock_admin.backend().accounts if use_mock() else admin_accounts()
+        user, _ = people.session_user(token)
+    except AdminError:
+        return None
+    return {"id": user["id"], "email": user["email"]}
+
+
+Sender = Annotated[dict | None, Depends(sender)]
 
 
 @app.post("/jobs", status_code=202)
@@ -242,7 +248,7 @@ def create_job(
     track_title: Annotated[str | None, Form()] = None,
     poster: Annotated[UploadFile | None, File()] = None,
     subtitles: Annotated[bool, Form()] = True,
-    token: auth_routes.Token = None,
+    owner: Sender = None,
 ) -> dict:
     if audio is None or not audio.filename:
         raise HTTPException(422, "audio file is required")
@@ -269,6 +275,7 @@ def create_job(
             track_title=track_title,
             poster=(poster.filename, poster.file) if poster else None,
             subtitles=subtitles,
+            owner=owner,
         )
         return runner().status(job)
 
@@ -277,7 +284,8 @@ def create_job(
         track_title=track_title,
         files=[audio.filename, *(m.filename for m in media)],
     )
-    save_to_account(token, job)
+    if owner:
+        mock_admin.backend().jobs.send(owner, job)
     return mock.job_status(job)
 
 
@@ -394,7 +402,7 @@ def create_match(
     brief: Annotated[str | None, Form()] = None,
     length: Annotated[str | None, Form()] = None,
     ad_video: Annotated[UploadFile | None, File()] = None,
-    token: auth_routes.Token = None,
+    owner: Sender = None,
 ) -> dict:
     brief = (brief or "").strip()
     if not brief:
@@ -410,10 +418,11 @@ def create_match(
         raise HTTPException(422, f"ad_video must be a file of at most {MAX_AD_MB} MB")
     if use_mock():
         match = mock_matches.create(int(length), has_ad, brief)
-        save_to_account(token, match)
+        if owner:
+            mock_admin.backend().jobs.send(owner, match)
         return {"match_id": match.id}
     ad = (ad_video.filename, ad_video.file) if has_ad else None
-    return {"match_id": matches().create(brief, int(length), ad).id}
+    return {"match_id": matches().create(brief, int(length), ad, owner).id}
 
 
 @app.get("/brand/matches/{match_id}")

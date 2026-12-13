@@ -198,10 +198,10 @@ def cli(url, monkeypatch, capsys, tmp_path):
     monkeypatch.setenv("STORAGE_DIR", str(tmp_path))
     monkeypatch.setattr(admin, "load_env", lambda: None)
 
-    def run(command, email, *passwords):
+    def run(command, email, *passwords, more=()):
         answers = iter(passwords)
         monkeypatch.setattr(admin.getpass, "getpass", lambda _: next(answers))
-        code = admin.main([command, "--email", email])
+        code = admin.main([command, "--email", email, *more])
         return code, "".join(capsys.readouterr())
 
     return run
@@ -219,6 +219,18 @@ def test_cli_creates_an_admin_and_resets_the_password(cli, url):
     refused("no_session", db.session_user, token)
     refused("wrong_login", db.login, "me@x.test", PASSWORD, None)
     db.login("me@x.test", new, None)
+
+
+def test_cli_changes_a_role(cli, url):
+    db = open_accounts(url)
+    db.register("me@x.test", PASSWORD, "Me", None, None)
+    code, out = cli("set-role", "Me@x.test", more=["--role", "admin"])
+    assert code == 0 and "admin" in out
+    assert db.list_users()[0]["role"] == "admin"
+    assert db.audit(1, None)["items"][0]["action"] == "user_promoted"
+    code, out = cli("set-role", "me@x.test", more=["--role", "user"])
+    assert code == 1 and "last admin" in out
+    assert cli("set-role", "no@x.test", more=["--role", "admin"])[0] == 1
 
 
 @pytest.mark.parametrize(

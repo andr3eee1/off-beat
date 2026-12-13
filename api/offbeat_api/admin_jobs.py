@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import threading
 import time
+from collections import Counter
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from functools import cache
@@ -56,8 +57,28 @@ def describe(store: JobStore, job: Tracked) -> dict:
                 for name, stage in STAGES.items()
             },
             "clip_count": len(job.clips) if clips else 0,
-            "owner": None,  # jobs are linked to accounts in #231
+            "owner": job.owner,
         }
+
+
+def clip_job(job: dict) -> dict:
+    """A job as in GET /account/jobs."""
+    names = ("id", "artist_name", "track_title", "status", "progress", "created_at", "clip_count")
+    return {**{n: job[n] for n in names}, "url": f"/jobs/{job['id']}"}
+
+
+def brand_match(match: Match, state: dict) -> dict:
+    """A match as in GET /account/matches."""
+    return {
+        "id": match.id,
+        "brief": match.brief,
+        "length": match.length,
+        "status": state["status"],
+        "progress": state["progress"],
+        "created_at": when(match.created_at),
+        "track_count": len(state["results"]),
+        "url": f"/brand/matches/{match.id}",
+    }
 
 
 def tail(path: Path) -> list[str]:
@@ -85,16 +106,18 @@ class AdminJobs:
     def all(self) -> list[dict]:
         return [describe(store, job) for store, job in self.jobs()]
 
-    # Real jobs are not linked to accounts yet (#231), so nobody has any.
-
     def job_counts(self) -> dict[str, int]:
-        return {}
+        return Counter(job.owner["id"] for _, job in self.jobs() if job.owner)
+
+    def jobs_of(self, user_id: str) -> list[tuple[JobStore, Tracked]]:
+        return [(s, j) for s, j in self.jobs() if j.owner and j.owner["id"] == user_id]
 
     def clip_jobs_of(self, user_id: str) -> list[dict]:
-        return []
+        return [clip_job(describe(s, j)) for s, j in self.jobs_of(user_id) if isinstance(j, Job)]
 
     def matches_of(self, user_id: str) -> list[dict]:
-        return []
+        mine = self.jobs_of(user_id)
+        return [brand_match(j, s.status(j)) for s, j in mine if isinstance(j, Match)]
 
     def queue(self) -> dict:
         # One that waits after a restart until someone opens it is not in the queue.

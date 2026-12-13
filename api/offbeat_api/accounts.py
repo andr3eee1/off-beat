@@ -451,6 +451,15 @@ class Accounts:
                 self.log(db, admin["email"], action, user.email, ip)
             return user_json(self.user(db, this))
 
+    def set_role(self, email: str, role: str) -> dict:
+        """For the command line."""
+        with self.tx() as db:
+            user = self.user(db, users.c.email == tidy(email))
+        if user is None:
+            raise AdminError(404, "not_found", "There is no such user.")
+        nobody = {"id": None, "email": None}
+        return self.change_user(user.id, nobody, None, role=role)
+
     # -- invites ---------------------------------------------------------------------
 
     def open_invites(self) -> sa.Select:

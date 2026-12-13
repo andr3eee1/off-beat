@@ -351,3 +351,70 @@ def test_database_that_goes_away_and_comes_back(client, monkeypatch):
     fails(client.get("/auth/me"), 503, "not_ready")  # not asked again right away
     database.down_until = 0
     check(client.get("/auth/me"), "user_answer")
+
+
+# -- whose job is it ---------------------------------------------------------------------
+
+
+@pytest.fixture
+def user(client):
+    """A plain user, next to the admin of `client`."""
+    other = TestClient(main.app)
+    new = {"email": "nova@x.test", "password": "a long password", "name": "Nova"}
+    me = check(other.post("/auth/register", json=new), "user_answer", 201)["user"]
+    other.me = {"id": me["id"], "email": me["email"]}
+    return other
+
+
+def test_jobs_belong_to_who_sent_them(client, user, monkeypatch):
+    mine = upload(user).json()["id"]
+    assert len(wait_done(user, mine)["clips"]) == 10
+    anonymous = upload(TestClient(main.app)).json()["id"]
+    wait_done(user, anonymous)
+    match_id = user.post("/brand/matches", data=BRIEF).json()["match_id"]
+    main._matches.pool.shutdown()  # it fails without a catalogue, but it is still mine
+
+    def same_everywhere():
+        [job] = check(user.get("/account/jobs"), "account_jobs")["items"]
+        assert (job["id"], job["status"], job["clip_count"]) == (mine, "done", 10)
+        assert user.get(job["url"]).json()["id"] == mine
+        [match] = check(user.get("/account/matches"), "account_matches")["items"]
+        assert (match["id"], match["brief"], match["length"]) == (match_id, "beer, upbeat", 15)
+        for path in ("jobs", "matches"):
+            assert client.get(f"/account/{path}").json()["items"] == []
+        owners = {j["id"]: j["owner"] for j in client.get("/admin/jobs").json()["items"]}
+        assert owners == {mine: user.me, match_id: user.me, anonymous: None}
+        assert check(client.get(f"/admin/jobs/{mine}"), "job_detail")["owner"] == user.me
+        people = check(client.get("/admin/users"), "users")["users"]
+        assert [u["job_count"] for u in people] == [0, 2]
+
+    same_everywhere()
+    assert "owner" not in user.get(f"/jobs/{mine}").json()  # the public page names nobody
+    main._runner.pool.shutdown()  # so everything is saved
+    restart(monkeypatch)
+    same_everywhere()
+    assert client.delete(f"/admin/jobs/{mine}").status_code == 204
+    assert user.get("/account/jobs").json()["items"] == []
+
+
+def test_a_login_that_ended_still_sends_jobs(user, client):
+    user.post("/auth/logout")
+    user.cookies.set("offbeat_session", "not a session")
+    job_id = upload(user).json()["id"]
+    assert len(wait_done(user, job_id)["clips"]) == 10
+    assert client.get(f"/admin/jobs/{job_id}").json()["owner"] is None
+
+
+def test_jobs_work_while_the_database_is_down(user, monkeypatch):
+    def down():
+        raise accounts.no_database()
+
+    monkeypatch.setattr(main, "admin_accounts", down)
+    fails(user.get("/account"), 503, "not_ready")
+    assert len(wait_done(user, upload(user).json()["id"])["clips"]) == 10
+
+
+def test_a_user_gets_nothing_from_the_dashboard(user):
+    for route in admin_routes.dashboard.routes:
+        for method in route.methods:
+            fails(user.request(method, route.path), 403, "not_admin")
