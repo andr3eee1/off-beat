@@ -10,6 +10,13 @@ A video without views is a take of its whole file. Long takes are split into
 their scenes (camera cuts found by ffmpeg's scdet on a small copy), so clips
 draw footage from different parts and a cut inside one continuous scene can be
 told apart from a cut to a new scene.
+
+The same pass finds still cards: stretches of at least `STILL_MIN` seconds in
+which the picture does not change at all (the end screen of a YouTube video,
+a title card). Render never shows them. Real footage always moves a little:
+even a locked-off camera on a calm band stays under `STILL_MAFD` for at most
+about a second, while a card stays near 0 throughout. An upload that is still
+from start to end is kept whole, so the clip is never left without footage.
 """
 
 from __future__ import annotations
@@ -33,6 +40,9 @@ log = logging.getLogger(__name__)
 WIDE = 1.2  # width / height from which a take has more than one 9:16 picture in it
 LONG_TAKE = 10.0  # seconds; longer takes are split into their scenes
 SCENE_THRESHOLD = 15.0  # scdet score (0-100) that counts as a cut; light flashes score 14-44
+STILL_MAFD = 0.1  # scdet mean frame difference (0-100) under which a frame is unchanged
+STILL_MIN = 2.0  # seconds a picture must stay unchanged to count as a still card
+STILL_GAP = 0.2  # seconds of encoder blips allowed inside one still card
 SEEN_SLACK = 0.25  # seconds a member may be missing at the edges of a segment
 
 
@@ -61,6 +71,7 @@ class Take:
     views: list[View] = field(default_factory=list)  # the lead first
     other: bool = False  # shows someone other than the artist
     cuts: list[float] = field(default_factory=list)  # scene cuts, seconds into the take
+    stills: list[tuple[float, float]] = field(default_factory=list)  # still cards, never shown
     sync: float | None = None  # song time at which second 0 plays, see sync.py
 
     @property
@@ -88,6 +99,21 @@ class Take:
         bounds = [0.0, *(c for c in self.cuts if 0.0 < c < length), length]
         return [(a, b) for a, b in pairwise(bounds) if b > a]
 
+    def live(self, ranges: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        """`ranges` without the still cards."""
+        for c, d in self.stills:
+            ranges = [
+                part
+                for a, b in ranges
+                for part in ((a, min(b, c)), (max(a, d), b))
+                if part[1] > part[0]
+            ]
+        return ranges
+
+    def shows_still(self, a: float, b: float) -> bool:
+        """Some of `a` to `b` seconds into the take is a still card."""
+        return any(a < d and c < b for c, d in self.stills)
+
 
 def probe(path: Path) -> tuple[float | None, float | None]:
     """(length in seconds, width / height) of a video, None where ffprobe cannot tell."""
@@ -111,21 +137,65 @@ def probe(path: Path) -> tuple[float | None, float | None]:
     return (length if length and length > 0 else None), aspect
 
 
-def scene_cuts(path: Path) -> list[float]:
-    """Camera cuts in a video, seconds; flickering lights and flashes count too."""
+def scan(path: Path) -> tuple[list[float], list[tuple[float, float]]]:
+    """(camera cuts, still cards) of a video, seconds. Flickering lights and flashes
+    count as cuts too."""
     with tempfile.TemporaryDirectory(prefix="offbeat_scenes_") as tmp:
-        out = Path(tmp) / "cuts.txt"
+        out = Path(tmp) / "frames.txt"
         target = str(out).replace("\\", "/")  # quoted in the graph, so ':' is fine
         graph = (
-            f"scale=160:-2,scdet=threshold={SCENE_THRESHOLD},"
-            f"metadata=mode=print:key=lavfi.scd.time:file='{target}'"
+            f"scale=160:-2,scdet=threshold={SCENE_THRESHOLD},metadata=mode=print:file='{target}'"
         )
         cmd = [shutil.which("ffmpeg") or "ffmpeg", "-v", "error", "-nostdin"]
         cmd += ["-skip_loop_filter", "all", "-flags2", "fast", "-i", str(path)]
         cmd += ["-vf", graph, "-an", "-f", "null", "-"]
         subprocess.run(cmd, capture_output=True)
         text = out.read_text() if out.exists() else ""
-    return sorted({round(float(v), 3) for v in re.findall(r"lavfi\.scd\.time=([\d.]+)", text)})
+    cuts = sorted({round(float(v), 3) for v in re.findall(r"lavfi\.scd\.time=([\d.]+)", text)})
+    frames = [
+        (float(t), float(d))
+        for t, d in re.findall(r"pts_time:([\d.]+)\s+lavfi\.scd\.mafd=([\d.]+)", text)
+    ]
+    return cuts, still_cards(frames)
+
+
+def scene_cuts(path: Path) -> list[float]:
+    """Camera cuts in a video, seconds; flickering lights and flashes count too."""
+    return scan(path)[0]
+
+
+def still_cards(frames: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Still cards from (time, mean frame difference) per frame, as (start, end).
+
+    Empty when the whole video is still: then it is all there is to show.
+    """
+    if len(frames) < 2:
+        return []
+    step = (frames[-1][0] - frames[0][0]) / (len(frames) - 1)
+    end_of_video = frames[-1][0] + step
+    runs: list[list[float]] = []
+    start = None
+    for i, (t, mafd) in enumerate(frames):
+        if i > 0 and mafd < STILL_MAFD:
+            # the frame equals the one before, so the still picture began there
+            if start is None:
+                start = frames[i - 1][0]
+            continue
+        if start is not None:
+            runs.append([start, t])
+            start = None
+    if start is not None:
+        runs.append([start, end_of_video])
+    merged: list[list[float]] = []
+    for run in runs:
+        if merged and run[0] - merged[-1][1] <= STILL_GAP:
+            merged[-1][1] = run[1]
+        else:
+            merged.append(run)
+    cards = [(round(a, 3), round(b, 3)) for a, b in merged if b - a >= STILL_MIN]
+    if sum(b - a for a, b in cards) >= (end_of_video - frames[0][0]) - STILL_MIN:
+        return []
+    return cards
 
 
 def _views(entry: dict, base: Path | None) -> list[View]:
@@ -177,7 +247,9 @@ def load(
             other=entry.get("subject") == "other",
         )
         if scenes and length and length > LONG_TAKE:
-            take.cuts = scene_cuts(path)
+            take.cuts, take.stills = scan(path)
+            if take.stills:
+                log.info("%s: still cards at %s are left out", path.name, take.stills)
         takes.append(take)
     return takes
 

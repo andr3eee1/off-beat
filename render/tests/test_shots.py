@@ -143,3 +143,14 @@ def test_photo_dump_with_photos_grabs_nothing():
         picked, got, grabs = _photo_dump_and_karaoke([PHOTO], takes)
         assert grabs == [] and got == picked
         assert {s.path for s in got["a"]} == {PHOTO}
+
+
+def test_still_cards_are_never_shown():
+    # a 30 s video whose last 12 s are an end screen, short and long, synced or not
+    for kw in ({}, {"cuts": [10.0]}, {"sync": 40.0}):
+        t = take(ARTIST, stills=[(18.0, 30.0)], **kw)
+        for start in (None, 50.0, 70.0):
+            for seg in ([60] * 6, [150] * 2):
+                shots = pick_shots(clip(start=start, seg=seg), [], [t], Song())["c"]
+                for s, frames in zip(shots, seg, strict=True):
+                    assert s.offset + frames / 30 <= 18.0 + 1e-6, (kw, start, seg, s.offset)

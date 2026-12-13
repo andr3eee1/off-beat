@@ -22,6 +22,8 @@ Two questions per segment, in this order:
   drop and hook parts, so a calm verse never shows over a drop. Long takes
   lend footage scene by scene, the scene used least first, never the scene the
   last segment showed.
+- Still cards (a YouTube end screen, a title card; see footage.py) are never
+  shown, not even at a synced video's own moment.
 
 **Which view.** A take with member views (from the API, see footage.py) is
 cut like a multi-camera edit, mostly on the members: the lead while someone
@@ -101,7 +103,8 @@ def fits(take: Take, a: float, b: float) -> bool:
     """`take` holds the song from `a` to `b` at its own moment."""
     if take.sync is None or take.length is None:
         return False
-    return a - take.sync >= 0 and b - take.sync <= take.length + FIT_SLACK
+    inside = a - take.sync >= 0 and b - take.sync <= take.length + FIT_SLACK
+    return inside and not take.shows_still(a - take.sync, b - take.sync)
 
 
 def hot_parts(take: Take, song: Song) -> list[tuple[float, float]] | None:
@@ -123,6 +126,25 @@ def overlap(
             if hi > lo:
                 out.append((lo, hi))
     return out
+
+
+def live_offset(take: Take, seconds: float, rng: random.Random) -> float:
+    """A random start of `seconds` of the take, outside the still cards if it fits.
+
+    Falls back to the longest stretch without a still card, then the whole take.
+    """
+    room = (take.length or 0.0) - seconds
+    if not take.stills:
+        return round(rng.uniform(0.0, room), 3) if room > 0 else 0.0
+    live = take.live([(0.0, take.length or 0.0)])
+    fit = [(a, b) for a, b in live if b - a >= seconds]
+    if fit:
+        a, b = rng.choice(fit)
+        return round(rng.uniform(a, b - seconds), 3)
+    if live:
+        a, b = max(live, key=lambda r: r[1] - r[0])
+        return round(min(a, max(room, 0.0)), 3)
+    return round(rng.uniform(0.0, room), 3) if room > 0 else 0.0
 
 
 def scene_offset(
@@ -301,21 +323,27 @@ def pick_shots(
                 long = take.length > LONG_TAKE and bool(take.cuts)
                 if long:
                     ranges = take.scenes()
+                ranges = take.live(ranges)
                 hot = hot_parts(take, song)
                 if hot is not None:
                     ranges = overlap(ranges, hot)
                 avoid = take.scene(prior.offset) if prior else None
                 found = None
-                if long or hot is not None:
+                if long or hot is not None or take.stills:
                     found = scene_offset(take, ranges, seconds, avoid, scenes_used, rng)
                 now = a - take.sync if a is not None and take.sync is not None else None
                 room = take.length - seconds
                 if found is not None:
                     offset = found
-                elif hot is not None and now is not None and 0.0 <= now <= room:
+                elif (
+                    hot is not None
+                    and now is not None
+                    and 0.0 <= now <= room
+                    and not take.shows_still(now, now + seconds)
+                ):
                     offset = round(now, 3)  # no chorus or drop fits: the song's own moment
                 else:
-                    offset = round(rng.uniform(0.0, room), 3) if room > 0 else 0.0
+                    offset = live_offset(take, seconds, rng)
 
             run = 0  # member shots right before this one
             while run < len(shots) and on_member(shots[-1 - run]):
