@@ -5,7 +5,7 @@ import { useTheme } from "../theme";
 
 // Hand-drawn sparkles behind every screen, as on the website. They "boil"
 // like hand animation: three poses swapped in jumps, not a smooth tween.
-// A few pulse on the beat (0.5s at 120 BPM). All of it stops under reduced
+// A few pulse on a beat (0.6s, a relaxed 100 BPM). All of it stops under reduced
 // motion.
 
 const COUNT = 30;
@@ -49,7 +49,7 @@ function Star({ s, color, still }: { s: (typeof LAYOUT)[number]; color: string; 
       ? Animated.loop(
           Animated.sequence([
             Animated.timing(glow, { toValue: 1.35, duration: 0, useNativeDriver: true }),
-            Animated.timing(glow, { toValue: 1, duration: 500, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+            Animated.timing(glow, { toValue: 1, duration: 600, easing: Easing.out(Easing.quad), useNativeDriver: true }),
           ]),
         )
       : Animated.loop(
