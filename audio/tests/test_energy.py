@@ -112,3 +112,29 @@ def test_silence_and_empty():
 )
 def test_mood_bands(energy, mood):
     assert mood_for(energy) == mood
+
+
+def test_drop_moves_to_the_hit_when_the_bar_line_is_a_beat_early():
+    # Around a break the beat tracker can put every bar line a beat early: the drop is
+    # then reported a beat before the kick and bass come back. With the beats, it moves.
+    y, expected = edm_track()
+    duration = len(y) / SR
+    beats = np.arange(0, duration, BEAT)
+    early = np.arange(BAR - BEAT, duration, BAR)
+    on_bar_line = detect_drops(y, SR, early, duration)
+    assert any(min(abs(d - w) for w in expected) > BEAT / 2 for d in on_bar_line), on_bar_line
+    on_hit = detect_drops(y, SR, early, duration, beats)
+    assert len(on_hit) == len(expected), on_hit
+    for got, want in zip(on_hit, expected, strict=True):
+        assert abs(got - want) < 0.05, (got, want)
+        assert np.min(np.abs(beats - got)) < 1e-3  # still on the beat grid
+
+
+def test_a_drop_on_the_right_bar_line_does_not_move():
+    y, _ = edm_track()
+    duration = len(y) / SR
+    beats = np.arange(0, duration, BEAT)
+    downbeats = np.arange(0, duration, BAR)
+    assert detect_drops(y, SR, downbeats, duration, beats) == detect_drops(
+        y, SR, downbeats, duration
+    )

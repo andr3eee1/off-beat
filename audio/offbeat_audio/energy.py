@@ -6,7 +6,9 @@
 - Mood: a label from the energy band.
 - Drops: downbeats where the bass and overall loudness jump up from the previous bars
   into one of the loudest parts of the track (the moment the kick and bass come back
-  after a build-up or breakdown). Always returned on the downbeat grid.
+  after a build-up or breakdown). Each one is then moved to the beat where the music
+  really comes back in: around a break the beat tracker's bar line can sit a beat away
+  from it. Usually that is the downbeat itself, and nothing moves.
 """
 
 from __future__ import annotations
@@ -32,6 +34,9 @@ DROP_MIN_BASS_JUMP_DB = 6.0
 DROP_MIN_FULL_JUMP_DB = 3.0
 DROP_LOUD_MARGIN_DB = 1.5  # after the drop: within this of the 75th percentile bar
 DROP_MIN_GAP_BARS = 8
+DROP_SEARCH_BEATS = 1.25  # how far from the bar line the real hit is looked for
+DROP_RISE_SEC = 0.2  # loudness compared over this long just before and just after
+DROP_MIN_HIT_RISE_DB = 6.0  # a smaller jump is no clear hit: keep the bar line
 
 
 def _r(x: float) -> float:
@@ -81,8 +86,43 @@ def _bar_levels(y: np.ndarray, sr: int, edges: np.ndarray) -> tuple[np.ndarray, 
     return _db(np.array(full_bars)), _db(np.array(bass_bars))
 
 
-def detect_drops(y: np.ndarray, sr: int, downbeats: np.ndarray, duration: float) -> list[float]:
-    """Drop times in seconds, each one a downbeat."""
+def _loudness(y: np.ndarray, sr: int) -> tuple[np.ndarray, float]:
+    """Loudness in dB every HOP samples, and the time between two values."""
+    rms = librosa.feature.rms(y=y, frame_length=2 * HOP, hop_length=HOP)[0]
+    return _db(rms**2), HOP / sr
+
+
+def _hit_near(at: float, loud: np.ndarray, step: float, beats: np.ndarray) -> float:
+    """The beat nearest to where the music jumps up most, within about a beat of `at`.
+
+    `at` is a bar line. When the jump is weak, or the nearest beat is `at` itself, `at`
+    is kept, so drops on a correct bar line never move."""
+    if len(beats) < 2:
+        return at
+    beat = float(np.median(np.diff(beats)))
+    w = max(1, round(DROP_RISE_SEC / step))
+    lo = max(w, int((at - DROP_SEARCH_BEATS * beat) / step))
+    hi = min(len(loud) - w, int((at + DROP_SEARCH_BEATS * beat) / step) + 1)
+    if hi <= lo:
+        return at
+    rise = np.array([loud[k : k + w].mean() - loud[k - w : k].mean() for k in range(lo, hi)])
+    best = int(np.argmax(rise))
+    if rise[best] < DROP_MIN_HIT_RISE_DB:
+        return at
+    hit = (lo + best) * step
+    near = [float(b) for b in beats if abs(b - hit) <= beat / 2]
+    nearest = min([at, *near], key=lambda b: abs(b - hit))
+    return nearest
+
+
+def detect_drops(
+    y: np.ndarray,
+    sr: int,
+    downbeats: np.ndarray,
+    duration: float,
+    beats: np.ndarray | None = None,
+) -> list[float]:
+    """Drop times in seconds: on the downbeat, or with `beats`, on the beat of the hit."""
     edges = bar_grid(np.asarray(downbeats), duration)
     n = len(edges) - 1
     k = DROP_CONTEXT_BARS
@@ -108,4 +148,8 @@ def detect_drops(y: np.ndarray, sr: int, downbeats: np.ndarray, duration: float)
     for _, i in sorted(candidates, reverse=True):
         if all(abs(i - j) >= DROP_MIN_GAP_BARS for j in picked):
             picked.append(i)
-    return [_r(edges[i]) for i in sorted(picked)]
+    times = [float(edges[i]) for i in sorted(picked)]
+    if beats is not None and len(beats):
+        loud, step = _loudness(y, sr)
+        times = [_hit_near(t, loud, step, np.asarray(beats, dtype=float)) for t in times]
+    return [_r(t) for t in times]
