@@ -7,7 +7,7 @@ from datetime import timedelta
 import jsonschema
 import pytest
 from fastapi.testclient import TestClient
-from offbeat_api import main, mock, mock_admin
+from offbeat_api import accounts, admin_routes, main, mock, mock_admin
 
 SCHEMA = json.loads(
     (mock.REPO_ROOT / "contracts" / "admin.schema.json").read_text(encoding="utf-8")
@@ -34,8 +34,8 @@ def fails(res, status, code):
 @pytest.fixture
 def later(monkeypatch):
     """Stop the mock's clock and move it by hand."""
-    start, moved = mock_admin.now(), [0.0]
-    monkeypatch.setattr(mock_admin, "now", lambda: start + timedelta(seconds=moved[0]))
+    start, moved = accounts.now(), [0.0]
+    monkeypatch.setattr(accounts, "now", lambda: start + timedelta(seconds=moved[0]))
 
     def move(seconds):
         moved[0] += seconds
@@ -46,7 +46,7 @@ def later(monkeypatch):
 @pytest.fixture
 def anyone(monkeypatch, later):
     monkeypatch.setenv("OFFBEAT_PIPELINE", "mock")
-    monkeypatch.setattr(mock_admin, "_state", None)
+    monkeypatch.setattr(mock_admin, "_backend", None)
     return TestClient(main.app)
 
 
@@ -143,7 +143,7 @@ def test_changes_from_another_site_are_refused(anyone, headers, ok):
 
 
 def test_everything_in_admin_needs_a_session(anyone):
-    routes = [(method, r.path) for r in mock_admin.dashboard.routes for method in r.methods]
+    routes = [(method, r.path) for r in admin_routes.dashboard.routes for method in r.methods]
     assert len(routes) == 14
     for method, path in routes:
         fails(anyone.request(method, path), 401, "no_session")
@@ -158,7 +158,8 @@ def test_disabled_user_is_shut_out(client):
     fails(other.get("/admin/queue"), 403, "account_disabled")
     fails(other.post("/auth/login", json=vera), 403, "account_disabled")
     check(client.patch(url, json={"disabled": False}), "user_answer")
-    assert other.get("/admin/queue").status_code == 200
+    fails(other.get("/admin/queue"), 401, "no_session")  # the old session is over
+    check(other.post("/auth/login", json=vera), "user_answer")
 
     own = "/admin/users/user_mock_001"
     fails(client.patch(own, json={"disabled": True}), 409, "own_account")
@@ -265,34 +266,32 @@ def test_stats_and_audit(client):
 
 
 def test_stream(monkeypatch, later):
-    monkeypatch.setattr(mock_admin, "STREAM_EVERY", 0)
-    state = mock_admin.MockAdmin()
+    monkeypatch.setattr(mock_admin, "STREAM_EVERY", 0.01)
+    monkeypatch.setattr(admin_routes, "PING_EVERY", 0.05)
+    jobs, allowed = mock_admin.MockJobs(), [True]
 
     async def read():
-        stream = mock_admin.events(state)
+        stream = admin_routes.events(jobs, lambda: allowed[0])
         start = [await anext(stream) for _ in range(3)]
         later(13)
-        ended = await anext(stream), await anext(stream)
-        monkeypatch.setattr(mock_admin, "PING_EVERY", 0)
-        return start, ended, await anext(stream)
+        rest = []
+        async for event in stream:
+            rest.append(event)
+            if event.startswith("event: ping"):
+                allowed[0] = False  # logged out: the stream ends at the next ping
+        return start, rest
 
-    start, ended, ping = asyncio.run(read())
-    jobs = []
-    for event in (*start, *ended):
+    start, rest = asyncio.run(asyncio.wait_for(read(), 5))
+    assert rest.count("event: ping\ndata: {}\n\n") == 1
+    seen = []
+    for event in (*start, *(e for e in rest if "ping" not in e)):
         name, data, *end = event.split("\n")
         assert name == "event: job" and end == ["", ""]
-        jobs.append(json.loads(data.removeprefix("data: ")))
-        jsonschema.validate(jobs[-1], {"$ref": "#/$defs/job", "$defs": SCHEMA["$defs"]})
-    assert [j["id"][-3:] for j in jobs[:3]] == ["101", "102", "103"]
-    ended = {(j["id"][-3:], j["status"]) for j in jobs[3:]}
+        seen.append(json.loads(data.removeprefix("data: ")))
+        jsonschema.validate(seen[-1], {"$ref": "#/$defs/job", "$defs": SCHEMA["$defs"]})
+    assert [j["id"][-3:] for j in seen[:3]] == ["101", "102", "103"]
+    ended = {(j["id"][-3:], j["status"]) for j in seen[3:]}
     assert ended == {("101", "done"), ("102", "analyzing")}
-    assert ping == "event: ping\ndata: {}\n\n"
-
-
-def test_not_outside_mock_mode(anyone, monkeypatch):
-    monkeypatch.setenv("OFFBEAT_PIPELINE", "real")
-    fails(anyone.post("/auth/login", json=LOGIN), 501, "not_ready")
-    fails(anyone.get("/admin/queue"), 501, "not_ready")
 
 
 def test_other_endpoints_keep_their_errors(anyone):

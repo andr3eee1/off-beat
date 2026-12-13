@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import os
 import re
+import signal
 import threading
+import time
 import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -29,7 +32,21 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from . import brand, matching, mock, mock_admin, mock_brand, pipeline
+from . import (
+    accounts,
+    admin_jobs,
+    admin_routes,
+    brand,
+    matching,
+    mock,
+    mock_admin,
+    mock_brand,
+    pipeline,
+)
+from .accounts import AdminError
+from .jobstore import feed
+
+log = logging.getLogger(__name__)
 
 AUDIO_EXTS = {".mp3", ".wav"}
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".mp4", ".mov"}
@@ -41,9 +58,30 @@ MAX_AD_MB = 200
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    feed.closed = False
+    close_streams_on_exit()
     if not use_mock():
         threading.Thread(target=matching.warm_up, name="warm-up", daemon=True).start()
+        threading.Thread(target=prepare_accounts, name="accounts", daemon=True).start()
     yield
+
+
+def close_streams_on_exit() -> None:
+    """End the dashboard's live streams when the server is told to stop. It waits for open
+    requests before it does, and these never end by themselves."""
+    if threading.current_thread() is not threading.main_thread():
+        return
+    for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        number = getattr(signal, name, None)
+        before = signal.getsignal(number) if number is not None else None
+        if not callable(before):
+            continue
+
+        def stop(number, frame, before=before):
+            feed.close()
+            before(number, frame)
+
+        signal.signal(number, stop)
 
 
 app = FastAPI(title="Off Beat API", version="0.1.0", lifespan=lifespan)
@@ -62,14 +100,17 @@ app.add_middleware(
     ],
 )
 
-app.include_router(mock_admin.auth)
-app.include_router(mock_admin.dashboard)
+app.include_router(admin_routes.auth)
+app.include_router(admin_routes.dashboard)
 
 store = mock.MockStore()
 mock_matches = mock_brand.MockMatches()
 _matches: brand.Matches | None = None
 _runner: pipeline.Pipeline | None = None
 _runner_lock = threading.Lock()
+_accounts: accounts.Accounts | None = None
+_accounts_lock = threading.Lock()
+_accounts_down_until = 0.0
 
 
 def use_mock() -> bool:
@@ -92,6 +133,40 @@ def matches() -> brand.Matches:
         if _matches is None:
             _matches = brand.Matches()
         return _matches
+
+
+def admin_accounts() -> accounts.Accounts:
+    """The accounts database. If it does not answer only the admin area is down, and it is
+    tried again later."""
+    global _accounts, _accounts_down_until
+    with _accounts_lock:
+        if _accounts is None:
+            if time.monotonic() < _accounts_down_until:
+                raise accounts.no_database()
+            try:
+                _accounts = accounts.Accounts()
+            except Exception as e:
+                # not the message: it can have the address of the database
+                log.error("the accounts database cannot be used: %s", type(e).__name__)
+                _accounts_down_until = time.monotonic() + accounts.DOWN_FOR
+                raise accounts.no_database() from None
+        return _accounts
+
+
+def prepare_accounts() -> None:
+    try:
+        admin_accounts()
+    except AdminError:
+        pass  # logged, and tried again when an admin comes
+
+
+def admin_backend() -> admin_routes.Backend:
+    if use_mock():
+        return mock_admin.backend()
+    return admin_routes.Backend(admin_accounts(), admin_jobs.AdminJobs(runner(), matches()))
+
+
+app.state.admin_backend = admin_backend
 
 
 def clips_dir() -> Path:
@@ -125,8 +200,8 @@ def is_image(upload: UploadFile) -> bool:
         return False
 
 
-@app.exception_handler(mock_admin.AdminError)
-def admin_error(_: Request, e: mock_admin.AdminError) -> Response:
+@app.exception_handler(AdminError)
+def admin_error(_: Request, e: AdminError) -> Response:
     return JSONResponse({"error": e.error, "code": e.code}, e.status, e.headers)
 
 

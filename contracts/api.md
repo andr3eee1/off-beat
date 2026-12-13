@@ -79,7 +79,7 @@ For the admin area only. Everything above stays open, without login.
 
 - A password has 10 to 200 characters, a name 1 to 100. Emails ignore upper and lower case.
 - An invite works once. An unknown, used, expired or revoked code, or one made for another email, all give the same `invalid_invite`.
-- `wrong_login` does not say whether the email exists. `account_disabled` only comes after the right password.
+- `wrong_login` does not say whether the email exists. `account_disabled` only comes after the right password. Disabling a user also ends their sessions, so they log in again if they are enabled later.
 - 5 failed logins for an email from one address in 15 minutes give `429`, with the seconds to wait in `Retry-After`.
 
 ## 9. Admin Dashboard
@@ -105,6 +105,8 @@ Every `/admin/*` request without a session gets `401 no_session`, and a disabled
 - `status` is one job status, or `running` for every job between `queued` and the end. `q` searches the artist, the track and the id.
 - `limit` is 1 to 200, 50 by default. Send `next_cursor` back as `cursor` for the next page; it is null on the last one.
 - A queued job is cancelled at once, a running one when its current stage ends. It becomes `failed` with "Cancelled by an admin." in `error`.
+- `max_jobs` is for clip jobs. Brand matches run next to them, one at a time, so `running` can have one more.
+- A job that a restart interrupted is listed as `queued`, but it is not in the queue until someone opens it or it is cancelled and retried.
 
 **Stream:** first one `job` event for every job in the queue, then one whenever a job's status or progress changes, also when it ends. A `ping` comes every 15 seconds. A deleted job sends nothing.
 ```
@@ -116,7 +118,7 @@ data: {}
 ```
 
 ## 10. Admin Mock
-With `OFFBEAT_PIPELINE=mock` the API answers all of this from memory, starting from the files in `contracts/mocks/` every time it starts. Outside mock mode it answers `501 not_ready` until the real one is wired in.
+With `OFFBEAT_PIPELINE=mock` the API answers all of this from memory, starting from the files in `contracts/mocks/` every time it starts. Outside mock mode it works on the real jobs, and answers `503 not_ready` while the accounts database is down; the public endpoints keep working.
 - Log in with `admin@offbeat.test` / `mock-password`. These only exist in the mock.
 - `MOCK-INVITE` is a free invite, and `MOCK-INVITE-KAI` only works for `kai@offbeat.test`.
 - The queue always moves: three made-up jobs run one after the other, about 13 seconds each, and start over. Cancel, retry and delete work on them; a cancelled one stays out until you retry it. Jobs sent from the studio do not show up.

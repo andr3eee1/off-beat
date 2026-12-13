@@ -26,6 +26,8 @@ from . import brief as briefs
 from . import catalogue as catalogues
 from . import matching, pipeline, quote
 from .catalogue import Catalogue, Track
+from .jobstore import MAX_ATTEMPTS as MAX_ATTEMPTS
+from .jobstore import Cancelled, JobStore, Tracked, feed, read_saved, saved
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +40,6 @@ STAGES = {
     "syncing": (70, 90, 5.0),
     "quoting": (90, 99, 1.0),
 }
-MAX_ATTEMPTS = 3
 CUT_WORKERS = 3  # songs cut at the same time
 
 
@@ -47,20 +48,14 @@ class MatchError(RuntimeError):
 
 
 @dataclass
-class Match:
+class Match(Tracked):
     id: str
     dir: Path
     brief: str
     length: int
     ad: Path | None = None
-    status: str = "queued"
-    progress: int = 0
-    error: str | None = None
     parsed_brief: dict | None = None
     results: list[dict] = field(default_factory=list)
-    attempt: int = 1
-    stage_started: float = 0.0
-    interrupted: bool = False
 
     @property
     def work(self) -> Path:
@@ -68,7 +63,10 @@ class Match:
         return self.dir / f"attempt_{self.attempt}"
 
 
-class Matches:
+class Matches(JobStore):
+    state_file = "match.json"
+    gave_up = "The server kept stopping during this match, send the brief again."
+
     def __init__(self, root: Path | None = None) -> None:
         self.root = root or pipeline.storage_dir()
         self.matches: dict[str, Match] = {}
@@ -92,23 +90,36 @@ class Matches:
         with self.lock:
             self.matches[match_id] = match
         self.save(match)
-        self.pool.submit(self.run, match)
+        self.submit(match)
         return match
+
+    # -- shared with the clip jobs, see jobstore.py ----------------------------
+
+    def records(self) -> dict[str, Match]:
+        return self.matches
+
+    def save_state(self, match: Match) -> None:
+        self.save(match)
+
+    def first_stage(self, match: Match) -> str:
+        return "parsing_brief"
+
+    def forget_results(self, match: Match) -> None:
+        match.parsed_brief, match.results = None, []
 
     def save(self, match: Match) -> None:
         """Write match.json. A full disk must not fail a match that is otherwise fine."""
         with self.lock:
+            if self.matches.get(match.id) is not match:  # deleted meanwhile
+                return
             state = {
+                **saved(match),
                 "id": match.id,
                 "brief": match.brief,
                 "length": match.length,
                 "ad": match.ad.name if match.ad else None,
-                "status": match.status,
-                "progress": match.progress,
-                "error": match.error,
                 "parsed_brief": match.parsed_brief,
                 "results": match.results,
-                "attempt": match.attempt,
             }
         try:
             tmp = match.dir / "match.json.tmp"
@@ -120,13 +131,35 @@ class Matches:
     # -- running -------------------------------------------------------------
 
     def set_stage(self, match: Match, status: str) -> None:
+        self.enter(match, status, STAGES[status][0])
+
+    def tick(self, match: Match) -> None:
+        """Move the progress inside the current stage."""
         with self.lock:
-            match.status = status
-            match.progress = max(match.progress, STAGES[status][0])
-            match.stage_started = time.monotonic()
-        self.save(match)
+            if match.status not in STAGES:
+                return
+            low, high, typical = STAGES[match.status]
+            elapsed = time.monotonic() - match.stage_started
+            eased = low + math.floor((high - low) * 0.95 * (1 - math.exp(-elapsed / typical)))
+            moved = eased > match.progress
+            match.progress = max(match.progress, eased)
+        if moved:
+            feed.publish(self, match)
 
     def run(self, match: Match) -> None:
+        ended = threading.Event()
+
+        def keep_ticking() -> None:
+            while not ended.wait(0.5):
+                self.tick(match)
+
+        threading.Thread(target=keep_ticking, name="match-progress", daemon=True).start()
+        try:
+            self.work(match)
+        finally:
+            ended.set()
+
+    def work(self, match: Match) -> None:
         try:
             match.work.mkdir(parents=True, exist_ok=True)
             self.set_stage(match, "parsing_brief")
@@ -150,16 +183,17 @@ class Matches:
             for result in results:
                 add_quote(result, tracks[result["track_id"]], parsed)
             with self.lock:
+                self.stop_if_cancelled(match)
                 match.results = results
-                match.status = "done"
-                match.progress = 100
+                self.end(match, "done")
         except Exception as e:  # any failure ends the match as `failed` with a message
-            known = isinstance(e, MatchError)
+            known = isinstance(e, (MatchError, Cancelled))
+            error = str(e) if known else "Something went wrong on our side, try again."
             with self.lock:
-                match.status = "failed"
-                match.error = str(e) if known else "Something went wrong on our side, try again."
+                self.end(match, "failed", error)
             log.warning("%s failed: %s", match.id, e, exc_info=not known)
         self.save(match)
+        feed.publish(self, match)
 
     def cut(self, match: Match, catalogue: Catalogue, results: list[dict]) -> list[dict]:
         """Add `cuts` to the songs that fit. A song that cannot be cut is left out."""
@@ -231,27 +265,13 @@ class Matches:
             if resume:
                 match.interrupted = False
                 match.stage_started = time.monotonic()
-                if match.attempt >= MAX_ATTEMPTS:
-                    match.status = "failed"
-                    match.error = (
-                        "The server kept stopping during this match, send the brief again."
-                    )
-                else:
-                    match.attempt += 1
         if resume:
-            self.save(match)
-            if match.status != "failed":
-                log.warning("%s: again after a restart, attempt %d", match.id, match.attempt)
-                self.pool.submit(self.run, match)
+            self.resume(match)
         return match
 
     def status(self, match: Match) -> dict:
+        self.tick(match)
         with self.lock:
-            if match.status in STAGES:
-                low, high, typical = STAGES[match.status]
-                elapsed = time.monotonic() - match.stage_started
-                eased = low + math.floor((high - low) * 0.95 * (1 - math.exp(-elapsed / typical)))
-                match.progress = max(match.progress, eased)
             return {
                 "match_id": match.id,
                 "status": match.status,
@@ -281,20 +301,15 @@ class Matches:
 
 def read_match(path: Path) -> Match:
     state = json.loads(path.read_text(encoding="utf-8"))
-    finished = state["status"] in ("done", "failed")
     return Match(
         id=state["id"],
         dir=path.parent,
         brief=state["brief"],
         length=state["length"],
         ad=path.parent / state["ad"] if state["ad"] else None,
-        status=state["status"] if finished else "queued",
-        progress=state["progress"],
-        error=state["error"],
         parsed_brief=state["parsed_brief"],
         results=state["results"],
-        attempt=state["attempt"],
-        interrupted=not finished,
+        **read_saved(state, path),
     )
 
 
