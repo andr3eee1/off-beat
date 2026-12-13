@@ -2,6 +2,58 @@
 
 Scripts for the demo server (Debian / Ubuntu). Run them from the repo checkout on the server.
 
+## Running the server
+
+The checkout lives in `/opt/off-beat` and is run by systemd:
+
+| Unit | What it does |
+|---|---|
+| `offbeat.service` | The whole app: API and web together (`offbeat_api.demo`). Restart this one. |
+| `offbeat-autoupdate.timer` | Every 5 minutes, checks GitHub `main` for a new commit. |
+| `offbeat-autoupdate.service` | The update job the timer starts: pulls `main` and restarts `offbeat`. It shows `inactive (dead)` between runs, which is normal. |
+
+The log of a good update ends with `[offbeat-autoupdate] now running <commit>`. Just before it, pnpm prints
+`ELIFECYCLE Command failed`: that is the old web server being stopped, not an error.
+
+### Restart and check
+
+```bash
+sudo systemctl restart offbeat                # restart API + web (reinstalls and rebuilds, 1-2 min)
+journalctl -u offbeat -f                      # follow the log, Ctrl+C stops following only
+systemctl status offbeat                      # running? since when?
+curl -s http://<server>/backend/health        # the API answers
+```
+
+Restart after changing `.env` (for example after `install-db.sh`): the app only reads it at start.
+
+### Updates
+
+```bash
+sudo systemctl start offbeat-autoupdate       # update now instead of waiting up to 5 min
+journalctl -u offbeat-autoupdate -n 30        # what the last update did
+systemctl list-timers offbeat-autoupdate      # when the next check runs
+sudo systemctl stop offbeat-autoupdate.timer  # pause auto-update
+sudo systemctl start offbeat-autoupdate.timer # resume it
+```
+
+**Before a live demo, pause auto-update**, so a merge to `main` cannot restart the server
+in the middle of the pitch. Resume it afterwards.
+
+### Git in /opt/off-beat
+
+The checkout belongs to the user the service runs as, not to your login, so a plain
+`git pull` fails with `detected dubious ownership`. Do not add a `safe.directory` exception;
+run git as the owner instead:
+
+```bash
+cd /opt/off-beat
+sudo -u "$(stat -c %U .)" git log --oneline -1   # which commit is checked out
+sudo -u "$(stat -c %U .)" git pull               # only if you need it before the next auto-update
+```
+
+Never `sudo git pull` as root (unless root owns the checkout): it leaves files owned by root,
+and the next auto-update fails.
+
 ## Database
 
 Admin login and the admin dashboard (#204, #205) keep users, sessions, invites and the audit
@@ -11,9 +63,10 @@ the API falls back to SQLite in `STORAGE_DIR/offbeat.db`, which is fine locally 
 ### Install
 
 ```bash
-cd <checkout>          # the folder the server runs from, with its .env
-git pull
+cd /opt/off-beat                    # the checkout the server runs from, with its .env
+sudo -u "$(stat -c %U .)" git pull  # or wait for auto-update
 sudo deploy/install-db.sh
+sudo systemctl restart offbeat      # so the app reads the new .env
 ```
 
 What it does:
@@ -24,9 +77,6 @@ What it does:
 Running it again changes nothing. It keeps the password that is already in `.env` and only
 sets a new one if that password no longer works. Options: `--env-file PATH`, `--db NAME`,
 `--user NAME`.
-
-Then restart the API so it reads the new `.env`. With auto-update on, the next update
-restarts it anyway.
 
 ### Check
 
