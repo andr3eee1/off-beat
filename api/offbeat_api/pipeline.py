@@ -101,13 +101,16 @@ def run_stage(cmd: list[str], log: Path, tick: Tick, cwd: Path | None = None) ->
     return out_path.read_text(encoding="utf-8", errors="replace")
 
 
-def analyze_track(audio: Path, out: Path, tick: Tick) -> dict:
-    """Run the audio area's CLI and return the audio_analysis JSON."""
+def analyze_track(audio: Path, out: Path, tick: Tick, lyrics: bool = True) -> dict:
+    """Run the audio area's CLI and return the audio_analysis JSON.
+
+    Without `lyrics` Whisper does not run at all, which is most of the time it takes."""
+    lyrics = lyrics and lyrics_enabled()
     cmd = [uv_bin(), "run", "--directory", str(AUDIO_DIR)]
-    if lyrics_enabled():
+    if lyrics:
         cmd += ["--extra", "lyrics"]
     cmd += ["python", "-m", "offbeat_audio", str(audio), "-o", str(out)]
-    if not lyrics_enabled():
+    if not lyrics:
         cmd.append("--no-lyrics")
     run_stage(cmd, out.parent / "audio.log", tick)
     return json.loads(out.read_text(encoding="utf-8"))
@@ -145,6 +148,7 @@ class Job(Tracked):
     artist_name: str | None = None
     track_title: str | None = None
     poster: Path | None = None  # shown at the end of every clip, never as a shot
+    subtitles: bool = True  # off: the lyrics are not even looked for
     clips: list[dict] = field(default_factory=list)
     calendar: list[dict] = field(default_factory=list)
     # clip id -> (start, end) seconds in the track, for the copy prompt
@@ -186,6 +190,7 @@ class Pipeline(JobStore):
         artist_name: str | None = None,
         track_title: str | None = None,
         poster: tuple[str, BinaryIO] | None = None,
+        subtitles: bool = True,
     ) -> Job:
         """Save the uploads under a new job folder and queue the job."""
         job_id = f"job_{secrets.token_hex(6)}"
@@ -201,6 +206,7 @@ class Pipeline(JobStore):
         if poster:
             poster_path = save(poster[1], inputs / f"poster{Path(poster[0]).suffix.lower()}")
         job = Job(job_id, job_dir, audio_path, media_paths, artist_name, track_title, poster_path)
+        job.subtitles = subtitles
         with self.lock:
             self.jobs[job_id] = job
         self.save_job(job)
@@ -242,6 +248,7 @@ class Pipeline(JobStore):
                 "artist_name": job.artist_name,
                 "track_title": job.track_title,
                 "poster": inside(job.poster) if job.poster else None,
+                "subtitles": job.subtitles,
                 "analysis": inside(job.analysis) if job.analysis else None,
                 "clips": job.clips,
                 "calendar": job.calendar,
@@ -288,10 +295,11 @@ class Pipeline(JobStore):
             framed = framing.start(photos.pick(job.media), job.work / "framed")
             if job.analysis is None:
                 self.set_stage(job, "analyzing")
-                analyze_track(job.audio, job.work / "analysis.json", self.ticker(job))
+                out = job.work / "analysis.json"
+                analyze_track(job.audio, out, self.ticker(job), job.subtitles)
                 job.analysis = job.work / "analysis.json"
             analysis = json.loads(job.analysis.read_text(encoding="utf-8"))
-            if lyrics_enabled() and not analysis.get("lyrics"):
+            if job.subtitles and lyrics_enabled() and not analysis.get("lyrics"):
                 log.warning("%s: no lyrics found, see audio.log if the song has any", job.id)
 
             self.set_stage(job, "rendering")
@@ -400,8 +408,9 @@ def read_job(path: Path) -> tuple[Job, dict[str, Path]]:
         media=[folder / m for m in state["media"]],
         artist_name=state["artist_name"],
         track_title=state["track_title"],
-        # jobs saved before posters existed have no such field
+        # older jobs have no poster and no subtitles field
         poster=folder / state["poster"] if state.get("poster") else None,
+        subtitles=state.get("subtitles", True),
         clips=state["clips"],
         calendar=state["calendar"],
         windows={k: tuple(v) for k, v in state["windows"].items()},

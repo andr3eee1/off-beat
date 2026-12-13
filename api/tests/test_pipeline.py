@@ -31,7 +31,7 @@ ANALYSIS = json.loads(
 RENDER_TEMPLATES = ["pov_lyrics", "photo_dump", "drop_transition", "base", "base"]
 
 
-def fake_analyze(audio, out, tick):
+def fake_analyze(audio, out, tick, lyrics=True):
     assert audio.is_file()
     tick()
     out.write_text(json.dumps(ANALYSIS), encoding="utf-8")
