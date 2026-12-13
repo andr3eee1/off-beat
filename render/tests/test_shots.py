@@ -2,7 +2,7 @@ from pathlib import Path
 
 from offbeat_render.ffmpeg import FILL, FIT, SPLIT, Shot
 from offbeat_render.footage import Take, View
-from offbeat_render.shots import ClipRequest, Song, pick_shots, stills
+from offbeat_render.shots import ClipRequest, Song, on_member, pick_shots, stills
 
 MV, OTHER, ARTIST = Path("mv.mp4"), Path("crowd.mp4"), Path("artist.mp4")
 SEG = [60] * 4  # four 2 s segments
@@ -83,8 +83,8 @@ def test_the_lead_view_while_someone_sings():
 def test_member_shots_in_runs_then_one_of_the_whole_band():
     shots = pick_shots(clip("pov_lyrics", start=None, seg=[60] * 8), [], [BAND], Song())["c"]
     close = [s.face and s.layout == FILL for s in shots]
-    assert close[:3] == [True] * 3 and not close[3]
-    assert close == [True, True, True, False] * 2  # never flips close/wide on every cut
+    assert close[:2] == [True] * 2 and not close[2]
+    assert close[:6] == [True, True, False] * 2  # two people shots, then the whole band
 
 
 def test_between_vocals_the_template_cycles_members_full_frame_and_split():
@@ -177,3 +177,14 @@ def test_a_close_up_is_never_followed_by_the_same_member_wide():
     for a, b in zip(shots["c"], shots["c"][1:], strict=False):
         back_out = a.zoom > 1.0 and b.path == a.path and b.zoom == 1.0 and b.layout == FILL
         assert not back_out, shots["c"]
+
+
+def test_while_someone_sings_the_whole_frame_comes_between_people_shots():
+    shots = pick_shots(clip(seg=[60] * 9, start=0.0), [], [BAND], Song(vocals=[(0.0, 100.0)]))
+    shots = shots["c"]
+    whole = [s for s in shots if s.layout == FIT]
+    assert whole and all(s.path == ARTIST and not s.face for s in whole)  # the full picture
+    run = 0
+    for s in shots:
+        run = run + 1 if on_member(s) else 0
+        assert run <= 2, shots

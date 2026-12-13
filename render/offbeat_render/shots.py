@@ -34,9 +34,10 @@ Two questions per segment, in this order:
 **Which view.** A take with member views (from the API, see footage.py) is
 cut like a multi-camera edit, mostly on the members: the lead while someone
 sings, otherwise another member than the last shot showed. After `PERSON_RUN`
-member shots in a row comes one shot of the whole band, the template's
-`GROUP` layouts in turn: the whole frame over a blurred copy, or a split of
-the members. So the edit never flips between close and wide on every cut. A
+member shots in a row comes one shot of the whole band, so the edit breathes:
+between vocals the template's `GROUP` layouts in turn (the whole frame over a
+blurred copy, or a split of the members), while someone sings the whole frame,
+which shows the singer at the same moment. A
 take without views is shown whole: the middle crop, or the full frame when it
 is wide.
 
@@ -61,7 +62,7 @@ STILLS = {"photo_dump"}  # never moving video: a video shot becomes a still (see
 SLIVER = 1.0  # seconds of another camera at a segment's edge that read as a glitch
 FIT_SLACK = 0.05  # seconds a synced video may fall short at the end of a segment
 PERSON = "person"  # a member other than the last shot showed
-PERSON_RUN = 3  # member shots in a row before one of the whole band
+PERSON_RUN = 2  # member shots in a row before one of the whole band
 GROUP = {  # how the whole band is shown, in turn
     "drop_transition": [SPLIT, FIT],
     "behind_the_scenes": [FIT, SPLIT],
@@ -208,8 +209,10 @@ def frame_shot(
     whole = Shot(take.path, offset, FIT if take.wide else FILL)
     views = take.visible(offset, offset + seconds)
     if not views:
-        return whole if want == FIT else Shot(take.path, offset, FILL)
+        return whole  # nobody framed: the whole picture, never a crop through people
     if sung:
+        if want == FIT:
+            return whole
         return _view_shot(take, views[0], offset)
     if want == SPLIT and len(views) >= 2:
         paths = tuple(v.path for v in views[:3])
@@ -378,9 +381,10 @@ def pick_shots(
             while run < len(shots) and on_member(shots[-1 - run]):
                 run += 1
             want = PERSON
-            if not sung and run >= PERSON_RUN:
-                want = group[wide_k % len(group)]
-                wide_k += 1
+            if run >= PERSON_RUN:
+                # while someone sings, the whole frame: the singer is in it, in sync
+                want = FIT if sung else group[wide_k % len(group)]
+                wide_k += 0 if sung else 1
             shot = frame_shot(take, offset, seconds, want, sung, shots[-1] if shots else None, rng)
             if shot.layout == FIT and shots and shots[-1].layout == FIT:
                 # the full frame twice in a row: a crop in between
