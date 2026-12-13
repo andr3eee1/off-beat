@@ -9,11 +9,15 @@ const BACKEND = (process.env.BACKEND_URL || "http://127.0.0.1:8000").replace(/\/
 // Headers that describe this hop, not the request.
 const HOP = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade", "host", "expect", "te", "trailer"]);
 
-function forward(headers: Headers): Headers {
+// As the rewrite does: the API still sees which site and scheme the browser used.
+function forward(req: Request): Headers {
   const out = new Headers();
-  headers.forEach((v, k) => {
+  req.headers.forEach((v, k) => {
     if (!HOP.has(k.toLowerCase())) out.set(k, v);
   });
+  const url = new URL(req.url);
+  if (!out.has("x-forwarded-host")) out.set("x-forwarded-host", req.headers.get("host") ?? url.host);
+  if (!out.has("x-forwarded-proto")) out.set("x-forwarded-proto", url.protocol.replace(":", ""));
   return out;
 }
 
@@ -40,7 +44,7 @@ export async function passUpload(req: Request, path: string): Promise<Response> 
   try {
     const res = await fetch(`${BACKEND}${path}`, {
       method: "POST",
-      headers: forward(req.headers),
+      headers: forward(req),
       body: req.body,
       // Stream the body on as it arrives, no copy in memory.
       duplex: "half",
