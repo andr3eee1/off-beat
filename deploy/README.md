@@ -88,12 +88,32 @@ grep -c '^DATABASE_URL=' .env                # 1
 
 ### First admin
 
-1. Read the invite code on the server with `grep ADMIN_INVITE_CODE .env`.
-2. Register in the web app with that code. Without a code you get a plain user.
-3. Create further admins from the dashboard (Users → invite, or change a role).
+Accounts are for everyone: anyone can register at `/register` and gets a regular account.
+An admin is an account with the `admin` role. Admins find the **Admin dashboard** in the
+account menu and on `/account`. The bootstrap code makes the first one:
 
-`uv run --directory api python -m offbeat_api.admin create-admin --email ...`
-does the same from the shell, and `set-role --email ... --role admin` changes an existing user.
+1. On the server, read the code: `grep ADMIN_INVITE_CODE /opt/off-beat/.env`
+   (written by `install-db.sh`).
+2. Open `http://<server>/register` and click **I have an invite**. Fill in email, name,
+   password, and the code in **Admin invite code**. Without a code, or with a wrong one, you do
+   not get an admin: a wrong code is refused, an empty one makes a regular account.
+3. The code works only while there is no admin. After that, make more admins from the
+   dashboard: **Users**, then either change an existing user's role, or create an
+   **Admin invite** and send its link (`/register?code=...`).
+
+From the shell (they read `.env` themselves, so they use the same database as the site). Run them
+as the checkout's owner, like git:
+
+```bash
+cd /opt/off-beat
+O="$(stat -c %U .)"
+sudo -u "$O" uv run --directory api python -m offbeat_api.admin create-admin --email you@example.com    # asks for a password
+sudo -u "$O" uv run --directory api python -m offbeat_api.admin set-role --email you@example.com --role admin   # or --role user
+sudo -u "$O" uv run --directory api python -m offbeat_api.admin reset-password --email you@example.com  # also logs them out everywhere
+```
+
+Locked out (no admin can log in, and the code is used up)? `create-admin` or `set-role`
+from the shell always works.
 
 ### Backup and restore
 
