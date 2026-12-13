@@ -172,9 +172,9 @@ body {
   background: currentColor;
 }
 
-/* A few stars pulse with the beat: one beat at 120 BPM is 0.5s. */
+/* A few stars pulse with a beat: 0.6s, a relaxed 100 BPM. */
 .star-beat {
-  animation: beat 0.5s ease-out var(--delay) infinite;
+  animation: beat 0.6s ease-out var(--delay) infinite;
 }
 
 @keyframes boil {
