@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { getJob } from "../api";
+import { ApiError, getJob } from "../api";
 import BeatRuler from "../components/BeatRuler";
 import Button from "../components/Button";
 import { handCorners } from "../components/Hand";
@@ -51,7 +51,13 @@ export default function Progress({ initial, summary, onDone, onCancel }: Props) 
           return;
         }
       } catch (e) {
-        if (alive) setNetError(e instanceof Error ? e.message : "Lost the connection. Retrying.");
+        if (!alive) return;
+        // Another account's job (or one that is gone) won't come back: stop asking.
+        if (e instanceof ApiError && (e.status === 404 || e.status === 401)) {
+          setNetError(e.status === 404 ? e.message : "Your login ran out. Log in again to follow this job.");
+          return;
+        }
+        setNetError(e instanceof Error ? e.message : "Lost the connection. Retrying.");
       }
       if (alive) timer = setTimeout(poll, 1000);
     };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { apiUrl, getBrandMatch } from "@/lib/api";
+import { ApiError, apiUrl, getBrandMatch } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import type { BrandMatch, BrandMatchStage, ParsedBrief, Quote, TrackFlag, TrackMatch } from "@/lib/types";
 
@@ -58,6 +58,11 @@ export default function BrandResults({ matchId, hasVideo, onEdit }: Props) {
         if (FINAL.includes(next.status)) return;
       } catch (err) {
         if (controller.signal.aborted) return;
+        // Not this account's (404) or logged out (401): asking again won't help.
+        if (err instanceof ApiError && (err.status === 404 || err.status === 401)) {
+          setPollError(err.message);
+          return;
+        }
         failures += 1;
         const message = err instanceof Error ? err.message : "Lost connection";
         if (failures >= MAX_POLL_ERRORS) {

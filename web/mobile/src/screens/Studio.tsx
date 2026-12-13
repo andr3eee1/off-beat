@@ -39,6 +39,9 @@ interface Props {
   submitting: boolean;
   error: string | null;
   returningArtist?: string;
+  // Who is logged in, with a way out.
+  accountName?: string;
+  onLogout?: () => void;
 }
 
 // One bar at 120 BPM: the phrase and the highlighted template change on
@@ -85,7 +88,16 @@ function formatSize(bytes?: number) {
 
 // The one screen the app opens on: what Off Beat makes (the kinetic title
 // and the five looks) above the three steps to make it.
-export default function Studio({ value, onChange, onSubmit, submitting, error, returningArtist }: Props) {
+export default function Studio({
+  value,
+  onChange,
+  onSubmit,
+  submitting,
+  error,
+  returningArtist,
+  accountName,
+  onLogout,
+}: Props) {
   const { t, reduceMotion } = useTheme();
   const insets = useSafeAreaInsets();
   const [pickError, setPickError] = useState<string | null>(null);
@@ -210,6 +222,18 @@ export default function Studio({ value, onChange, onSubmit, submitting, error, r
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <TopBar />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {accountName ? (
+          <View style={styles.account}>
+            <Text style={[styles.accountText, { color: t.muted }]} numberOfLines={1}>
+              Logged in as {accountName}
+            </Text>
+            {onLogout && (
+              <Pressable accessibilityRole="button" onPress={onLogout} hitSlop={10}>
+                <Text style={[styles.accountText, styles.logout, { color: t.accentText }]}>Log out</Text>
+              </Pressable>
+            )}
+          </View>
+        ) : null}
         {returningArtist ? (
           <Text style={[styles.welcome, { color: t.muted }]}>Welcome back, {returningArtist}.</Text>
         ) : null}
@@ -526,6 +550,9 @@ function Field({ label, value, onChangeText }: { label: string; value: string; o
 const styles = StyleSheet.create({
   scroll: { paddingHorizontal: 20, paddingBottom: 24 },
   welcome: { fontFamily: font.body, fontSize: 14, marginBottom: 6 },
+  account: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 6 },
+  accountText: { fontFamily: font.body, fontSize: 14, flexShrink: 1 },
+  logout: { fontFamily: font.bodyMedium, textDecorationLine: "underline" },
   title: { fontFamily: font.display, fontSize: 30, lineHeight: 33, letterSpacing: -0.9 },
   marker: {
     alignSelf: "flex-start",

@@ -1,10 +1,13 @@
 import { File, Paths } from "expo-file-system";
 
-// A tiny JSON file in the app's documents folder: the chosen theme and the
-// last artist name, so the home screen can greet a returning artist.
+// A tiny JSON file in the app's documents folder: the chosen theme, the
+// last artist name (so the home screen can greet a returning artist) and the
+// login. The folder is private to the app.
 interface Saved {
   theme?: "light" | "dark";
   artist?: string;
+  // The login's session value (see api.ts), so the artist stays logged in.
+  session?: string;
 }
 
 const file = () => new File(Paths.document, "offbeat.json");

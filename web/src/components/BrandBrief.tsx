@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { createBrandMatch } from "@/lib/api";
+import { ApiError, createBrandMatch } from "@/lib/api";
 import type { BrandLength } from "@/lib/types";
 import DropZone from "./DropZone";
 import StepMark from "./StepMark";
 import { useAccount } from "./account/AccountProvider";
+import LoginGate, { goLogIn } from "./LoginGate";
 
 const VIDEO_ACCEPT = ".mp4,.mov,video/mp4,video/quicktime";
 const LENGTHS: BrandLength[] = [30, 15, 6];
@@ -45,14 +46,16 @@ interface Props {
 }
 
 export default function BrandBrief({ onStarted }: Props) {
-  const { user } = useAccount();
+  const { user, ready } = useAccount();
+  // A brand match needs a login too.
+  const locked = !ready || !user;
   const [brief, setBrief] = useState("");
   const [length, setLength] = useState<BrandLength>(30);
   const [adVideo, setAdVideo] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canSubmit = brief.trim().length > 0 && !submitting;
+  const canSubmit = brief.trim().length > 0 && !submitting && !locked;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -63,6 +66,10 @@ export default function BrandBrief({ onStarted }: Props) {
       const { match_id } = await createBrandMatch({ brief: brief.trim(), length, adVideo: adVideo[0] });
       onStarted(match_id, adVideo.length > 0);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        goLogIn();
+        return;
+      }
       setError(err instanceof Error ? err.message : "Sending the brief failed. Check the API and try again.");
     } finally {
       setSubmitting(false);
@@ -70,7 +77,9 @@ export default function BrandBrief({ onStarted }: Props) {
   }
 
   return (
-    <form className="upload brief" onSubmit={onSubmit}>
+    <>
+    {ready && !user && <LoginGate what="match tracks to a brief" />}
+    <form className={`upload brief${locked ? " is-locked" : ""}`} onSubmit={onSubmit} inert={locked}>
       <div className="brief-main">
         <label className="desk-step" htmlFor="brief-text">
           <StepMark n={1} />
@@ -161,5 +170,6 @@ export default function BrandBrief({ onStarted }: Props) {
         </button>
       </div>
     </form>
+    </>
   );
 }

@@ -9,10 +9,11 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, BackHandler, Easing, StyleSheet, useColorScheme } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { createJob } from "./src/api";
+import { type Account, ApiError, createJob, getMe, logout } from "./src/api";
 import Opening from "./src/components/Opening";
 import Stars from "./src/components/Stars";
 import { fail } from "./src/haptics";
+import Login from "./src/screens/Login";
 import Progress from "./src/screens/Progress";
 import Results from "./src/screens/Results";
 import Studio, { type StudioInput } from "./src/screens/Studio";
@@ -59,6 +60,18 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Making clips needs a login. undefined while the app asks who is logged in.
+  const [account, setAccount] = useState<Account | null | undefined>(undefined);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
+  useEffect(() => {
+    getMe()
+      .then(setAccount)
+      .catch(() => {
+        setAccount(null);
+        setLoginNotice("Couldn't reach Off Beat. Check the connection, then log in.");
+      });
+  }, []);
+
   const startOver = useCallback(() => {
     setJob(null);
     setInput(EMPTY);
@@ -96,7 +109,17 @@ export default function App() {
       setScreen("progress");
     } catch (e) {
       fail();
-      setError(e instanceof Error ? `${e.message}. Check the connection and try again.` : "Upload failed. Try again.");
+      if (e instanceof ApiError && e.status === 401) {
+        // The login ran out: log in again. The picks stay, nothing was sent.
+        setAccount(null);
+        setLoginNotice("Your login ran out. Log in again; your track and photos are still picked.");
+      } else if (e instanceof ApiError && e.status === 429) {
+        setError(`${e.message}.`);
+      } else if (e instanceof ApiError) {
+        setError(`${e.message}. Try again.`);
+      } else {
+        setError("Upload failed. Check the connection and try again.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -154,8 +177,23 @@ export default function App() {
               transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
             }}
           >
-            {screen === "studio" && (
+            {screen === "studio" && account === null && (
+              <Login
+                notice={loginNotice}
+                onLoggedIn={(a) => {
+                  setAccount(a);
+                  setLoginNotice(null);
+                  setError(null);
+                }}
+              />
+            )}
+            {screen === "studio" && account && (
               <Studio
+                accountName={account.name || account.email}
+                onLogout={() => {
+                  logout();
+                  setAccount(null);
+                }}
                 value={input}
                 onChange={setInput}
                 onSubmit={submit}
