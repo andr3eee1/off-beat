@@ -218,7 +218,7 @@ def analysis(catalogue: Catalogue, track: Track) -> dict | None:
 
 
 def main(
-    argv: list[str] | None = None, make_embedder=vibe.ClapEmbedder, analyze=analyze_track
+    argv: list[str] | None = None, make_embedder=vibe.open_embedder, analyze=analyze_track
 ) -> int:
     parser = argparse.ArgumentParser(prog="offbeat_api.catalogue", description="SyncScout songs")
     sub = parser.add_subparsers(dest="command", required=True)

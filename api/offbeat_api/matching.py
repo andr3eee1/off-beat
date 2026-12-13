@@ -59,7 +59,7 @@ def embedder(name: str) -> vibe.Embedder:
     global _embedder
     with _embedder_lock:
         if _embedder is None or _embedder.name != name:
-            _embedder = vibe.ClapEmbedder(name)
+            _embedder = vibe.open_embedder(name)
         return _embedder
 
 

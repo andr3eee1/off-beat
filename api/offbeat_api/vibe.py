@@ -17,17 +17,21 @@ much lower than song scores, so never compare the two or show them as percentage
 
 Settings (env):
 - OFFBEAT_VIBE_MODEL: CLAP model id on Hugging Face.
+- OFFBEAT_VIBE_HEAD: a head.npz from vibe_train.py to put on top of CLAP. Index again after
+  changing it. Off by default, see #173; only for non-commercial use, like its songs.
 - STORAGE_DIR: the index is saved under `vibe/` in it.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -40,6 +44,7 @@ from .pipeline import storage_dir
 # around zero for every track with transformers 5.27, so text search was random.
 DEFAULT_MODEL = "laion/clap-htsat-unfused"
 SR = 48000  # what CLAP was trained on
+HEAD = "+head:"  # between the names of CLAP and of a head
 WINDOW_SEC = 10
 WINDOWS = 6
 AUDIO_EXTS = {".mp3", ".wav", ".flac", ".m4a", ".ogg"}
@@ -57,8 +62,14 @@ class Embedder(Protocol):
     def text(self, text: str) -> np.ndarray: ...
 
 
-def model_name() -> str:
+def clap_name() -> str:
     return os.environ.get("OFFBEAT_VIBE_MODEL") or DEFAULT_MODEL
+
+
+def model_name() -> str:
+    """What an index made now is made with: CLAP, and the head if there is one."""
+    path = os.environ.get("OFFBEAT_VIBE_HEAD")
+    return f"{clap_name()}{HEAD}{head_id(Path(path))}" if path else clap_name()
 
 
 def index_path() -> Path:
@@ -114,7 +125,7 @@ class ClapEmbedder:
             from transformers import ClapModel, ClapProcessor
         except ImportError as e:
             raise VibeError("vibe search needs its extra: uv sync --extra vibe") from e
-        self.name = name or model_name()
+        self.name = name or clap_name()
         self.torch = torch
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.processor = ClapProcessor.from_pretrained(self.name)
@@ -134,6 +145,76 @@ class ClapEmbedder:
     def text(self, text: str) -> np.ndarray:
         inputs = self.processor.tokenizer([text], truncation=True, return_tensors="pt")
         return self._run(self.model.get_text_features, inputs)[0]
+
+
+# -- our own head over CLAP ----------------------------------------------------
+
+
+class Head:
+    """Layers over CLAP's vectors, trained by vibe_train.py. Plain numpy, so using it needs
+    nothing more than CLAP does."""
+
+    def __init__(self, layers: list[tuple[np.ndarray, np.ndarray]]) -> None:
+        self.layers = layers
+
+    def __call__(self, vectors: np.ndarray) -> np.ndarray:
+        x = unit(np.asarray(vectors, dtype=np.float32))
+        for i, (weights, bias) in enumerate(self.layers):
+            x = (np.maximum(x, 0) if i else x) @ weights + bias
+        return unit(x)
+
+    def save(self, path: Path, model: str) -> None:
+        arrays = {
+            f"{k}{i}": a
+            for i, pair in enumerate(self.layers)
+            for k, a in zip("wb", pair, strict=True)
+        }
+        with open(path, "wb") as f:
+            np.savez(f, model=np.array(model), **arrays)
+
+    @classmethod
+    def load(cls, path: Path, model: str) -> Head:
+        try:
+            with np.load(path, allow_pickle=False) as data:
+                made_for = str(data["model"])
+                count = (len(data.files) - 1) // 2
+                layers = [(data[f"w{i}"], data[f"b{i}"]) for i in range(count)]
+        except (OSError, ValueError, KeyError) as e:
+            raise VibeError(f"cannot read the vibe head {path}: {e}") from None
+        if made_for != model or not layers:
+            raise VibeError(f"{path} was trained for {made_for}, not for {model}")
+        return cls(layers)
+
+
+def head_id(path: Path) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+    except OSError as e:
+        raise VibeError(f"cannot read the vibe head {path}: {e}") from None
+
+
+class HeadEmbedder:
+    """CLAP with a head on top."""
+
+    def __init__(self, clap: Embedder, head: Head, name: str) -> None:
+        self.clap, self.head, self.name = clap, head, name
+
+    def audio(self, windows: list[np.ndarray]) -> np.ndarray:
+        return self.head(self.clap.audio(windows))
+
+    def text(self, text: str) -> np.ndarray:
+        return self.head(self.clap.text(text)[None])[0]
+
+
+def open_embedder(name: str, make_clap: Callable[[str], Embedder] = ClapEmbedder) -> Embedder:
+    """The model with a name from `model_name`, such as the one an index was made with."""
+    clap, _, wanted = name.partition(HEAD)
+    if not wanted:
+        return make_clap(clap)
+    path = Path(os.environ.get("OFFBEAT_VIBE_HEAD") or "")
+    if not path.is_file() or head_id(path) != wanted:
+        raise VibeError("OFFBEAT_VIBE_HEAD is not the head of this index: index the songs again")
+    return HeadEmbedder(make_clap(clap), Head.load(path, clap), name)
 
 
 # -- index -------------------------------------------------------------------
@@ -238,7 +319,7 @@ def index_files(
 # -- command line ------------------------------------------------------------
 
 
-def main(argv: list[str] | None = None, make_embedder=ClapEmbedder) -> int:
+def main(argv: list[str] | None = None, make_embedder=open_embedder) -> int:
     parser = argparse.ArgumentParser(prog="offbeat_api.vibe", description="Search tracks by vibe")
     sub = parser.add_subparsers(dest="command", required=True)
     p_index = sub.add_parser("index", help="embed every track in a folder")
