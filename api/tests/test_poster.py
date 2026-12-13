@@ -26,7 +26,7 @@ def rendered(monkeypatch):
     """The arguments of every render."""
     calls = []
 
-    def render(analysis, audio, media, out_dir, tick, tags, poster):
+    def render(analysis, audio, media, out_dir, tick, tags, poster, subtitles):
         calls.append({"media": media, "tags": json.loads(tags.read_text()), "poster": poster})
         return fake_render(analysis, audio, media, out_dir, tick, tags, poster)
 

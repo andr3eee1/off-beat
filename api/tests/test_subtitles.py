@@ -14,27 +14,31 @@ FILES = [
 
 @pytest.fixture
 def asked(monkeypatch):
-    """Whether each analysis was asked for lyrics."""
+    """Whether each analysis was asked for lyrics, and each render for subtitles."""
     calls = []
 
     def analyze(audio, out, tick, lyrics):
         calls.append(lyrics)
         return fake_analyze(audio, out, tick)
 
+    def render(*args):
+        calls.append(args[-1])
+        return fake_render(*args)
+
     monkeypatch.setenv("OFFBEAT_FACES", "0")
     monkeypatch.setattr(pipeline, "analyze_track", analyze)
-    monkeypatch.setattr(pipeline, "render_clips", fake_render)
+    monkeypatch.setattr(pipeline, "render_clips", render)
     return calls
 
 
 @pytest.mark.parametrize(
     ("form", "lyrics"), [({}, True), ({"subtitles": "true"}, True), ({"subtitles": "false"}, False)]
 )
-def test_choice_reaches_the_analysis(asked, monkeypatch, tmp_path, form, lyrics):
+def test_choice_reaches_both_stages(asked, monkeypatch, tmp_path, form, lyrics):
     client = make_client(monkeypatch, tmp_path)
     job_id = client.post("/jobs", files=FILES, data=form).json()["id"]
     assert len(wait_done(client, job_id)["clips"]) == 10
-    assert asked == [lyrics]
+    assert asked == [lyrics, lyrics]
 
 
 @pytest.mark.parametrize("mode", ["mock", "real"])
@@ -57,7 +61,7 @@ def test_choice_survives_a_restart(asked, monkeypatch, tmp_path):
     stopped = {**state, "status": "analyzing", "analysis": None, "clips": [], "files": {}}
     path.write_text(json.dumps(stopped), encoding="utf-8")
     wait_done(make_client(monkeypatch, tmp_path), job_id)
-    assert asked == [False, False]
+    assert asked == [False] * 4
 
     del state["subtitles"]  # a job from before the switch
     path.write_text(json.dumps(state), encoding="utf-8")
@@ -78,3 +82,14 @@ def test_audio_command(monkeypatch, tmp_path, setting, lyrics, whisper):
     out.write_text("{}")
     pipeline.analyze_track(tmp_path / "a.mp3", out, lambda: None, lyrics)
     assert ("lyrics" in commands[0], "--no-lyrics" in commands[0]) == (whisper, not whisper)
+
+
+@pytest.mark.parametrize("subtitles", [True, False])
+def test_render_command(monkeypatch, tmp_path, subtitles):
+    commands = []
+    monkeypatch.setattr(pipeline, "run_stage", lambda cmd, log, tick: commands.append(cmd) or "{}")
+    monkeypatch.setattr(pipeline, "uv_bin", lambda: "uv")
+    paths = [tmp_path / n for n in ("a.json", "a.mp3")]
+    rest = (tmp_path / "clips", lambda: None, tmp_path / "t", None, subtitles)
+    pipeline.render_clips(*paths, [], *rest)
+    assert ("--no-subtitles" in commands[0]) == (not subtitles)
