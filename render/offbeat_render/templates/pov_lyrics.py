@@ -1,4 +1,6 @@
-"""Template pov_lyrics: a "POV: ..." caption on top, the current lyric line below.
+"""Template pov_lyrics: a "POV: ..." caption, the current lyric line below it.
+
+Both sit in the lower part of the picture (see text.py).
 
 The clip starts on the downbeat at or before `start` (by default the first
 lyric of the hook), so no line is cut off, and each lyric line shows exactly on
@@ -10,13 +12,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from offbeat_render.templates import Clip
-from offbeat_render.text import drawtext_block, lyric_cues
+from offbeat_render.text import LOWER, drawtext_block, lyric_cues
 from offbeat_render.timeline import plan_from
 
 NAME = "pov_lyrics"
 DEFAULT_POV = "POV: this song is stuck in your head"
-POV_FONTSIZE = 64
-LYRIC_FONTSIZE = 84
+POV_FONTSIZE = 56
+LYRIC_FONTSIZE = 76
+POV_Y = LOWER - 0.13  # the POV caption above the lyric, clear of a 3-row line
 
 
 def hook_start(analysis: dict) -> float:
@@ -43,14 +46,14 @@ def plan(
 
     def overlay(workdir: Path, fontfile: Path | None) -> str:
         filters = drawtext_block(
-            pov, workdir, "pov", 0.14, POV_FONTSIZE, wrap=24, fontfile=fontfile
+            pov, workdir, "pov", POV_Y, POV_FONTSIZE, wrap=26, fontfile=fontfile
         )
         for k, cue in enumerate(cues):
             filters += drawtext_block(
                 cue.text,
                 workdir,
                 f"lyric{k}",
-                0.62,
+                LOWER,
                 LYRIC_FONTSIZE,
                 enable=f"between(n,{cue.first},{cue.last})",
                 fontfile=fontfile,
