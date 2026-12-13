@@ -132,7 +132,7 @@ def analyze(
         "downbeats": [_r(t) for t in downbeats],
         "sections": sections,
         "hook": hook,
-        "drops": detect_drops(y, sr, downbeats, duration),
+        "drops": detect_drops(y, sr, downbeats, duration, beat_times),
         "lyrics": extract_lyrics(y, sr, lyrics_model, language) if lyrics_model else [],
         "energy_per_sec": energy_per_sec(y, sr),
     }
