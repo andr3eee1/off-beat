@@ -2,6 +2,13 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Admin area: the API answers on this site's own origin, so its session
+  // cookie works without CORS. nginx does this in production; in dev this
+  // rewrite does it. BACKEND_URL points at the API (default: local uvicorn).
+  async rewrites() {
+    const backend = (process.env.BACKEND_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+    return [{ source: "/backend/:path*", destination: `${backend}/:path*` }];
+  },
   // The phone app's browser preview (Expo web, another port) calls the mock
   // API cross-origin. Allow it for the mock only; the real API sets its own
   // CORS. Done here and not in middleware, because middleware only passes
