@@ -235,13 +235,13 @@ def test_my_jobs_and_matches(user, later):
 def test_jobs_of_others_are_not_mine(user):
     job_id = send_job(user)
     stranger = TestClient(main.app)
-    anonymous = send_job(stranger)
     check(stranger.post("/auth/login", json=LOGIN), "user_answer")
     assert check(stranger.get("/account/jobs"), "account_jobs")["items"] == []
     assert check(stranger.get("/account/matches"), "account_matches")["items"] == []
-    assert stranger.get(f"/jobs/{job_id}").status_code == 200  # but anyone with the id opens it
+    theirs = send_job(stranger)
+    fails(user.get(f"/jobs/{theirs}"), 404, "not_found")
     mine = [j["id"] for j in user.get("/account/jobs").json()["items"]]
-    assert job_id in mine and anonymous not in mine
+    assert job_id in mine and theirs not in mine
 
 
 # -- dashboard -----------------------------------------------------------------------------
@@ -431,6 +431,7 @@ def test_stream(monkeypatch, later):
 
 
 def test_other_endpoints_keep_their_errors(anyone):
+    check(anyone.post("/auth/login", json=USER), "user_answer")
     assert "detail" in anyone.post("/brand/matches").json()
 
 

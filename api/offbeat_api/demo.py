@@ -81,6 +81,8 @@ def build_env(base: Mapping[str, str], dotenv: Mapping[str, str], args) -> dict[
     # The browser calls the API directly; next bakes this in at build time.
     if args.public_host or not env.get("NEXT_PUBLIC_API_URL"):
         env["NEXT_PUBLIC_API_URL"] = api_url
+    # Logged in, the pages call the API through the web app.
+    env["BACKEND_URL"] = f"http://127.0.0.1:{args.api_port}"
     env.setdefault("PYTHONUNBUFFERED", "1")
     return env
 
@@ -212,6 +214,13 @@ def stop(proc: subprocess.Popen) -> None:
         proc.kill()
 
 
+def account_hint(mock: bool) -> str:
+    if mock:
+        return "log in as admin@offbeat.test with the password mock-password"
+    make = "uv run --directory api python -m offbeat_api.admin create-admin --email you@example.com"
+    return f"making clips needs an account. No account yet? {make}"
+
+
 def wait_http(url: str, procs: list[subprocess.Popen], timeout: float) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -276,6 +285,7 @@ def main(argv: list[str] | None = None) -> int:
 
         shown = args.public_host or "localhost"
         log(f"ready: open http://{shown}:{args.web_port}  (api {env['NEXT_PUBLIC_API_URL']})")
+        log(account_hint(args.mock))
         if args.check:
             log("check passed, stopping")
             return 0

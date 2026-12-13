@@ -2,6 +2,8 @@
 
 Base URL (local): `http://localhost:8000`
 
+**Login:** making a clip job or a brand match needs a session, and only its owner or an admin can open it (sections 1 and 5). `GET /health` and `/auth/*` are open.
+
 ## 1. Create Job
 `POST /jobs`
 - **Content-Type:** `multipart/form-data`
@@ -13,12 +15,24 @@ Base URL (local): `http://localhost:8000`
   - `artist_name` (optional): string
   - `track_title` (optional): string
 - **Response (`202 Accepted`):** Matches `contracts/job_status.schema.json` (initial state `queued`).
+- **Needs a session**, like `POST /brand/matches`. The job belongs to that account. These are checked before the files are read, so a refused upload is never stored:
+
+| Error | When |
+|---|---|
+| `401 no_session` | not logged in, or the session ended |
+| `403 account_disabled` | |
+| `403 bad_origin` | sent from another site |
+| `429 too_many_jobs` | the user already has 2 jobs queued or running, clip jobs and brand matches together. Admins have no limit |
+| `503 not_ready` | the accounts database is down |
+
+- These and the `404 not_found` of sections 2 to 7 are `{"error": "...", "code": "..."}`, like in "Accounts". The other errors are `{"detail": ...}`.
 - **Errors:** `422` when the audio or media is missing, a file has another type, the poster cannot be opened as an image, or `subtitles` is neither `true` nor `false`.
 
 ## 2. Get Job Status & Results
 `GET /jobs/{id}`
 - **Response (`200 OK`):** Matches `contracts/job_status.schema.json`.
 - Includes pipeline stage (`queued` | `analyzing` | `rendering` | `generating_copy` | `done` | `failed`), progress percentage, list of generated clips, captions, hashtags, and 2-week posting calendar.
+- **Only for its owner and admins**, like everything in sections 2 to 4, 6 and 7. Anyone else gets `404 not_found`, the same answer as for an unknown id. Jobs and matches made before accounts were needed have no owner, and stay open to whoever has the id.
 
 ## 3. Stream / Download Single Clip
 `GET /clips/{id}`
@@ -36,7 +50,7 @@ Base URL (local): `http://localhost:8000`
   - `length`: `30` | `15` | `6` (seconds)
   - `ad_video` (optional): the brand's ad (`.mp4`, `.mov`)
 - **Response (`202 Accepted`):** `{"match_id": "..."}`
-- **Errors:** `422` when the brief is missing, empty or too long, the length is not one of the three, or the ad video has another type, is empty or is over 200 MB.
+- **Errors:** those of `POST /jobs` about the session and the limit. `422` when the brief is missing, empty or too long, the length is not one of the three, or the ad video has another type, is empty or is over 200 MB.
 
 ## 6. Get a Match
 `GET /brand/matches/{match_id}`
@@ -44,7 +58,7 @@ Base URL (local): `http://localhost:8000`
 - `status` goes `queued` -> `parsing_brief` -> `ranking` -> `cutting` -> `syncing` (only with an ad video) -> `quoting` -> `done`, or ends in `failed` with a message in `error`. Poll until `done` or `failed`.
 - `results` is empty until `done`. `done` with no results means no track fits.
 - Tracks with a `block` flag are the "filtered out" ones: they come last and have no cuts, quote or licence.
-- **Errors:** `404` unknown match.
+- **Errors:** `404 not_found` for an unknown match or one of another account.
 
 ## 7. Play a Match's Cuts and Synced Ad
 Use the URLs from the result (`cuts`, `synced_video_url`), do not build them by hand.
@@ -52,19 +66,19 @@ Use the URLs from the result (`cuts`, `synced_video_url`), do not build them by 
 - `GET /brand/matches/{match_id}/tracks/{track_id}/video`: `video/mp4`
 - Both support HTTP Range requests. **Errors:** `404` when there is no such file.
 
-With `OFFBEAT_PIPELINE=mock` every match ends on the result in `contracts/mocks/brand_match.mock.json` and the cuts are a tone. There, the match `match_mock_001` always exists and is done.
+With `OFFBEAT_PIPELINE=mock` every match ends on the result in `contracts/mocks/brand_match.mock.json` and the cuts are a tone. There, the match `match_mock_001` always exists and is done. It belongs to `user@offbeat.test`.
 
 # Accounts
 
-Everything above works without login. With an account, people find their clips and matches again, and an `admin` also has the dashboard.
+People make clips and matches with an account and find them there again. An `admin` also has the dashboard.
 
 - Answers match the `$defs` in `contracts/account.schema.json` (sections 8 and 9) and `contracts/admin.schema.json` (section 10), named in **bold** below. Each has an example in `contracts/mocks/account_*.mock.json` or `admin_*.mock.json`.
 - Bodies are JSON. Times are ISO 8601 in UTC.
-- Errors are `{"error": "...", "code": "..."}` (**error**). `error` can be shown to the user, `code` is for the app. The endpoints above keep answering `{"detail": ...}`.
+- Errors are `{"error": "...", "code": "..."}` (**error**). `error` can be shown to the user, `code` is for the app.
 - The web app calls these on its own origin (nginx `/backend` in production, a Next.js rewrite in dev), with the session cookie.
 - A `POST`, `PATCH` or `DELETE` whose `Origin` is another site gets `403 bad_origin`. The proxy must pass the site's host in `Host` or `X-Forwarded-Host`.
 - `limit` is 1 to 200, 50 by default. Send `next_cursor` back as `cursor` for the next page; it is null on the last one. Anything else gets `422 invalid_input`.
-- While the accounts database is down they all answer `503 not_ready`. The endpoints above keep working.
+- While the accounts database is down they all answer `503 not_ready`, and so does everything above that has an owner.
 
 **Session cookie** `offbeat_session`: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` behind https. It lasts 7 days from the last use.
 
@@ -99,7 +113,7 @@ For any logged-in user. Without a session, `401 no_session`.
 | `GET /account/jobs?limit=&cursor=` | **account_jobs** | |
 | `GET /account/matches?limit=&cursor=` | **account_matches** | |
 
-**What is mine:** `POST /jobs` and `POST /brand/matches` sent with the session cookie are saved to the account, so a logged-in page sends them through `/backend` too. Without a session, or with one that ended, they work as always and belong to nobody. Whoever has the id of a job or match can open it, with or without login.
+**What is mine:** every job and match is saved to the account that sent it, so a page sends and reads them through `/backend`, with the session cookie.
 
 ## 10. Admin Dashboard
 Every `/admin/*` request needs a session of an `admin`: `401 no_session` without one, `403 not_admin` for a `user`, `403 account_disabled` for a disabled one. An unknown id gives `404 not_found`.
@@ -125,7 +139,7 @@ Every `/admin/*` request needs a session of an `admin`: `401 no_session` without
 
 - `status` is one job status, or `running` for every job between `queued` and the end. `q` searches the artist, the track and the id.
 - A new `role` counts from the next request. A user who is an `admin` no more loses the dashboard at once, and keeps the account.
-- `owner` of a job is the account it was sent from, or null.
+- `owner` of a job is the account it was sent from, or null for one from before accounts were needed.
 - A queued job is cancelled at once, a running one when its current stage ends. It becomes `failed` with "Cancelled by an admin." in `error`.
 - `max_jobs` is for clip jobs. Brand matches run next to them, one at a time, so `running` can have one more.
 - A job that a restart interrupted is listed as `queued`, but it is not in the queue until someone opens it or it is cancelled and retried.
@@ -152,6 +166,7 @@ data: {}
 ## 11. Accounts Mock
 With `OFFBEAT_PIPELINE=mock` the API answers sections 8 to 10 from memory, starting from the files in `contracts/mocks/` every time it starts.
 - `admin@offbeat.test` is an admin and `user@offbeat.test` is a user with a few jobs and a match. The password of both is `mock-password`. These only exist in the mock.
+- Making and opening jobs and matches needs a login there too. Only what is sent to it counts for the limit of 2, not the made-up jobs. The sample clips belong to nobody.
 - `MOCK-INVITE` is a free admin invite, and `MOCK-INVITE-KAI` only works for `kai@offbeat.test`.
 - Jobs and matches sent while logged in show up in `/account/jobs` and `/account/matches`, but not in the dashboard.
 - `output` of a made-up job has short logs and a sound. With sample clips (`MOCK_CLIPS_DIR`) there is a video too.

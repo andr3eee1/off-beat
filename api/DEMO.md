@@ -30,6 +30,15 @@ Other settings come from the environment or `.env`: `STORAGE_DIR`,
 `OFFBEAT_LYRICS=0` (skip Whisper, faster), `OFFBEAT_FACES=0` (plain centre crop),
 `OFFBEAT_MAX_JOBS`, `OFFBEAT_LLM=0`.
 
+Making clips and brand matches needs an account. Make one before the demo, an admin has no
+limit on how many jobs run (a user has 2 at a time):
+
+```
+uv run --directory api python -m offbeat_api.admin create-admin --email you@example.com
+```
+
+With `--mock`, log in as `admin@offbeat.test` with the password `mock-password`.
+
 Jobs are saved in `STORAGE_DIR`. After a restart, an open results page keeps working and
 an interrupted job continues by itself. This does not apply to `--mock`.
 
@@ -40,29 +49,29 @@ an interrupted job continues by itself. This does not apply to `--mock`.
    model (37 MB). Without it the largest face in a group photo is taken as the artist.
 3. `uv run --directory api python -m offbeat_api.copywriting` tries the Gemini key in a few
    seconds and prints sample captions.
-4. Run one real job with the demo track, so Whisper and the Python caches are warm.
+4. Log in and run one real job with the demo track, so Whisper and the Python caches are warm.
 5. On the fallback machine: same steps, plus `--mock --check` with sample clips in place.
 6. If the live run fails on stage: restart with `--skip-setup --mock`, or play the backup video.
 
 ## Admin area
 
 `/admin` in the web app shows the live queue, every job and its logs, and the users. The public
-pages work without it and without login.
+landing page works without login.
 
 - Anyone can register, as a plain user. Whoever registers with `ADMIN_INVITE_CODE` from `.env`
   is an admin; the code stops working once there is one. Admins make more admins from the
   dashboard, with an invite or by changing a user's role.
 - Accounts are in the database from `DATABASE_URL` (PostgreSQL, `deploy/install-db.sh` sets it
   up). Without it they are in SQLite, in `STORAGE_DIR/offbeat.db`. Tables are made at start.
-- Clips and matches sent while logged in are saved to the account. Without a login everything
-  works as before, and belongs to nobody.
+- Clips and matches belong to the account that made them. Only it and the admins can open them.
+  The ones from before accounts were needed stay open to whoever has the link.
 - From the command line, on the server (the first two ask for the password):
   ```
   uv run --directory api python -m offbeat_api.admin create-admin --email you@example.com
   uv run --directory api python -m offbeat_api.admin reset-password --email you@example.com
   uv run --directory api python -m offbeat_api.admin set-role --email you@example.com --role admin
   ```
-- If the database is down, only accounts and the admin area stop.
+- If the database is down nobody can log in, and no clips can be made.
 - Tests on PostgreSQL: set `OFFBEAT_TEST_DATABASE_URL` to an empty test database. Its tables are dropped.
 
 ## SyncScout catalogue

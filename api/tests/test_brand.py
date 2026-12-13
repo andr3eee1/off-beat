@@ -2,8 +2,8 @@ import json
 
 import jsonschema
 import pytest
-from fastapi.testclient import TestClient
-from offbeat_api import main, mock
+from offbeat_api import mock
+from people import mock_client
 
 CONTRACTS = mock.REPO_ROOT / "contracts"
 SCHEMA = json.loads((CONTRACTS / "brand_match.schema.json").read_text(encoding="utf-8"))
@@ -24,7 +24,7 @@ def client(monkeypatch, tmp_path, clock):
     monkeypatch.setenv("OFFBEAT_PIPELINE", "mock")
     monkeypatch.setenv("MOCK_CLIPS_DIR", str(tmp_path))
     (tmp_path / "a.mp4").write_bytes(b"video")
-    return TestClient(main.app)
+    return mock_client()
 
 
 def walk(client, clock, files=None):

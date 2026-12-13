@@ -5,8 +5,8 @@ from pathlib import Path
 
 import jsonschema
 import pytest
-from fastapi.testclient import TestClient
 from offbeat_api import main, mock
+from people import mock_client
 
 SCHEMA = json.loads(
     (mock.REPO_ROOT / "contracts" / "job_status.schema.json").read_text(encoding="utf-8")
@@ -33,7 +33,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "store", mock.MockStore())
     monkeypatch.setenv("OFFBEAT_PIPELINE", "mock")
     monkeypatch.setenv("MOCK_CLIPS_DIR", str(tmp_path / "clips"))
-    return TestClient(main.app)
+    return mock_client()
 
 
 @pytest.fixture

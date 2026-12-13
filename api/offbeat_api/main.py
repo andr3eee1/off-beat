@@ -26,7 +26,7 @@ from typing import Annotated
 
 import cv2
 import numpy as np
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -39,6 +39,7 @@ from . import (
     admin_routes,
     auth_routes,
     brand,
+    job_access,
     matching,
     mock,
     mock_admin,
@@ -213,31 +214,19 @@ def health() -> dict:
     return {"ok": True}
 
 
-def sender(token: auth_routes.Token = None) -> dict | None:
-    """The account a job is sent from, as {id, email}. None without a login that works, also
-    while the database is down: sending a job never depends on the accounts."""
-    if not token:
-        return None
-    try:
-        people = mock_admin.backend().accounts if use_mock() else admin_accounts()
-        user, _ = people.session_user(token)
-    except AdminError:
-        return None
-    return {"id": user["id"], "email": user["email"]}
+Maker = Annotated[dict, Depends(job_access.maker)]
+making = APIRouter(route_class=job_access.NeedsLogin)
 
 
-Sender = Annotated[dict | None, Depends(sender)]
-
-
-@app.post("/jobs", status_code=202)
+@making.post("/jobs", status_code=202)
 def create_job(
+    owner: Maker,
     audio: Annotated[UploadFile | None, File()] = None,
     media: Annotated[list[UploadFile] | None, File()] = None,
     artist_name: Annotated[str | None, Form()] = None,
     track_title: Annotated[str | None, Form()] = None,
     poster: Annotated[UploadFile | None, File()] = None,
     subtitles: Annotated[bool, Form()] = True,
-    owner: Sender = None,
 ) -> dict:
     if audio is None or not audio.filename:
         raise HTTPException(422, "audio file is required")
@@ -273,28 +262,40 @@ def create_job(
         track_title=track_title,
         files=[audio.filename, *(m.filename for m in media)],
     )
-    if owner:
-        mock_admin.backend().jobs.send(owner, job)
+    mock_admin.backend().jobs.send(owner, job)
     return mock.job_status(job)
 
 
-def status_or_404(job_id: str) -> dict:
+def open_job(job_id: str, request: Request, what: str = "job") -> None:
+    """404 for a job that does not exist or that this visitor may not see."""
+    if use_mock():
+        owner = mock_admin.backend().jobs.owner(job_id)
+    else:
+        job = runner().jobs.get(job_id)  # not `get`, which continues an interrupted job
+        if job is None:
+            raise job_access.not_found(what)
+        owner = job.owner
+    job_access.check_reader(request, owner, what)
+
+
+def status_or_404(job_id: str, request: Request) -> dict:
+    open_job(job_id, request)
     if not use_mock():
         job = runner().get(job_id)
-        if job is None:
-            raise HTTPException(404, "job not found")
+        if job is None:  # deleted meanwhile
+            raise job_access.not_found("job")
         return runner().status(job)
     if job := store.get(job_id):
         return mock.job_status(job)
     made_up = mock_admin.backend().jobs.public_status(job_id)
     if made_up is None:
-        raise HTTPException(404, "job not found")
+        raise job_access.not_found("job")
     return made_up
 
 
 @app.get("/jobs/{job_id}")
-def get_job(job_id: str) -> dict:
-    return status_or_404(job_id)
+def get_job(job_id: str, request: Request) -> dict:
+    return status_or_404(job_id, request)
 
 
 def clip_file(clip_id: str) -> Path | None:
@@ -306,18 +307,18 @@ def clip_file(clip_id: str) -> Path | None:
 
 @app.api_route("/clips/{clip_id}", methods=["GET", "HEAD"])
 def get_clip(clip_id: str, request: Request) -> Response:
+    open_job(clip_id.rpartition("_")[0], request, "clip")  # ids are <job id>_c01
     path = clip_file(clip_id)
     if path is None or not path.is_file():
-        detail = "clip not found"
         if use_mock():
-            detail = f"no sample clips: add .mp4 files to {mock.clips_dir()}"
-        return JSONResponse({"detail": detail}, status_code=404)
+            raise HTTPException(404, f"no sample clips: add .mp4 files to {mock.clips_dir()}")
+        raise job_access.not_found("clip")
     return stream_media(request, path)
 
 
 @app.get("/jobs/{job_id}/export")
-def export_job(job_id: str) -> Response:
-    status = status_or_404(job_id)
+def export_job(job_id: str, request: Request) -> Response:
+    status = status_or_404(job_id, request)
     if status["status"] != "done":
         raise HTTPException(409, "job is not done yet")
 
@@ -358,19 +359,25 @@ def export_job(job_id: str) -> Response:
 # -- brand matches (SyncScout) -------------------------------------------------
 
 
-def match_or_404(match_id: str) -> mock_brand.MockMatch | brand.Match:
-    match = mock_matches.get(match_id) if use_mock() else matches().get(match_id)
-    if match is None:
-        raise HTTPException(404, "match not found")
+def match_or_404(match_id: str, request: Request) -> mock_brand.MockMatch | brand.Match:
+    # not `matches().get` first, which continues an interrupted match
+    found = mock_matches.get(match_id) if use_mock() else matches().matches.get(match_id)
+    if found is None:
+        raise job_access.not_found("match")
+    owner = mock_admin.backend().jobs.owner(match_id) if use_mock() else found.owner
+    job_access.check_reader(request, owner, "match")
+    match = found if use_mock() else matches().get(match_id)
+    if match is None:  # deleted meanwhile
+        raise job_access.not_found("match")
     return match
 
 
-@app.post("/brand/matches", status_code=202)
+@making.post("/brand/matches", status_code=202)
 def create_match(
+    owner: Maker,
     brief: Annotated[str | None, Form()] = None,
     length: Annotated[str | None, Form()] = None,
     ad_video: Annotated[UploadFile | None, File()] = None,
-    owner: Sender = None,
 ) -> dict:
     brief = (brief or "").strip()
     if not brief:
@@ -386,22 +393,21 @@ def create_match(
         raise HTTPException(422, f"ad_video must be a file of at most {MAX_AD_MB} MB")
     if use_mock():
         match = mock_matches.create(int(length), has_ad, brief)
-        if owner:
-            mock_admin.backend().jobs.send(owner, match)
+        mock_admin.backend().jobs.send(owner, match)
         return {"match_id": match.id}
     ad = (ad_video.filename, ad_video.file) if has_ad else None
     return {"match_id": matches().create(brief, int(length), ad, owner).id}
 
 
 @app.get("/brand/matches/{match_id}")
-def get_match(match_id: str) -> dict:
-    match = match_or_404(match_id)
+def get_match(match_id: str, request: Request) -> dict:
+    match = match_or_404(match_id, request)
     return mock_brand.match_status(match) if use_mock() else matches().status(match)
 
 
 @app.api_route("/brand/matches/{match_id}/tracks/{track_id}/cuts/{length}", methods=["GET", "HEAD"])
-def get_cut(match_id: str, track_id: str, length: str) -> Response:
-    match = match_or_404(match_id)
+def get_cut(match_id: str, track_id: str, length: str, request: Request) -> Response:
+    match = match_or_404(match_id, request)
     if not use_mock():
         path = matches().cut_path(match, track_id, length)
         if path is None or not path.is_file():
@@ -415,7 +421,7 @@ def get_cut(match_id: str, track_id: str, length: str) -> Response:
 
 @app.api_route("/brand/matches/{match_id}/tracks/{track_id}/video", methods=["GET", "HEAD"])
 def get_synced_video(match_id: str, track_id: str, request: Request) -> Response:
-    match = match_or_404(match_id)
+    match = match_or_404(match_id, request)
     if not use_mock():
         path = matches().video_path(match, track_id)
         if path is None or not path.is_file():
@@ -428,3 +434,6 @@ def get_synced_video(match_id: str, track_id: str, request: Request) -> Response
     if not samples:
         raise HTTPException(404, f"no sample clips: add .mp4 files to {mock.clips_dir()}")
     return stream_media(request, samples[0])
+
+
+app.include_router(making)

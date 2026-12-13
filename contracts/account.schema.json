@@ -240,7 +240,7 @@
     },
     "error": {
       "type": "object",
-      "description": "Every error of /auth/*, /account/* and /admin/*.",
+      "description": "Every error of /auth/*, /account/* and /admin/*, and the ones about the login, the limit and unknown ids of /jobs, /clips and /brand/matches.",
       "required": [
         "error",
         "code"
@@ -267,6 +267,7 @@
             "last_admin",
             "wrong_password",
             "too_many_tries",
+            "too_many_jobs",
             "not_ready"
           ]
         }
