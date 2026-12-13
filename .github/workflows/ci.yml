@@ -54,6 +54,7 @@ jobs:
           uvx check-jsonschema --schemafile contracts/job_status.schema.json contracts/mocks/job_status.mock.json
           uvx check-jsonschema --schemafile contracts/brand_match.schema.json contracts/mocks/brand_match.mock.json
           uvx check-jsonschema --schemafile contracts/admin.schema.json contracts/mocks/admin_*.mock.json
+          uvx check-jsonschema --schemafile contracts/account.schema.json contracts/mocks/account_*.mock.json
 
   web:
     runs-on: ubuntu-latest

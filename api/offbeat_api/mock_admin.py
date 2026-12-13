@@ -1,6 +1,7 @@
-"""Mock of the admin area: the real accounts code on a database in memory, and made-up jobs.
+"""Mock of the accounts and the dashboard: the real accounts code on a database in memory,
+and made-up jobs.
 
-It starts from contracts/mocks/admin_*.mock.json, with the times moved so they end now.
+It starts from the files in contracts/mocks/, with the times moved so they end now.
 Three made-up jobs go through the queue one after the other, again and again, so the
 dashboard always has something to show. Only for OFFBEAT_PIPELINE=mock: the password below
 is public.
@@ -11,15 +12,16 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from collections import Counter
 from collections.abc import AsyncIterator
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher
 
-from . import accounts, mock
+from . import accounts, mock, mock_brand
 from .accounts import Accounts, AdminError, iso
-from .admin_routes import Backend
+from .auth_routes import Backend
 from .jobstore import CANCELLED, ENDED, feed
 
 PASSWORD = "mock-password"
@@ -35,7 +37,7 @@ def parse(t: str) -> datetime:
     return datetime.fromisoformat(t.replace("Z", "+00:00"))
 
 
-def load(name: str, shift: timedelta) -> dict:
+def load(name: str, shift: timedelta, area: str = "admin") -> dict:
     """A contract mock, with its times moved by `shift`."""
 
     def move(value):
@@ -46,7 +48,7 @@ def load(name: str, shift: timedelta) -> dict:
             }
         return [move(v) for v in value] if isinstance(value, list) else value
 
-    path = mock.REPO_ROOT / "contracts" / "mocks" / f"admin_{name}.mock.json"
+    path = mock.REPO_ROOT / "contracts" / "mocks" / f"{area}_{name}.mock.json"
     return move(json.loads(path.read_text(encoding="utf-8")))
 
 
@@ -61,6 +63,8 @@ def mock_accounts(shift: timedelta) -> Accounts:
 
     with db_accounts.tx() as db:
         people = [{**u, "password_hash": hashed} for u in rows(load("users", shift)["users"])]
+        for person in people:
+            del person["job_count"]
         db.execute(accounts.users.insert(), people)
         db.execute(accounts.invites.insert(), rows(load("invites", shift)["invites"]))
         db.execute(accounts.audit_log.insert(), rows(load("audit", shift)["items"])[::-1])
@@ -75,6 +79,10 @@ class MockJobs:
         self.base_stats: dict = load("stats", shift)
         self.logs: dict = load("job_detail", shift)["log_tail"]
         self.jobs: list[dict] = load("jobs", shift)["items"]
+
+        self.matches: list[dict] = load("matches", shift, "account")["items"]
+        # (who, what, when) of everything sent from the pages while logged in
+        self.sent: list[tuple[str, mock.MockJob | mock_brand.MockMatch, str]] = []
 
         queue = load("queue", shift)
         self.max_jobs: int = queue["max_jobs"]
@@ -158,6 +166,65 @@ class MockJobs:
             ended = [public(j) for j in self.jobs if j["status"] in ENDED]
             return queue["running"] + queue["queued"] + ended
 
+    # -- of one account --------------------------------------------------------------
+
+    def send(self, user: dict, job: mock.MockJob | mock_brand.MockMatch) -> None:
+        with self.lock:
+            self.sent.append((user["id"], job, iso(accounts.now())))
+
+    def job_counts(self) -> dict[str, int]:
+        with self.lock:
+            owners = [j["owner"]["id"] for j in self.jobs if j["owner"]]
+            return Counter(owners + [user_id for user_id, _, _ in self.sent])
+
+    def clip_jobs_of(self, user_id: str) -> list[dict]:
+        mine = [j for j in self.all() if j["owner"] and j["owner"]["id"] == user_id]
+        found = [clip_job(j) for j in mine if j["kind"] == "clips"]
+        with self.lock:
+            sent = list(self.sent)
+        for owner, job, at in sent:
+            if owner == user_id and isinstance(job, mock.MockJob):
+                names = {"artist_name": job.artist_name, "track_title": job.track_title}
+                state = mock.job_status(job)
+                clips = len(state["clips"])
+                found.append(clip_job({**state, **names, "created_at": at, "clip_count": clips}))
+        return found
+
+    def matches_of(self, user_id: str) -> list[dict]:
+        mine = {j["id"] for j in self.all() if j["owner"] and j["owner"]["id"] == user_id}
+        found = [m for m in self.matches if m["id"] in mine]
+        with self.lock:
+            sent = list(self.sent)
+        for owner, match, at in sent:
+            if owner == user_id and isinstance(match, mock_brand.MockMatch):
+                state = mock_brand.match_status(match)
+                found.append(
+                    {
+                        "id": match.id,
+                        "brief": match.brief,
+                        "length": match.length,
+                        "status": state["status"],
+                        "progress": state["progress"],
+                        "created_at": at,
+                        "track_count": len(state["results"]),
+                        "url": f"/brand/matches/{match.id}",
+                    }
+                )
+        return found
+
+    def public_status(self, job_id: str) -> dict | None:
+        """The answer of GET /jobs/{id} for a made-up job, so the links to it work."""
+        with self.lock:
+            job = next((j for j in self.all() if j["id"] == job_id and j["kind"] == "clips"), None)
+        if job is None:
+            return None
+        done = mock.done_status(job_id)
+        if job["status"] != "done":
+            done.update(clips=[], calendar=[], export_zip_url=None)
+        return {**done, **{k: job[k] for k in ("status", "progress", "error")}}
+
+    # -- one job ---------------------------------------------------------------------
+
     def detail(self, job_id: str) -> dict:
         with self.lock:
             job = public(self.job(job_id))
@@ -216,6 +283,12 @@ class MockJobs:
 
 def public(job: dict) -> dict:
     return deepcopy({k: v for k, v in job.items() if k != "queued_at"})
+
+
+def clip_job(job: dict) -> dict:
+    """A job as in GET /account/jobs."""
+    names = ("id", "artist_name", "track_title", "status", "progress", "created_at", "clip_count")
+    return {**{n: job[n] for n in names}, "url": f"/jobs/{job['id']}"}
 
 
 _backend: Backend | None = None

@@ -1,0 +1,35 @@
+{
+  "items": [
+    {
+      "id": "job_mock_101",
+      "artist_name": "Nova",
+      "track_title": "Late Trains",
+      "status": "rendering",
+      "progress": 58,
+      "created_at": "2026-12-13T11:59:10Z",
+      "clip_count": 0,
+      "url": "/jobs/job_mock_101"
+    },
+    {
+      "id": "job_mock_001",
+      "artist_name": "Nova",
+      "track_title": "Midnight Drive",
+      "status": "done",
+      "progress": 100,
+      "created_at": "2026-12-13T11:40:00Z",
+      "clip_count": 10,
+      "url": "/jobs/job_mock_001"
+    },
+    {
+      "id": "job_mock_002",
+      "artist_name": "Harbour",
+      "track_title": "Low Tide",
+      "status": "failed",
+      "progress": 30,
+      "created_at": "2026-12-13T10:05:00Z",
+      "clip_count": 0,
+      "url": "/jobs/job_mock_002"
+    }
+  ],
+  "next_cursor": null
+}

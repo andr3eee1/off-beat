@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "id": "match_mock_001",
+      "brief": "30s TV spot for a beer brand, friends at the beach at sunset, upbeat, female vocal",
+      "length": 30,
+      "status": "done",
+      "progress": 100,
+      "created_at": "2026-12-13T11:20:00Z",
+      "track_count": 5,
+      "url": "/brand/matches/match_mock_001"
+    }
+  ],
+  "next_cursor": null
+}

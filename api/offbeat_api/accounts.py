@@ -1,10 +1,11 @@
-"""Admin accounts: users, sessions, invites and the audit log, in a database.
+"""Accounts: users and their roles, sessions, admin invites and the audit log, in a database.
 
 DATABASE_URL says which one (PostgreSQL on the server, see deploy/install-db.sh). Without
 it, SQLite in STORAGE_DIR/offbeat.db. The tables are made and brought up to date when the
 API starts. Passwords are kept only as argon2id hashes, session tokens only as sha256.
 
-ADMIN_INVITE_CODE lets the first admin register, and nobody after that.
+Anyone can register, as a `user`. An invite from an admin makes an `admin`, and so does
+ADMIN_INVITE_CODE while there is no admin.
 """
 
 from __future__ import annotations
@@ -34,12 +35,13 @@ WEEK = timedelta(days=7)
 RENEW_AFTER = timedelta(hours=1)  # a used session is renewed at most this often
 MIN_PASSWORD, MAX_PASSWORD = 10, 200
 TRIES, TRIES_WINDOW = 5, timedelta(minutes=15)
+REGISTER_WINDOW = timedelta(hours=1)  # for as many registrations from one address
 DOWN_FOR = 5  # seconds without asking a database that did not answer
 HASHES_AT_ONCE = 2  # argon2 is heavy on purpose: many logins must not take the whole server
 
 
 class AdminError(Exception):
-    """An error answer of /auth/* and /admin/*, see contracts/admin.schema.json."""
+    """An error answer of /auth/*, /account/* and /admin/*, see contracts/account.schema.json."""
 
     def __init__(self, status: int, code: str, error: str, headers: dict | None = None) -> None:
         super().__init__(error)
@@ -190,11 +192,11 @@ class Accounts:
         self.no_one = self.hasher.hash(secrets.token_hex(16))  # checked when there is no user
         self.lock = threading.RLock()
         self.down_until = 0.0
-        self.tries: dict[tuple[str | None, str], list[datetime]] = {}
+        self.tries: dict[tuple, list[datetime]] = {}
 
     @contextmanager
     def tx(self) -> Iterator[Connection]:
-        """One transaction at a time: SQLite needs it, and admins are few.
+        """One transaction at a time: SQLite needs it, and they are short.
 
         While the database is down this fails fast, so waiting requests do not use up
         the threads that the public endpoints need."""
@@ -233,40 +235,54 @@ class Accounts:
 
     # -- registering -----------------------------------------------------------------
 
-    def register(self, email: str, password: str, name: str, code: str, ip: str | None) -> tuple:
-        """Create an admin with an invite. Returns the user and a session token."""
-        email, code = tidy(email), code.strip()
-        with self.tx() as db:  # no hashing for someone without a working invite
-            self.check_invite(db, email, code)
-        hashed = self.hash(password)
-        with self.tx() as db:
-            first = self.check_invite(db, email, code)
-            if not first:
-                used = invites.update().where(invites.c.code == code, invites.c.used_at.is_(None))
-                if db.execute(used.values(used_at=now())).rowcount != 1:
-                    raise bad_invite()
-            user = self.add_user(db, email, name, hashed)
-            token = self.open_session(db, user.id)
-            self.log(db, email, "register", None, ip)
-            return user_json(self.user(db, users.c.id == user.id)), token
+    def register(
+        self, email: str, password: str, name: str, code: str | None, ip: str | None
+    ) -> tuple:
+        """Create a user, or an admin with an invite. Returns the user and a session token."""
+        email, code = tidy(email), (code or "").strip()
+        key = ("register", ip)
+        self.count_try(key, REGISTER_WINDOW, "Too many new accounts. Try again later.")
+        try:
+            with self.tx() as db:  # no hashing for someone who cannot register anyway
+                self.check_new(db, email, code)
+            hashed = self.hash(password)
+            with self.tx() as db:
+                invite = self.check_new(db, email, code)
+                if invite:
+                    mine = (invites.c.code == invite.code, invites.c.used_at.is_(None))
+                    used = invites.update().where(*mine).values(used_at=now())
+                    if db.execute(used).rowcount != 1:
+                        raise bad_invite()
+                user = self.add_user(db, email, name, hashed, "admin" if code else "user")
+                token = self.open_session(db, user.id)
+                self.log(db, email, "register", None, ip)
+                return user_json(self.user(db, users.c.id == user.id)), token
+        except Exception:
+            self.forget_try(key)  # only new accounts count
+            raise
 
-    def check_invite(self, db: Connection, email: str, code: str) -> bool:
-        """Raise unless the code works for this email. True for the first admin's code."""
+    def check_new(self, db: Connection, email: str, code: str) -> Row | None:
+        """Raise unless this email can register with this code. Returns the invite to use up."""
+        invite = self.check_invite(db, email, code) if code else None
+        if self.user(db, users.c.email == email):
+            raise email_taken()
+        return invite
+
+    def check_invite(self, db: Connection, email: str, code: str) -> Row | None:
+        """Raise unless the code works for this email. None for the first admin's code."""
         first_code = (os.environ.get("ADMIN_INVITE_CODE") or "").strip()
         first = bool(first_code) and hmac.compare_digest(first_code.encode(), code.encode())
-        if first and db.scalar(sa.select(sa.func.count()).select_from(users)) == 0:
-            return True
+        if first and self.user(db, users.c.role == "admin") is None:
+            return None
         invite = db.execute(self.open_invites().where(invites.c.code == code)).first()
         if invite is None or invite.email not in (None, email):
             raise bad_invite()
-        if self.user(db, users.c.email == email):
-            raise email_taken()
-        return False
+        return invite
 
-    def add_user(self, db: Connection, email: str, name: str, hashed: str) -> Row:
+    def add_user(self, db: Connection, email: str, name: str, hashed: str, role: str) -> Row:
         user_id = f"user_{secrets.token_hex(6)}"
         values = {"email": email, "name": name.strip(), "password_hash": hashed}
-        values |= {"role": "admin", "created_at": now(), "disabled": False}
+        values |= {"role": role, "created_at": now(), "disabled": False}
         try:
             db.execute(users.insert().values(id=user_id, **values))
         except IntegrityError:
@@ -277,7 +293,7 @@ class Accounts:
         """For the command line: no invite needed."""
         hashed = self.hash(password)
         with self.tx() as db:
-            user = self.add_user(db, tidy(email), name, hashed)
+            user = self.add_user(db, tidy(email), name, hashed, "admin")
             self.log(db, user.email, "register", None, None)
             return user_json(user)
 
@@ -298,7 +314,8 @@ class Accounts:
     def login(self, email: str, password: str, ip: str | None) -> tuple:
         """Returns the user and a session token."""
         email = tidy(email)
-        self.count_try(ip, email)
+        key = ("login", ip, email)
+        self.count_try(key, TRIES_WINDOW, "Too many failed logins. Try again later.")
         with self.tx() as db:
             user = self.user(db, users.c.email == email)
         ok = self.verify(user.password_hash if user else self.no_one, password)
@@ -306,8 +323,7 @@ class Accounts:
             with self.tx() as db:
                 self.log(db, email, "login_failed", None, ip)
             raise AdminError(401, "wrong_login", "Wrong email or password.")
-        with self.lock:
-            self.tries.pop((ip, email), None)
+        self.tries.pop(key, None)
         with self.tx() as db:
             user = self.user(db, users.c.id == user.id)
             if user.disabled:
@@ -316,18 +332,26 @@ class Accounts:
             self.log(db, email, "login", None, ip)
             return user_json(self.user(db, users.c.id == user.id)), token
 
-    def count_try(self, ip: str | None, email: str) -> None:
+    def count_try(self, key: tuple, window: timedelta, error: str) -> None:
         """Counted before the password is checked, so parallel guesses do not slip by."""
         with self.lock:
-            since = now() - TRIES_WINDOW
+            since = now() - window
             if len(self.tries) > 1000:
-                self.tries = {k: v for k, v in self.tries.items() if v[-1] > since}
-            recent = [t for t in self.tries.get((ip, email), []) if t > since]
+                oldest = now() - REGISTER_WINDOW
+                self.tries = {k: v for k, v in self.tries.items() if v[-1] > oldest}
+            recent = [t for t in self.tries.get(key, []) if t > since]
             if len(recent) >= TRIES:
                 wait = max(1, int((recent[0] - since).total_seconds()))
-                error = "Too many failed logins. Try again later."
                 raise AdminError(429, "too_many_tries", error, {"Retry-After": str(wait)})
-            self.tries[(ip, email)] = [*recent, now()]
+            self.tries[key] = [*recent, now()]
+
+    def forget_try(self, key: tuple) -> None:
+        with self.lock:
+            left = self.tries.get(key, [])[:-1]
+            if left:
+                self.tries[key] = left
+            else:
+                self.tries.pop(key, None)
 
     def open_session(self, db: Connection, user_id: str) -> str:
         db.execute(sessions.delete().where(sessions.c.expires_at <= now()))
@@ -368,20 +392,57 @@ class Accounts:
     def user(self, db: Connection, where) -> Row | None:
         return db.execute(sa.select(users).where(where)).first()
 
-    def list_users(self) -> list[dict]:
+    def rename(self, user_id: str, name: str) -> dict:
         with self.tx() as db:
-            found = db.execute(sa.select(users).order_by(users.c.created_at, users.c.id))
-            return [user_json(u) for u in found]
+            this = users.c.id == user_id
+            db.execute(users.update().where(this).values(name=name.strip()))
+            return user_json(self.user(db, this))
 
-    def set_disabled(self, user_id: str, off: bool, admin: dict, ip: str | None) -> dict:
+    def change_password(
+        self, user_id: str, current: str, new: str, token: str, ip: str | None
+    ) -> None:
+        """Ends every session of the user, except the one of `token`."""
+        key = ("password", user_id)
+        self.count_try(key, TRIES_WINDOW, "Too many wrong passwords. Try again later.")
+        with self.tx() as db:
+            user = self.user(db, users.c.id == user_id)
+        if not self.verify(user.password_hash, current):
+            raise AdminError(403, "wrong_password", "The current password is wrong.")
+        self.tries.pop(key, None)
+        hashed = self.hash(new)
+        with self.tx() as db:
+            db.execute(users.update().where(users.c.id == user_id).values(password_hash=hashed))
+            others = (sessions.c.user_id == user_id, sessions.c.token_sha256 != sha256(token))
+            db.execute(sessions.delete().where(*others))
+            self.log(db, user.email, "password_changed", None, ip)
+
+    def list_users(self, role: str | None = None) -> list[dict]:
+        found = sa.select(users).order_by(users.c.created_at, users.c.id)
+        if role:
+            found = found.where(users.c.role == role)
+        with self.tx() as db:
+            return [user_json(u) for u in db.execute(found)]
+
+    def change_user(
+        self, user_id: str, admin: dict, ip: str | None, off: bool | None = None, role: str = ""
+    ) -> dict:
+        """Disable or enable a user, and make them an admin or a plain user."""
         with self.tx() as db:
             this = users.c.id == user_id
             user = self.user(db, this)
             if user is None:
                 raise AdminError(404, "not_found", "There is no such user.")
             if user.id == admin["id"]:
-                raise AdminError(409, "own_account", "You cannot disable your own account.")
-            if user.disabled != off:
+                raise AdminError(409, "own_account", "You cannot change your own account here.")
+            if off or role == "user":
+                active = (users.c.role == "admin", users.c.disabled.is_(False))
+                if self.user(db, sa.and_(*active, ~this)) is None:
+                    raise AdminError(409, "last_admin", "This is the last admin.")
+            if role and user.role != role:
+                db.execute(users.update().where(this).values(role=role))
+                action = "user_promoted" if role == "admin" else "user_demoted"
+                self.log(db, admin["email"], action, user.email, ip)
+            if off is not None and user.disabled != off:
                 db.execute(users.update().where(this).values(disabled=off))
                 if off:
                     ended = sessions.update().where(sessions.c.user_id == user_id)

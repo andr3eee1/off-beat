@@ -19,7 +19,11 @@
         "render": 26.6,
         "copy": null
       },
-      "clip_count": 0
+      "clip_count": 0,
+      "owner": {
+        "id": "user_mock_004",
+        "email": "user@offbeat.test"
+      }
     }
   ],
   "queued": [
@@ -41,7 +45,8 @@
         "render": null,
         "copy": null
       },
-      "clip_count": 0
+      "clip_count": 0,
+      "owner": null
     },
     {
       "id": "job_mock_103",
@@ -61,7 +66,8 @@
         "render": null,
         "copy": null
       },
-      "clip_count": 0
+      "clip_count": 0,
+      "owner": null
     }
   ]
 }

@@ -54,37 +54,55 @@ Use the URLs from the result (`cuts`, `synced_video_url`), do not build them by 
 
 With `OFFBEAT_PIPELINE=mock` every match ends on the result in `contracts/mocks/brand_match.mock.json` and the cuts are a tone. There, the match `match_mock_001` always exists and is done.
 
-# Admin
+# Accounts
 
-For the admin area only. Everything above stays open, without login.
+Everything above works without login. With an account, people find their clips and matches again, and an `admin` also has the dashboard.
 
-- Answers match the `$defs` in `contracts/admin.schema.json`, named in **bold** below. Each has an example in `contracts/mocks/admin_*.mock.json`.
+- Answers match the `$defs` in `contracts/account.schema.json` (sections 8 and 9) and `contracts/admin.schema.json` (section 10), named in **bold** below. Each has an example in `contracts/mocks/account_*.mock.json` or `admin_*.mock.json`.
 - Bodies are JSON. Times are ISO 8601 in UTC.
 - Errors are `{"error": "...", "code": "..."}` (**error**). `error` can be shown to the user, `code` is for the app. The endpoints above keep answering `{"detail": ...}`.
 - The web app calls these on its own origin (nginx `/backend` in production, a Next.js rewrite in dev), with the session cookie.
 - A `POST`, `PATCH` or `DELETE` whose `Origin` is another site gets `403 bad_origin`. The proxy must pass the site's host in `Host` or `X-Forwarded-Host`.
+- `limit` is 1 to 200, 50 by default. Send `next_cursor` back as `cursor` for the next page; it is null on the last one. Anything else gets `422 invalid_input`.
+- While the accounts database is down they all answer `503 not_ready`. The endpoints above keep working.
 
 **Session cookie** `offbeat_session`: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` behind https. It lasts 7 days from the last use.
 
 **Settings** (`.env`):
 - `DATABASE_URL`, for example `postgresql+psycopg://offbeat:<password>@127.0.0.1:5432/offbeat`. Without it, SQLite in `STORAGE_DIR/offbeat.db`.
-- `ADMIN_INVITE_CODE`: lets the first admin register. It stops working once there is an admin.
+- `ADMIN_INVITE_CODE`: whoever registers with it is an admin. It stops working once there is an admin.
 
-## 8. Login
+## 8. Register and Log In
+One register and one login for everyone.
+
 | Request | Answer | Errors |
 |---|---|---|
-| `POST /auth/register` `{email, password, name, invite_code}` | `201` **user_answer** + cookie | `403 invalid_invite`, `409 email_taken`, `422 invalid_input` |
+| `POST /auth/register` `{email, password, name, invite_code?}` | `201` **user_answer** + cookie | `403 invalid_invite`, `409 email_taken`, `422 invalid_input`, `429 too_many_tries` |
 | `POST /auth/login` `{email, password}` | `200` **user_answer** + cookie | `401 wrong_login`, `403 account_disabled`, `429 too_many_tries` |
 | `POST /auth/logout` | `204`, also without a session | |
 | `GET /auth/me` | `200` **user_answer** | `401 no_session`, `403 account_disabled` |
 
-- A password has 10 to 200 characters, a name 1 to 100. Emails ignore upper and lower case.
-- An invite works once. An unknown, used, expired or revoked code, or one made for another email, all give the same `invalid_invite`.
+- Anyone can register and gets the role `user`. A password has 10 to 200 characters, a name 1 to 100. Emails ignore upper and lower case.
+- With an `invite_code` from an admin, or with `ADMIN_INVITE_CODE` while there is no admin, the account is an `admin`. Leave the field out, or send it empty or null, without one.
+- A code that does not work gives `invalid_invite` and no account, never a plain `user`. Unknown, used, expired and revoked codes, and one made for another email, all give the same answer. An invite works once.
 - `wrong_login` does not say whether the email exists. `account_disabled` only comes after the right password. Disabling a user also ends their sessions, so they log in again if they are enabled later.
-- 5 failed logins for an email from one address in 15 minutes give `429`, with the seconds to wait in `Retry-After`.
+- 5 failed logins for an email from one address in 15 minutes give `429`, and so does a 6th registration from one address in an hour. `Retry-After` has the seconds to wait.
 
-## 9. Admin Dashboard
-Every `/admin/*` request without a session gets `401 no_session`, and a disabled user gets `403 account_disabled`. An unknown id gives `404 not_found`.
+## 9. My Account
+For any logged-in user. Without a session, `401 no_session`.
+
+| Request | Answer | Errors |
+|---|---|---|
+| `GET /account` | **user_answer** | |
+| `PATCH /account` `{name}` | **user_answer** | `422 invalid_input` |
+| `POST /account/password` `{current_password, new_password}` | `204`, and every other session of the user ends | `403 wrong_password`, `422 invalid_input`, `429 too_many_tries` after 5 wrong ones in 15 minutes |
+| `GET /account/jobs?limit=&cursor=` | **account_jobs** | |
+| `GET /account/matches?limit=&cursor=` | **account_matches** | |
+
+**What is mine:** `POST /jobs` and `POST /brand/matches` sent with the session cookie are saved to the account, so a logged-in page sends them through `/backend` too. Without a session, or with one that ended, they work as always and belong to nobody. Whoever has the id of a job or match can open it, with or without login.
+
+## 10. Admin Dashboard
+Every `/admin/*` request needs a session of an `admin`: `401 no_session` without one, `403 not_admin` for a `user`, `403 account_disabled` for a disabled one. An unknown id gives `404 not_found`.
 
 | Request | Answer | Errors |
 |---|---|---|
@@ -96,15 +114,16 @@ Every `/admin/*` request without a session gets `401 no_session`, and a disabled
 | `POST /admin/jobs/{id}/retry` | **job**, queued again with `attempt` one higher | `409 wrong_state` when it has not failed |
 | `DELETE /admin/jobs/{id}` | `204`, its files are deleted too | `409 wrong_state` while it is running: cancel it first |
 | `GET /admin/stats` | **stats** | |
-| `GET /admin/users` | **users** | |
-| `PATCH /admin/users/{id}` `{disabled}` | **user_answer** | `409 own_account` for yourself |
+| `GET /admin/users?role=` | **users**, all or only one role | `422 invalid_input` |
+| `PATCH /admin/users/{id}` `{disabled?, role?}` | **user_answer** | `409 own_account` for yourself, `409 last_admin` if nobody could use the dashboard after it, `422 invalid_input` with neither field |
 | `GET /admin/invites` | **invites** | |
-| `POST /admin/invites` `{email?}` | `201` **invite**, valid for 7 days | `422 invalid_input` |
+| `POST /admin/invites` `{email?}` | `201` **invite** that makes an admin, valid for 7 days | `422 invalid_input` |
 | `DELETE /admin/invites/{code}` | `204` | |
 | `GET /admin/audit?limit=&cursor=` | **audit_page** | `422 invalid_input` |
 
 - `status` is one job status, or `running` for every job between `queued` and the end. `q` searches the artist, the track and the id.
-- `limit` is 1 to 200, 50 by default. Send `next_cursor` back as `cursor` for the next page; it is null on the last one.
+- A new `role` counts from the next request. A user who is an `admin` no more loses the dashboard at once, and keeps the account.
+- `owner` of a job is the account it was sent from, or null.
 - A queued job is cancelled at once, a running one when its current stage ends. It becomes `failed` with "Cancelled by an admin." in `error`.
 - `max_jobs` is for clip jobs. Brand matches run next to them, one at a time, so `running` can have one more.
 - A job that a restart interrupted is listed as `queued`, but it is not in the queue until someone opens it or it is cancelled and retried.
@@ -118,8 +137,9 @@ event: ping
 data: {}
 ```
 
-## 10. Admin Mock
-With `OFFBEAT_PIPELINE=mock` the API answers all of this from memory, starting from the files in `contracts/mocks/` every time it starts. Outside mock mode it works on the real jobs, and answers `503 not_ready` while the accounts database is down; the public endpoints keep working.
-- Log in with `admin@offbeat.test` / `mock-password`. These only exist in the mock.
-- `MOCK-INVITE` is a free invite, and `MOCK-INVITE-KAI` only works for `kai@offbeat.test`.
-- The queue always moves: three made-up jobs run one after the other, about 13 seconds each, and start over. Cancel, retry and delete work on them; a cancelled one stays out until you retry it. Jobs sent from the studio do not show up.
+## 11. Accounts Mock
+With `OFFBEAT_PIPELINE=mock` the API answers sections 8 to 10 from memory, starting from the files in `contracts/mocks/` every time it starts.
+- `admin@offbeat.test` is an admin and `user@offbeat.test` is a user with a few jobs and a match. The password of both is `mock-password`. These only exist in the mock.
+- `MOCK-INVITE` is a free admin invite, and `MOCK-INVITE-KAI` only works for `kai@offbeat.test`.
+- Jobs and matches sent while logged in show up in `/account/jobs` and `/account/matches`, but not in the dashboard.
+- The queue always moves: three made-up jobs run one after the other, about 13 seconds each, and start over. Cancel, retry and delete work on them; a cancelled one stays out until you retry it.

@@ -39,14 +39,15 @@ class MockMatch:
     created_at: float
     length: int = 30
     has_ad: bool = True
+    brief: str = ""
 
 
 class MockMatches:
     def __init__(self) -> None:
         self.matches: dict[str, MockMatch] = {}
 
-    def create(self, length: int, has_ad: bool) -> MockMatch:
-        match = MockMatch(f"match_{secrets.token_hex(6)}", mock.now(), length, has_ad)
+    def create(self, length: int, has_ad: bool, brief: str = "") -> MockMatch:
+        match = MockMatch(f"match_{secrets.token_hex(6)}", mock.now(), length, has_ad, brief)
         self.matches[match.id] = match
         return match
 

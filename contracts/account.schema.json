@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Account",
+  "description": "Answers of the /auth/* and /account/* endpoints in api.md. Each one is in $defs. Times are ISO 8601 in UTC.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/user_answer"
+    },
+    {
+      "$ref": "#/$defs/account_jobs"
+    },
+    {
+      "$ref": "#/$defs/account_matches"
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "user": {
+      "type": "object",
+      "required": [
+        "id",
+        "email",
+        "name",
+        "role",
+        "created_at",
+        "last_login_at",
+        "disabled"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "user",
+            "admin"
+          ],
+          "description": "Everyone who registers is a `user`. An `admin` also has the dashboard."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_login_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "disabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "user_answer": {
+      "type": "object",
+      "description": "Answer of /auth/register, /auth/login, /auth/me, GET and PATCH /account, and PATCH /admin/users/{id}.",
+      "required": [
+        "user"
+      ],
+      "properties": {
+        "user": {
+          "$ref": "#/$defs/user"
+        }
+      }
+    },
+    "account_job": {
+      "type": "object",
+      "description": "One of my clip jobs.",
+      "required": [
+        "id",
+        "artist_name",
+        "track_title",
+        "status",
+        "progress",
+        "created_at",
+        "clip_count",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "artist_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "track_title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "analyzing",
+            "rendering",
+            "generating_copy",
+            "done",
+            "failed"
+          ]
+        },
+        "progress": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "clip_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "url": {
+          "type": "string",
+          "description": "Where the API answers with the whole job: /jobs/{id}."
+        }
+      }
+    },
+    "account_match": {
+      "type": "object",
+      "description": "One of my brand matches.",
+      "required": [
+        "id",
+        "brief",
+        "length",
+        "status",
+        "progress",
+        "created_at",
+        "track_count",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "brief": {
+          "type": "string"
+        },
+        "length": {
+          "type": "integer",
+          "enum": [
+            30,
+            15,
+            6
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "parsing_brief",
+            "ranking",
+            "cutting",
+            "syncing",
+            "quoting",
+            "done",
+            "failed"
+          ]
+        },
+        "progress": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "track_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Tracks in the result, the filtered out ones too. 0 until it is done."
+        },
+        "url": {
+          "type": "string",
+          "description": "Where the API answers with the whole match: /brand/matches/{id}."
+        }
+      }
+    },
+    "account_jobs": {
+      "type": "object",
+      "description": "Answer of GET /account/jobs, newest first.",
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/account_job"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "account_matches": {
+      "type": "object",
+      "description": "Answer of GET /account/matches, newest first.",
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/account_match"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "description": "Every error of /auth/*, /account/* and /admin/*.",
+      "required": [
+        "error",
+        "code"
+      ],
+      "properties": {
+        "error": {
+          "type": "string",
+          "description": "A sentence that can be shown to the user."
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "invalid_input",
+            "wrong_login",
+            "no_session",
+            "account_disabled",
+            "not_admin",
+            "invalid_invite",
+            "bad_origin",
+            "not_found",
+            "email_taken",
+            "wrong_state",
+            "own_account",
+            "last_admin",
+            "wrong_password",
+            "too_many_tries",
+            "not_ready"
+          ]
+        }
+      }
+    }
+  }
+}
