@@ -9,7 +9,9 @@ Two questions per segment, in this order:
   between, so the cut shows.
 - A synced video whose own moment would open or close the segment on a
   sliver of another camera (a camera cut within `SLIVER` of either end) does
-  not play it: that reads as a zoom in and straight back out.
+  not play it: that reads as a zoom in and straight back out. While someone
+  sings and nothing else may show, it plays it anyway: a sliver looks far
+  better than lips out of sync.
 - While someone sings, the artist is never shown out of sync: only photos,
   videos of someone else, or synced videos at their own moment.
 - Otherwise each segment takes the upload used least so far across the whole
@@ -114,13 +116,16 @@ class ClipRequest:
     poster: bool = False  # the clip ends on the poster after these segments
 
 
-def fits(take: Take, a: float, b: float) -> bool:
-    """`take` holds the song from `a` to `b` at its own moment."""
+def fits(take: Take, a: float, b: float, edges: bool = True) -> bool:
+    """`take` holds the song from `a` to `b` at its own moment.
+
+    With `edges` False a camera cut near either end (a sliver) is allowed.
+    """
     if take.sync is None or take.length is None:
         return False
     t0, t1 = a - take.sync, b - take.sync
     inside = t0 >= 0 and t1 <= take.length + FIT_SLACK
-    return inside and not take.shows_still(t0, t1) and not sliver(take, t0, t1)
+    return inside and not take.shows_still(t0, t1) and not (edges and sliver(take, t0, t1))
 
 
 def sliver(take: Take, t0: float, t1: float) -> bool:
@@ -344,6 +349,11 @@ def pick_shots(
                 sung = song.sung(a, b)
                 if sung:
                     free = [m for m in pool if may_show_while_sung(m)]
+                if sung and not in_time and not free:
+                    # nothing else may show while someone sings: a synced video's
+                    # own moment on a sliver of another camera, not the singer
+                    # out of sync
+                    in_time = [m for m in pool if m in by_path and fits(by_path[m], a, b, False)]
                 if in_time and all(m == prev for m in in_time):
                     other = [m for m in free if m != prev and m not in in_time]
                     in_time = [] if other else in_time

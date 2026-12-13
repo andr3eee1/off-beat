@@ -171,6 +171,18 @@ def test_a_synced_moment_never_opens_or_closes_on_a_sliver_of_another_camera():
     assert shots[0].offset == 10.0
 
 
+def test_while_someone_sings_a_synced_video_plays_its_moment_even_on_a_sliver():
+    # the camera cuts 0.3 s into segment 2 and someone sings all the way; nothing
+    # else may show, so the video still plays the song's moment, never another one
+    cut = take(MV, sync=40.0, cuts=[12.3, 15.5])
+    shots = pick_shots(clip(), [], [cut, take(ARTIST)], Song(vocals=[(50.0, 58.0)]))["c"]
+    assert [(s.take, s.offset) for s in shots] == [(MV, 10.0), (MV, 12.0), (MV, 14.0), (MV, 16.0)]
+    # a video of someone else may take the sliver instead
+    shots = pick_shots(clip(), [], [cut, take(OTHER, other=True)], Song(vocals=[(50.0, 58.0)]))["c"]
+    assert all(s.take == OTHER or s.offset == 10.0 + 2 * k for k, s in enumerate(shots))
+    assert shots[1].take == OTHER
+
+
 def test_a_close_up_is_never_followed_by_the_same_member_wide():
     solo = Take(ARTIST, length=60.0, aspect=16 / 9, views=[View("singer", Path("singer.mp4"))])
     shots = pick_shots(clip(start=None, seg=[60] * 8), [], [solo], Song(vocals=[(0.0, 100.0)]))
