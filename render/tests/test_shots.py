@@ -188,3 +188,12 @@ def test_while_someone_sings_the_whole_frame_comes_between_people_shots():
     for s in shots:
         run = run + 1 if on_member(s) else 0
         assert run <= 2, shots
+
+
+def test_a_fast_photo_dump_with_few_photos_never_shows_one_twice_in_a_row():
+    photos = [Path("a.jpg"), Path("b.jpg"), Path("c.jpg")]
+    reqs = [ClipRequest("d", "photo_dump", [15] * 24, 0.0)]  # 24 pictures of 0.5 s
+    shots = pick_shots(reqs, photos, [take(ARTIST)], Song())["d"]
+    paths = [s.path for s in shots]
+    assert set(paths) == set(photos)
+    assert all(a != b for a, b in zip(paths, paths[1:], strict=False))

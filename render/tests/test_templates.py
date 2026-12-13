@@ -22,11 +22,36 @@ def test_karaoke_words_turn_in_order():
     assert words == sorted(words) and len(words) >= 4
 
 
-def test_photo_dump_cuts_on_downbeats_never_too_close():
-    clip = make("photo_dump", ANALYSIS, beats_per_photo=1)
+def _song(bpm: float, length: float = 60.0) -> dict:
+    period = 60.0 / bpm
+    beats = [round(k * period, 4) for k in range(int(length / period))]
+    return {"duration_sec": length, "bpm": bpm, "beats": beats, "downbeats": beats[::4]}
+
+
+@pytest.mark.parametrize(("bpm", "step"), [(120, 1), (170, 2), (70, 1), (200, 2)])
+def test_photo_dump_cuts_every_beat_or_two_by_tempo(bpm, step):
+    song = _song(bpm)
+    clip = make("photo_dump", song, target_len=12.0, start=8.0)
     cuts = clip.plan.cuts
-    assert all(b - a >= MIN_SHOT for a, b in zip(cuts, cuts[1:], strict=False))
-    assert set(cuts) <= set(ANALYSIS["downbeats"])
+    gaps = [b - a for a, b in zip(cuts, cuts[1:], strict=False)]
+    assert clip.info["beats_per_photo"] == step
+    assert min(gaps) >= 0.4 - 1e-6 and max(gaps) <= 1.0 + 1e-6
+    inner_downbeats = [d for d in song["downbeats"] if cuts[0] < d < cuts[-1]]
+    assert set(inner_downbeats) <= set(cuts)  # downbeats kept
+    assert set(cuts) <= set(song["beats"])
+
+
+def test_video_templates_keep_their_minimum_shot():
+    for template in ("base", "pov_lyrics", "karaoke", "behind_the_scenes"):
+        cuts = make(template, _song(170), start=8.0).plan.cuts
+        assert all(b - a >= MIN_SHOT - 1e-6 for a, b in zip(cuts, cuts[1:], strict=False))
+
+
+def test_a_photo_dump_poster_keeps_the_fast_cuts_before_it():
+    song = _song(120)
+    clip = with_poster(make("photo_dump", song, target_len=12.0, start=8.0), song)
+    gaps = [b - a for a, b in zip(clip.plan.cuts, clip.plan.cuts[1:], strict=False)]
+    assert clip.poster and max(gaps[:-1]) <= 1.0 + 1e-6
 
 
 def test_drop_transition_puts_a_cut_and_the_hard_punch_on_the_drop():
