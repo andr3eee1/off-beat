@@ -52,13 +52,24 @@ def main(argv: list[str] | None = None) -> int:
         sf.write(args.clicks, click_mix(y, sr, result["beats"], result["downbeats"]), sr)
 
     print(
-        f"{args.audio.name}: {result['duration_sec']}s, {result['bpm']} bpm, "
-        f"{len(result['beats'])} beats, {len(result['downbeats'])} downbeats, "
-        f"{len(result['lyrics'])} lyric lines "
-        f"in {elapsed:.1f}s",
-        file=sys.stderr,
+        summary(args.audio.name, result, elapsed, lyrics=lyrics_model is not None), file=sys.stderr
     )
     return 0
+
+
+def summary(name: str, result: dict, elapsed: float, lyrics: bool) -> str:
+    """The last log line. "0 lyric lines" alone read like a failure when Whisper was off."""
+    if not lyrics:
+        words = "lyrics off (--no-lyrics)"
+    elif result["lyrics"]:
+        words = f"{len(result['lyrics'])} lyric lines"
+    else:
+        words = "0 lyric lines (none heard)"
+    return (
+        f"{name}: {result['duration_sec']}s, {result['bpm']} bpm, "
+        f"{len(result['beats'])} beats, {len(result['downbeats'])} downbeats, "
+        f"{words} in {elapsed:.1f}s"
+    )
 
 
 if __name__ == "__main__":
