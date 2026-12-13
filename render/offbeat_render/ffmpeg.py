@@ -20,6 +20,7 @@ close-up on one), and the template's overlay (text, flash) is drawn on top.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -258,6 +259,24 @@ def build_command(
     return [*cmd, str(out)]
 
 
+# Windows allows 32,767 characters on one command line; a karaoke clip's filter graph
+# (one drawtext per word) can be longer on its own.
+WINDOWS_LIMIT = 30000
+
+
+def fit_command_line(cmd: list[str], out: Path) -> tuple[list[str], Path | None]:
+    """On Windows, move a too-long filter graph into a file ffmpeg reads (-/filter_complex).
+    Elsewhere, or when the command fits, it stays exactly as it is."""
+    if os.name != "nt" or "-filter_complex" not in cmd:
+        return cmd, None
+    if len(subprocess.list2cmdline(cmd)) < WINDOWS_LIMIT:
+        return cmd, None
+    i = cmd.index("-filter_complex")
+    script = out.with_name(out.stem + ".filter.txt")
+    script.write_text(cmd[i + 1], encoding="utf-8")
+    return [*cmd[:i], "-/filter_complex", str(script), *cmd[i + 2 :]], script
+
+
 def render_clip(
     plan: ClipPlan,
     audio: Path,
@@ -272,7 +291,12 @@ def render_clip(
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     cmd = build_command(plan, Path(audio), media, out, overlay, threads, punches, poster=poster)
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    cmd, script = fit_command_line(cmd, out)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+    finally:
+        if script:
+            script.unlink(missing_ok=True)
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {proc.stderr.strip()[-2000:]}")
     return {
