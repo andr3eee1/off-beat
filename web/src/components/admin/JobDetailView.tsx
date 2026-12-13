@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ADMIN_API, AdminError, adminFetch, errorText, FINAL, jobName, seconds, when, type AdminClip, type AdminJob, type JobDetail } from "@/lib/admin";
 import JobActions from "./JobActions";
+import JobOutput from "./JobOutput";
 import { Bar, Empty, Failed, Loading, StatusPill } from "./ui";
 
 // Clip URLs from the API are relative to the API (`/clips/...`): served here
@@ -142,23 +143,7 @@ export default function JobDetailView({ id }: { id: string }) {
         </section>
       )}
 
-      <section className="logs" aria-label="Logs">
-        {(["audio", "render"] as const).map((k) => (
-          <div key={k} className="admin-card">
-            <div className="admin-card-head">
-              <h2>{k === "audio" ? "Audio log" : "Render log"}</h2>
-              <p className="admin-meta">last {job.log_tail[k].length} lines</p>
-            </div>
-            {job.log_tail[k].length === 0 ? (
-              <Empty>Nothing logged yet.</Empty>
-            ) : (
-              <pre className="log" tabIndex={0}>
-                {job.log_tail[k].join("\n")}
-              </pre>
-            )}
-          </div>
-        ))}
-      </section>
+      <JobOutput id={job.id} running={running} />
     </>
   );
 }
