@@ -19,6 +19,7 @@ HOP = 512
 MIN_BARS = 8  # below this there is no structure worth finding
 HOOK_BARS = 8
 HOOK_MAX_SEC = 20.0  # render clips are 7-20 s
+EDGE_SKIP_SEC = 15.0  # the hook is never picked this close to the start or the end
 NOVELTY_HALF = 4  # checkerboard kernel half-size, in bars
 MIN_SECTION_BARS = 4
 REPEAT_SIM = 0.55  # diagonal similarity above which a window counts as a repeat
@@ -170,10 +171,26 @@ def sequence_match(chroma: np.ndarray, s1: tuple[int, int], s2: tuple[int, int])
     return best
 
 
+def inside_edges(edges: np.ndarray, length: int) -> np.ndarray:
+    """Per window start bar: True when the window keeps EDGE_SKIP_SEC from both ends."""
+    starts = edges[: len(edges) - length]
+    ends = edges[length:]
+    return (starts >= edges[0] + EDGE_SKIP_SEC) & (ends <= edges[-1] - EDGE_SKIP_SEC)
+
+
 def find_hook(
-    chroma: np.ndarray, timbre: np.ndarray, loud: np.ndarray, bar_sec: float
+    chroma: np.ndarray,
+    timbre: np.ndarray,
+    loud: np.ndarray,
+    bar_sec: float,
+    edges: np.ndarray | None = None,
 ) -> tuple[int, int, float, list[int]]:
-    """Return (start bar, length in bars, confidence, start bars of all occurrences)."""
+    """Return (start bar, length in bars, confidence, start bars of all occurrences).
+
+    With the bar `edges`, the hook is never picked in the first or last EDGE_SKIP_SEC
+    (a repeating intro or outro is not the hook); a track with no window left is
+    searched whole. Its repeats are still listed anywhere: a song can end on a chorus.
+    """
     n = len(chroma)
     length = HOOK_BARS
     while length > 4 and length * bar_sec > HOOK_MAX_SEC:
@@ -192,7 +209,13 @@ def find_hook(
 
     win_loud = np.convolve(loud, np.ones(length) / length, mode="valid")[:m]
     score = np.clip(rep, 0, 1) + 0.6 * _norm01(win_loud) + 0.1 * np.minimum(repeats, 3)
-    start = int(np.argmax(score))
+    allowed = np.ones(m, dtype=bool)
+    if edges is not None:
+        inner = inside_edges(np.asarray(edges, dtype=float), length)[:m]
+        if inner.any():
+            allowed[: len(inner)] = inner
+            allowed[len(inner) :] = False
+    start = int(np.argmax(np.where(allowed, score, -np.inf)))
 
     occ = [start]
     for j in np.argsort(-d[start]):
@@ -283,7 +306,7 @@ def detect_structure(
     chroma, timbre = center_features(raw_c, raw_m, np.ones(n, dtype=bool))
     bar_sec = float(np.median(np.diff(edges)))
 
-    start, length, confidence, occ = find_hook(chroma, timbre, loud, bar_sec)
+    start, length, confidence, occ = find_hook(chroma, timbre, loud, bar_sec, edges)
     hook = {
         "start": _r(edges[start]),
         "end": _r(edges[min(start + length, n)]),
