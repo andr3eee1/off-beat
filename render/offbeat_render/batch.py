@@ -8,7 +8,7 @@
    photo_dump's video shots become stills, grabbed once per job on the pool.
    With a poster, each clip's last segment is the poster instead (never a shot).
 4. Render the clips at the same time. ffmpeg does the work in its own process,
-   so a thread pool keeps every core busy; each ffmpeg gets `cpu_count / workers`
+   so a thread pool keeps every core busy; each ffmpeg gets `cpu_count / workers` (rounded up)
    threads, so the clips share the CPU instead of fighting over it.
 
 One clip failing does not stop the others: its entry has an `error` instead of a `path`.
@@ -33,9 +33,11 @@ from offbeat_render.timeline import HEIGHT, WIDTH
 
 
 def default_workers() -> int:
-    # measured on 8 cores: half the cores beats one clip per core; the clips
-    # stop competing for memory bandwidth and x264 still scales to 2 threads
-    return max(1, (os.cpu_count() or 2) // 2)
+    # measured on 8 cores: about half the cores beats one clip per core; the clips
+    # stop competing for memory bandwidth and x264 still scales to 2 threads. One
+    # more than half: 10 clips run as two full rounds of 5 instead of 4 + 4 + 2
+    # with half the machine idle in the last (18-20 s clips: 56 s against 58 s)
+    return max(1, (os.cpu_count() or 2) // 2 + 1)
 
 
 def prescale_photo(src: Path, out: Path) -> Path:
@@ -93,7 +95,7 @@ def render_jobs(
     With a `poster` (image), every clip ends on it (see `templates.with_poster`).
     """
     workers = max(1, min(workers or default_workers(), len(jobs) or 1))
-    threads = max(1, (os.cpu_count() or 1) // workers)
+    threads = max(1, -(-(os.cpu_count() or 1) // workers))  # rounded up: no core idles
     clips: dict[str, templates.Clip] = {}
     errors: dict[str, str] = {}
     for job in jobs:
@@ -187,7 +189,7 @@ def render_batch(
         "rendered": sum("path" in c for c in clips),
         "failed": sum("error" in c for c in clips),
         "workers": workers,
-        "threads_per_clip": max(1, (os.cpu_count() or 1) // workers),
+        "threads_per_clip": max(1, -(-(os.cpu_count() or 1) // workers)),
         "render_sec": round(time.perf_counter() - t0, 2),
         # whether the clips end on a poster: a job without one ends on a photo
         "poster": str(poster) if poster else None,

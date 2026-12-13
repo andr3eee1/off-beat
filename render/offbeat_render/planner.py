@@ -21,9 +21,10 @@ from dataclasses import dataclass, field
 
 from offbeat_render.templates import Clip, make
 from offbeat_render.templates.pov_lyrics import DEFAULT_POV, hook_start
-from offbeat_render.timeline import downbeats
+from offbeat_render.timeline import END_SLACK, downbeats
 
 MIN_CLIPS = 10
+CLIP_LEN = 19.0  # seconds every clip aims at: 18-20 s on the downbeats (timeline.plan_cuts)
 HOOK_CLIPS = 2
 MIN_LYRIC_LINES = 2
 LYRIC_TEMPLATES = {"karaoke", "pov_lyrics"}
@@ -49,44 +50,44 @@ SLOTS = [
     (
         "07_karaoke",
         "karaoke",
-        {"target_len": 12.0},
+        {"target_len": CLIP_LEN},
         "start",
         ["chorus_lyric", "middle_lyric", "verse_lyric", "hook"],
     ),
-    ("01_pov_lyrics", "pov_lyrics", {"target_len": 12.0, "pov": POVS[0]}, "start", ["hook"]),
-    ("03_drop_transition", "drop_transition", {"target_len": 12.0}, "drop", ["drop"]),
+    ("01_pov_lyrics", "pov_lyrics", {"target_len": CLIP_LEN, "pov": POVS[0]}, "start", ["hook"]),
+    ("03_drop_transition", "drop_transition", {"target_len": CLIP_LEN}, "drop", ["drop"]),
     (
         "06_drop_transition",
         "drop_transition",
-        {"target_len": 16.0, "build": 10.0},
+        {"target_len": CLIP_LEN, "build": 10.0},
         "drop",
         ["drop"],
     ),
     (
         "08_behind_the_scenes",
         "behind_the_scenes",
-        {"target_len": 12.0},
+        {"target_len": CLIP_LEN},
         "start",
         ["verse", "edges", "middle"],
     ),
     (
         "02_photo_dump",
         "photo_dump",
-        {"target_len": 10.0},
+        {"target_len": CLIP_LEN},
         "start",
         ["chorus", "middle"],
     ),
     (
         "04_pov_lyrics",
         "pov_lyrics",
-        {"target_len": 16.0, "pov": POVS[1]},
+        {"target_len": CLIP_LEN, "pov": POVS[1]},
         "start",
         ["verse_lyric", "middle_lyric", "chorus_lyric"],
     ),
     (
         "05_photo_dump",
         "photo_dump",
-        {"target_len": 15.0},
+        {"target_len": CLIP_LEN},
         "start",
         ["middle", "edges", "verse", "chorus"],
     ),
@@ -96,7 +97,7 @@ NO_LYRICS = {
     "karaoke": (
         "07_base",
         "base",
-        {"target_len": 12.0, "bars_per_cut": 2},
+        {"target_len": CLIP_LEN, "bars_per_cut": 2},
         "start",
         ["chorus", "verse", "middle"],
     )
@@ -175,6 +176,10 @@ def default_jobs(analysis: dict, count: int = MIN_CLIPS) -> list[ClipJob]:
             if p.start - 0.1 <= float(ly["start"]) < p.end - 0.5 and str(ly.get("text")).strip()
         }
 
+    def full(clip: Clip) -> bool:
+        """The clip reaches its length: it did not run into the end of the track."""
+        return clip.plan.duration >= CLIP_LEN - END_SLACK - 1e-6
+
     def candidates(job: ClipJob, anchor: str | None, times: list[float]):
         """Valid (job, clip) picks in order of preference."""
         for t in [*times, *spread()] if anchor else [None]:
@@ -196,20 +201,28 @@ def default_jobs(analysis: dict, count: int = MIN_CLIPS) -> list[ClipJob]:
         best = None
         few_lyrics = False
         if job.template in LYRIC_TEMPLATES:
-            # the window with the most lines no other lyric clip shows, earlier anchors on ties
+            # a full-length window first, then the most lines no other lyric clip
+            # shows, earlier anchors on ties
             scored = [
-                (len(lines_in(clip) - shown_lines), -k, cand, clip, hooky)
+                (full(clip), len(lines_in(clip) - shown_lines), -k, cand, clip, hooky)
                 for k, (cand, clip, hooky) in enumerate(
                     candidates(job, anchor, [*times, *marks["lyrics"]])
                 )
             ]
             if scored:
-                score, _, *best = max(scored, key=lambda s: s[:2])
+                _, score, _, *best = max(scored, key=lambda s: s[:3])
                 if job.template == "karaoke" and score < MIN_LYRIC_LINES:
                     few_lyrics = True
                     return None
         else:
-            best = next(candidates(job, anchor, times), None)
+            # the first pick in order of preference that reaches its length
+            first = None
+            for pick in candidates(job, anchor, times):
+                first = first or pick
+                if full(pick[1]):
+                    best = pick
+                    break
+            best = best or first
         if best is None:
             return None
         cand, clip, hooky = best
@@ -238,7 +251,7 @@ def default_jobs(analysis: dict, count: int = MIN_CLIPS) -> list[ClipJob]:
     while len(jobs) < count and tries < count:
         tries += 1
         k += 1
-        opts = {"target_len": 8.0 + 4 * (k % 3), "bars_per_cut": 1 + k % 2}
+        opts = {"target_len": CLIP_LEN, "bars_per_cut": 1 + k % 2}
         job = take(ClipJob(f"{k:02d}_base", "base", opts), "start", marks["sections"])
         if job is not None:
             jobs.append(job)
