@@ -7,6 +7,7 @@ import jsonschema
 import numpy as np
 import pytest
 from offbeat_audio.analyze import SR, analyze
+from offbeat_audio.structure import find_hook
 
 SCHEMA = json.loads(
     (Path(__file__).resolve().parents[2] / "contracts/audio_analysis.schema.json").read_text()
@@ -159,3 +160,43 @@ def test_sections_cover_track_and_find_choruses(song):
     true_total = sum(e - s for s, e in true_chorus)
     assert found >= 0.7 * true_total
     assert found >= 0.7 * chorus_time
+
+
+def _bars(pattern: list[int], dims: int = 12, seed: int = 0) -> np.ndarray:
+    """Unit feature rows: equal ids give equal rows, so repeats are exact."""
+    rng = np.random.default_rng(seed)
+    table = rng.normal(size=(max(pattern) + 1, dims))
+    rows = table[pattern]
+    return rows / np.linalg.norm(rows, axis=1, keepdims=True)
+
+
+def test_hook_skips_first_and_last_15_seconds():
+    # 40 bars of 2 s. A loud 8-bar part opens and closes the track (bars 0-7, 32-39);
+    # the real chorus repeats in the middle (bars 12-19, 22-29), a little quieter.
+    intro = list(range(100, 108))
+    chorus = list(range(200, 208))
+    pattern = intro + [1, 2, 3, 4] + chorus + [5, 6] + chorus + [7, 8] + intro
+    chroma = _bars(pattern)
+    timbre = _bars(pattern, seed=1)
+    loud = np.array(
+        [1.0] * 8 + [0.3] * 4 + [0.8] * 8 + [0.3] * 2 + [0.8] * 8 + [0.3] * 2 + [1.0] * 8
+    )
+    edges = np.arange(41) * 2.0
+
+    start, length, _, occ = find_hook(chroma, timbre, loud, 2.0)
+    assert start in (0, 32)  # without the rule the loud intro/outro wins
+
+    start, length, _, occ = find_hook(chroma, timbre, loud, 2.0, edges)
+    assert start in (12, 22)
+    assert edges[start] >= 15.0 and edges[start + length] <= edges[-1] - 15.0
+    assert {12, 22} <= set(occ)
+
+
+def test_hook_short_track_falls_back_to_whole_search():
+    # 12 bars of 2 s = 24 s: no 8-bar window keeps 15 s from both ends.
+    pattern = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6]
+    chroma = _bars(pattern)
+    timbre = _bars(pattern, seed=1)
+    edges = np.arange(13) * 2.0
+    start, length, _, _ = find_hook(chroma, timbre, np.ones(12), 2.0, edges)
+    assert 0 <= start <= 12 - length
