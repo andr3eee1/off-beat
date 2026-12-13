@@ -1,6 +1,7 @@
 """The admin dashboard on real jobs, with the audio and render stages replaced by fakes."""
 
 import asyncio
+import io
 import json
 import threading
 import time
@@ -93,11 +94,9 @@ def wait_for(client, job_id, status):
     raise AssertionError(job)
 
 
-def test_no_login_no_admin_but_the_public_part_is_open(anyone):
+def test_no_login_no_admin(anyone):
     for path in ("queue", "queue/stream", "jobs", "stats", "users", "invites", "audit"):
         fails(anyone.get(f"/admin/{path}"), 401, "no_session")
-    job = wait_done(anyone, upload(anyone).json()["id"])
-    assert len(job["clips"]) == 10
 
 
 def test_finished_job(client):
@@ -211,8 +210,8 @@ def test_cancel_is_remembered_if_the_server_stops_first(client, stages, monkeypa
     [job_id] = held(client, stages)
     client.post(f"/admin/jobs/{job_id}/cancel")
     main._runner.save_job = lambda job: None
-    again = restart(monkeypatch)
-    assert again.get(f"/jobs/{job_id}").json()["status"] == "failed"
+    restart(monkeypatch)
+    assert client.get(f"/jobs/{job_id}").json()["status"] == "failed"
 
 
 def test_retries_do_not_count_as_restarts(client, stages, monkeypatch):
@@ -227,8 +226,8 @@ def test_retries_do_not_count_as_restarts(client, stages, monkeypatch):
     time.sleep(0.2)
     state = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps({**state, "status": "rendering"}), encoding="utf-8")
-    again = restart(monkeypatch)
-    assert wait_done(again, job_id)["status"] == "done"
+    restart(monkeypatch)
+    assert wait_done(client, job_id)["status"] == "done"
 
 
 def test_jobs_saved_before_this_existed_still_load(client, monkeypatch):
@@ -327,7 +326,7 @@ def test_streams_end_when_the_server_stops(client, stages, monkeypatch):
 # -- the database --------------------------------------------------------------------------
 
 
-def test_public_part_works_without_the_database(anyone, monkeypatch):
+def test_without_the_database(anyone, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:secret@127.0.0.1:1/none")
     start = time.monotonic()
     for _ in range(3):
@@ -335,7 +334,12 @@ def test_public_part_works_without_the_database(anyone, monkeypatch):
         fails(res, 503, "not_ready")
         assert "secret" not in res.text
     assert time.monotonic() - start < 10  # it does not wait for the database every time
-    assert wait_done(anyone, upload(anyone).json()["id"])["status"] == "done"
+    anyone.cookies.set("offbeat_session", "x")
+    fails(upload(anyone), 503, "not_ready")
+    assert anyone.get("/health").status_code == 200
+    audio = ("a.mp3", io.BytesIO(b"ID3"))
+    old = main.runner().create(audio, [("a.jpg", io.BytesIO(b"x"))])  # has no owner
+    assert wait_done(anyone, old.id)["status"] == "done"
 
 
 def test_database_that_goes_away_and_comes_back(client, monkeypatch):
@@ -369,8 +373,10 @@ def user(client):
 def test_jobs_belong_to_who_sent_them(client, user, monkeypatch):
     mine = upload(user).json()["id"]
     assert len(wait_done(user, mine)["clips"]) == 10
-    anonymous = upload(TestClient(main.app)).json()["id"]
-    wait_done(user, anonymous)
+    old = upload(client).json()["id"]  # like one from before accounts were needed
+    wait_done(client, old)
+    main._runner.jobs[old].owner = None
+    main._runner.save_job(main._runner.jobs[old])
     match_id = user.post("/brand/matches", data=BRIEF).json()["match_id"]
     main._matches.pool.shutdown()  # it fails without a catalogue, but it is still mine
 
@@ -383,7 +389,7 @@ def test_jobs_belong_to_who_sent_them(client, user, monkeypatch):
         for path in ("jobs", "matches"):
             assert client.get(f"/account/{path}").json()["items"] == []
         owners = {j["id"]: j["owner"] for j in client.get("/admin/jobs").json()["items"]}
-        assert owners == {mine: user.me, match_id: user.me, anonymous: None}
+        assert owners == {mine: user.me, match_id: user.me, old: None}
         assert check(client.get(f"/admin/jobs/{mine}"), "job_detail")["owner"] == user.me
         people = check(client.get("/admin/users"), "users")["users"]
         assert [u["job_count"] for u in people] == [0, 2]
@@ -395,23 +401,6 @@ def test_jobs_belong_to_who_sent_them(client, user, monkeypatch):
     same_everywhere()
     assert client.delete(f"/admin/jobs/{mine}").status_code == 204
     assert user.get("/account/jobs").json()["items"] == []
-
-
-def test_a_login_that_ended_still_sends_jobs(user, client):
-    user.post("/auth/logout")
-    user.cookies.set("offbeat_session", "not a session")
-    job_id = upload(user).json()["id"]
-    assert len(wait_done(user, job_id)["clips"]) == 10
-    assert client.get(f"/admin/jobs/{job_id}").json()["owner"] is None
-
-
-def test_jobs_work_while_the_database_is_down(user, monkeypatch):
-    def down():
-        raise accounts.no_database()
-
-    monkeypatch.setattr(main, "admin_accounts", down)
-    fails(user.get("/account"), 503, "not_ready")
-    assert len(wait_done(user, upload(user).json()["id"])["clips"]) == 10
 
 
 def test_a_user_gets_nothing_from_the_dashboard(user):

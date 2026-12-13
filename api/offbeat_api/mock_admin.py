@@ -178,6 +178,24 @@ class MockJobs:
         with self.lock:
             self.sent.append((user["id"], job, iso(accounts.now())))
 
+    def active(self, user_id: str) -> int:
+        """Only what was sent from the pages: the made-up ones never stop running."""
+        with self.lock:
+            mine = [job for owner, job, _ in self.sent if owner == user_id]
+        states = [
+            mock.job_status(j) if isinstance(j, mock.MockJob) else mock_brand.match_status(j)
+            for j in mine
+        ]
+        return sum(state["status"] not in ENDED for state in states)
+
+    def owner(self, job_id: str) -> dict | None:
+        """The {id} of the account that has a job or a match."""
+        with self.lock:
+            for user_id, job, _ in self.sent:
+                if job.id == job_id:
+                    return {"id": user_id}
+            return next((j["owner"] for j in self.jobs if j["id"] == job_id), None)
+
     def job_counts(self) -> dict[str, int]:
         with self.lock:
             owners = [j["owner"]["id"] for j in self.jobs if j["owner"]]

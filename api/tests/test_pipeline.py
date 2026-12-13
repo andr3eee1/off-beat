@@ -14,8 +14,8 @@ import zipfile
 
 import jsonschema
 import pytest
-from fastapi.testclient import TestClient
-from offbeat_api import main, mock, pipeline
+from offbeat_api import brand, main, mock, pipeline
+from people import admin_client
 
 SCHEMA = json.loads(
     (mock.REPO_ROOT / "contracts" / "job_status.schema.json").read_text(encoding="utf-8")
@@ -58,7 +58,7 @@ def fake_render(analysis, audio, media, out_dir, tick, tags, poster=None, subtit
 def make_client(monkeypatch, tmp_path):
     monkeypatch.delenv("OFFBEAT_PIPELINE", raising=False)
     monkeypatch.setattr(main, "_runner", pipeline.Pipeline(root=tmp_path / "storage"))
-    return TestClient(main.app)
+    return admin_client(monkeypatch, brand.Matches(tmp_path / "storage"))
 
 
 @pytest.fixture

@@ -19,7 +19,7 @@ def stream_media(request: Request, path: Path, media_type: str = "video/mp4") ->
         path,
         media_type=media_type,
         stat_result=path.stat(),
-        headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"},
+        headers={"Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff"},
     )
     etag = res.headers["etag"]
     wanted = [t.strip() for t in request.headers.get("if-none-match", "").split(",")]

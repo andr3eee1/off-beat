@@ -185,7 +185,7 @@
           "minimum": 0
         },
         "owner": {
-          "description": "Who sent it. Null without a login.",
+          "description": "Who sent it. Null for a job from before accounts were needed.",
           "anyOf": [
             {
               "type": "object",

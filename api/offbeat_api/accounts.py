@@ -361,7 +361,7 @@ class Accounts:
         db.execute(users.update().where(users.c.id == user_id).values(last_login_at=now()))
         return token
 
-    def session_user(self, token: str | None) -> tuple[dict, bool]:
+    def session_user(self, token: str | None, renew: bool = True) -> tuple[dict, bool]:
         """Who a session belongs to, and whether it was renewed just now."""
         with self.tx() as db:
             mine = sessions.c.token_sha256 == sha256(token or "")
@@ -373,7 +373,7 @@ class Accounts:
                 raise disabled()
             if session.ended:
                 raise AdminError(401, "no_session", "Log in to continue.")
-            renew = session.expires_at < now() + WEEK - RENEW_AFTER
+            renew = renew and session.expires_at < now() + WEEK - RENEW_AFTER
             if renew:
                 db.execute(sessions.update().where(mine).values(expires_at=now() + WEEK))
             return user_json(user), renew

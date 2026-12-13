@@ -17,7 +17,7 @@ from pathlib import Path
 from . import joblog, joboutput
 from .accounts import AdminError, iso
 from .brand import Match, Matches
-from .jobstore import JobStore, Tracked, WrongState, feed
+from .jobstore import ENDED, JobStore, Tracked, WrongState, feed
 from .pipeline import REPO_ROOT, Job, Pipeline
 
 STAGES = {"analysis": "analyzing", "render": "rendering", "copy": "generating_copy"}
@@ -104,6 +104,17 @@ class AdminJobs:
             with store.lock:
                 found += [(store, job) for job in store.records().values()]
         return found
+
+    def active(self, user_id: str) -> int:
+        """How many jobs of a user wait or run. One that a restart interrupted does neither
+        until someone opens it."""
+        return sum(
+            job.owner is not None
+            and job.owner["id"] == user_id
+            and job.status not in ENDED
+            and not job.interrupted
+            for _, job in self.jobs()
+        )
 
     def all(self) -> list[dict]:
         return [describe(store, job) for store, job in self.jobs()]

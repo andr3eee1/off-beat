@@ -4,6 +4,7 @@ import json
 
 import pytest
 from offbeat_api import main, mock, pipeline
+from people import mock_client
 from test_pipeline import fake_analyze, fake_render, make_client, wait_done
 
 FILES = [
@@ -46,6 +47,8 @@ def test_other_values_are_422(asked, monkeypatch, tmp_path, mode):
     client = make_client(monkeypatch, tmp_path)
     monkeypatch.setenv("OFFBEAT_PIPELINE", mode)
     monkeypatch.setattr(main, "store", mock.MockStore())
+    if mode == "mock":
+        client = mock_client()
     assert client.post("/jobs", files=FILES, data={"subtitles": "maybe"}).status_code == 422
     assert client.post("/jobs", files=FILES, data={"subtitles": "false"}).status_code == 202
     main._runner.pool.shutdown()  # so the job does not run into the next test

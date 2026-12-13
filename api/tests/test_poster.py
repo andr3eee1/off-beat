@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 import pytest
 from offbeat_api import main, mock, pipeline
+from people import mock_client
 from test_pipeline import fake_analyze, fake_render, make_client, upload, wait_done
 
 AUDIO = ("audio", ("a.mp3", b"ID3", "audio/mpeg"))
@@ -65,28 +66,31 @@ def test_poster_types(rendered, monkeypatch, tmp_path, ext):
 def test_bad_poster_is_422(monkeypatch, tmp_path, name, data, mode):
     client = make_client(monkeypatch, tmp_path)
     monkeypatch.setenv("OFFBEAT_PIPELINE", mode)
+    if mode == "mock":
+        client = mock_client()
     res = upload(client, files(name, data))
     assert res.status_code == 422
     assert "poster" in res.json()["detail"]
 
 
-def test_mock_accepts_a_poster(monkeypatch, tmp_path):
-    client = make_client(monkeypatch, tmp_path)
+def test_mock_accepts_a_poster(monkeypatch):
     monkeypatch.setenv("OFFBEAT_PIPELINE", "mock")
     monkeypatch.setattr(main, "store", mock.MockStore())
-    assert upload(client, files()).status_code == 202
+    assert upload(mock_client(), files()).status_code == 202
 
 
 def test_poster_survives_a_restart(rendered, monkeypatch, tmp_path):
     client = make_client(monkeypatch, tmp_path)
     job_id = upload(client, files()).json()["id"]
     wait_done(client, job_id)
+    main._runner.pool.shutdown()  # so its state is saved
     path = tmp_path / "storage" / "jobs" / job_id / "job.json"
     state = json.loads(path.read_text(encoding="utf-8"))
     assert state["poster"] == "input/poster.png"
 
     path.write_text(json.dumps({**state, "status": "rendering", "clips": [], "files": {}}))
     wait_done(make_client(monkeypatch, tmp_path), job_id)
+    main._runner.pool.shutdown()
     assert rendered[1]["poster"] == rendered[0]["poster"]
 
     del state["poster"]  # a job from before posters

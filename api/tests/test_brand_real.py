@@ -8,9 +8,9 @@ from pathlib import Path
 
 import jsonschema
 import pytest
-from fastapi.testclient import TestClient
 from offbeat_api import brand, main, mock
 from offbeat_api import catalogue as catalogues
+from people import admin_client
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "catalogue.example.json"
 SCHEMA = json.loads(
@@ -69,7 +69,7 @@ def storage(monkeypatch, tmp_path):
 
 def start_server(monkeypatch):
     monkeypatch.setattr(main, "_matches", None)
-    return TestClient(main.app)
+    return admin_client(monkeypatch)
 
 
 @pytest.fixture
