@@ -197,3 +197,55 @@ def test_a_fast_photo_dump_with_few_photos_never_shows_one_twice_in_a_row():
     paths = [s.path for s in shots]
     assert set(paths) == set(photos)
     assert all(a != b for a, b in zip(paths, paths[1:], strict=False))
+
+
+def test_key_moments_of_a_synced_take_are_in_its_hook_choruses_and_drops():
+    from offbeat_render.shots import KEY_MIN, key_moments
+
+    # the take holds the song from 40 s; the chorus is 60-70 s, a drop at 85 s
+    band = Take(
+        ARTIST,
+        length=60.0,
+        aspect=16 / 9,
+        views=[View("singer", Path("singer.mp4")), View("bass", Path("bass.mp4"))],
+        sync=40.0,
+        cuts=[22.0, 26.0, 46.0],
+        stills=[(50.0, 60.0)],
+    )
+    song = Song(hot=[(60.0, 70.0), (85.0, 89.0)])
+    shots = key_moments(band, song, 8)
+    assert len(shots) >= 3
+    for s in shots:
+        t = s.offset
+        assert 20.0 <= t <= 30.0 or 45.0 <= t <= 49.0  # take time of the hot parts
+        assert all(abs(t - c) >= KEY_MIN / 2 for c in band.cuts)  # mid-scene
+        assert not band.shows_still(t, t + 0.1)
+    # artist and whole frame in turn
+    assert shots[0].path == Path("singer.mp4") and shots[0].face
+    assert shots[1].path == ARTIST and shots[1].layout == FIT
+
+
+def test_key_moments_of_an_unsynced_take_spread_over_its_scenes():
+    from offbeat_render.shots import key_moments
+
+    t = take(ARTIST, length=100.0, cuts=[float(c) for c in range(10, 100, 10)])
+    shots = key_moments(t, Song(hot=[(0.0, 5.0)]), 4)
+    offsets = [s.offset for s in shots]
+    assert offsets == sorted(offsets) and offsets[0] < 20 and offsets[-1] > 80
+    assert all(abs(o % 10 - 5) < 1e-6 for o in offsets)  # the middle of each scene
+
+
+def test_photo_dump_mixes_photos_and_key_moment_stills():
+    key = [Path("key000.jpg"), Path("key001.jpg"), Path("key002.jpg")]
+    reqs = [ClipRequest("d", "photo_dump", [15] * 12, 0.0), ClipRequest("b", "base", SEG, 0.0)]
+    got = pick_shots(reqs, [PHOTO], [take(ARTIST)], Song(), key_stills=key)
+    dump = {s.path for s in got["d"]}
+    assert dump == {PHOTO, *key}
+    # other templates close on an uploaded photo, never a key still
+    assert got["b"][-1].path == PHOTO and not dump - {PHOTO} & {s.path for s in got["b"]}
+
+
+def test_without_videos_there_are_no_key_shots():
+    from offbeat_render.shots import key_shots
+
+    assert key_shots([], Song(hot=[(0.0, 10.0)])) == []
