@@ -64,3 +64,43 @@ def test_others_and_split_media():
     media = [Path("me.jpg"), Path("crowd.mp4"), Path("x.mp4")]
     assert footage.others(media, tags) == {Path("crowd.mp4")}
     assert footage.split_media(media) == ([Path("me.jpg")], [Path("crowd.mp4"), Path("x.mp4")])
+
+
+def test_still_cards_need_a_long_unchanged_picture():
+    moving = [(i / 25, 1.0) for i in range(250)]
+    card = [(10 + i / 25, 0.0) for i in range(100)]  # 4 s of one picture
+    blip = [(14.0, 0.5)]  # a keyframe inside the card is not a cut in it
+    card2 = [(14.04 + i / 25, 0.0) for i in range(50)]
+    assert footage.still_cards(moving + card + blip + card2) == [(9.96, 16.04)]
+    calm = [(i / 25, 0.0 if i % 25 else 1.0) for i in range(250)]  # still for under 1 s at a time
+    assert footage.still_cards(calm) == []
+    # a video that is still from start to end is all there is to show
+    assert footage.still_cards([(i / 25, 0.0) for i in range(250)]) == []
+
+
+def test_take_live_ranges_leave_out_still_cards():
+    t = Take(Path("a.mp4"), length=30.0, cuts=[10.0], stills=[(24.0, 30.0)])
+    assert t.live(t.scenes()) == [(0.0, 10.0), (10.0, 24.0)]
+    assert t.shows_still(20.0, 25.0) and not t.shows_still(20.0, 24.0)
+
+
+@needs_ffmpeg
+def test_an_end_screen_is_found_as_a_still_card(tmp_path):
+    a, b, out = tmp_path / "a.mp4", tmp_path / "b.mp4", tmp_path / "ab.mp4"
+    ff("-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=9", str(a))
+    ff("-f", "lavfi", "-i", "color=c=red:s=320x240:r=25:d=4", str(b))
+    ff(
+        "-i",
+        str(a),
+        "-i",
+        str(b),
+        "-filter_complex",
+        "[0:v][1:v]concat=n=2:v=1[v]",
+        "-map",
+        "[v]",
+        str(out),
+    )
+    (take,) = footage.load([out], None)
+    ((start, end),) = take.stills
+    assert abs(start - 9.0) < 0.1 and abs(end - 13.0) < 0.1
+    assert take.live([(0.0, take.length)]) == [(0.0, start)]
