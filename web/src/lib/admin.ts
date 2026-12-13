@@ -151,6 +151,12 @@ export async function adminFetch<T>(path: string, init: RequestInit & { json?: u
     const message =
       (body && typeof body.error === "string" && body.error) ||
       (res.status >= 500 ? "The server ran into a problem. Try again." : `Request failed (${res.status}).`);
+    // The session ran out while a page was open: back to the login page,
+    // which brings the admin back here after.
+    if (body?.code === "no_session" && !path.startsWith("/auth/") && typeof window !== "undefined") {
+      const here = `${window.location.pathname}${window.location.search}`;
+      window.location.assign(`/admin/login?next=${encodeURIComponent(here)}`);
+    }
     throw new AdminError(message, res.status, body?.code ?? null, retry);
   }
   return body as T;

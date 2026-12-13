@@ -15,6 +15,15 @@ export default function UsersView() {
   const [busy, setBusy] = useState<string | null>(null);
   const [toDisable, setToDisable] = useState<AdminUser | null>(null);
   const [toRevoke, setToRevoke] = useState<Invite | null>(null);
+  // What the dialogs name, kept while they close so the text doesn't blank out.
+  const [lastUser, setLastUser] = useState<AdminUser | null>(null);
+  const [lastInvite, setLastInvite] = useState<Invite | null>(null);
+  useEffect(() => {
+    if (toDisable) setLastUser(toDisable);
+  }, [toDisable]);
+  useEffect(() => {
+    if (toRevoke) setLastInvite(toRevoke);
+  }, [toRevoke]);
   const [email, setEmail] = useState("");
   const [made, setMade] = useState<Invite | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
@@ -206,7 +215,7 @@ export default function UsersView() {
       <Confirm
         open={toDisable !== null}
         title="Disable this admin?"
-        body={`${toDisable?.name} (${toDisable?.email}) is logged out and can't log in until someone enables the account again.`}
+        body={`${lastUser?.name ?? ""} (${lastUser?.email ?? ""}) is logged out and can't log in until someone enables the account again.`}
         action="Disable"
         danger
         busy={busy === toDisable?.id}
@@ -216,7 +225,7 @@ export default function UsersView() {
       <Confirm
         open={toRevoke !== null}
         title="Revoke this invite?"
-        body={`${toRevoke?.code} stops working${toRevoke?.email ? ` for ${toRevoke.email}` : ""}.`}
+        body={`${lastInvite?.code ?? ""} stops working${lastInvite?.email ? ` for ${lastInvite.email}` : ""}.`}
         action="Revoke"
         danger
         busy={busy === toRevoke?.code}
