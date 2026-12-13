@@ -189,4 +189,7 @@ def render_batch(
         "workers": workers,
         "threads_per_clip": max(1, (os.cpu_count() or 1) // workers),
         "render_sec": round(time.perf_counter() - t0, 2),
+        # whether the clips end on a poster: a job without one ends on a photo
+        "poster": str(poster) if poster else None,
+        "ending_on_poster": sum("poster_start" in c for c in clips),
     }

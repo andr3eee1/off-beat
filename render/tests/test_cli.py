@@ -87,3 +87,23 @@ def test_with_a_poster_every_clip_ends_on_it(assets, tmp_path, capsys, monkeypat
 
         assert _magenta(path, first + 1) and _magenta(path, last)  # nothing drawn over it
         assert not _magenta(path, first - 2) and not _magenta(path, 0)
+
+
+@needs_ffmpeg
+def test_a_real_job_with_member_views_and_photos_ends_on_the_poster(
+    assets, tmp_path, capsys, monkeypatch
+):
+    # what the API sends: whole videos with member views in the tags, photos, the poster
+    monkeypatch.setenv("OFFBEAT_SYNC", "0")
+    poster = tmp_path / "poster.png"
+    ff("-f", "lavfi", "-i", "color=c=magenta:s=1000x1400", "-frames:v", "1", str(poster))
+    argv = [str(assets / f) for f in ("analysis.json", "track.wav", "photo.png", "wide.mp4")]
+    argv += ["--media-tags", str(assets / "tags.json"), "--poster", str(poster)]
+    assert main([*argv, "-o", str(tmp_path / "out"), "--batch"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["poster"] == str(poster)
+    assert result["ending_on_poster"] == result["rendered"] >= 10
+    for clip in result["clips"]:
+        path = Path(clip["path"])
+        last = probe(path)["frames"] - 1
+        assert _magenta(path, last) and _magenta(path, last - 30)
