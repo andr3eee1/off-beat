@@ -243,9 +243,10 @@ def test_queue_can_be_emptied(client):
     assert queue["running"] == queue["queued"] == []
 
 
-def test_invites(client):
+def test_invites(client, later):
     invite = check(client.post("/admin/invites", json={"email": "X@y.test"}), "invite", 201)
     assert invite["email"] == "x@y.test"
+    later(1)  # the list is newest first
     check(client.post("/admin/invites"), "invite", 201)
     fails(client.post("/admin/invites", json={"email": "x"}), 422, "invalid_input")
     codes = [i["code"] for i in check(client.get("/admin/invites"), "invites")["invites"]]
