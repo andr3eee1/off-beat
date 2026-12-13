@@ -1135,6 +1135,16 @@ body::after {
   list-style: none;
 }
 
+/* The frame and the sound button over it move together on hover. */
+.clip-stage {
+  position: relative;
+  transition: transform 0.2s var(--ease);
+}
+
+.clip-stage:has(.clip-frame:not(:disabled):hover) {
+  transform: translateY(-3px);
+}
+
 .clip-frame {
   position: relative;
   display: block;
@@ -1150,11 +1160,6 @@ body::after {
   font: inherit;
   cursor: pointer;
   outline-offset: 4px;
-  transition: transform 0.2s var(--ease);
-}
-
-.clip-frame:hover {
-  transform: translateY(-3px);
 }
 
 .clip-frame:disabled {
@@ -1246,13 +1251,58 @@ body::after {
   font-variant-numeric: tabular-nums;
 }
 
+/* A real button over the frame: sound for this clip, in the grid. */
 .clip-sound {
   bottom: 10px;
   left: 10px;
-  color: rgba(244, 244, 247, 0.8);
+  min-height: 32px;
+  padding: 4px 12px 4px 10px;
+  border: 0;
+  color: rgba(244, 244, 247, 0.85);
+  font-family: inherit;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
-.clip-tile-sound .clip-sound {
+.clip-sound:hover {
+  background: rgba(15, 15, 19, 0.9);
+  color: #f4f4f7;
+}
+
+.clip-sound:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.clip-expand {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: rgba(15, 15, 19, 0.72);
+  border-radius: 50%;
+  color: #f4f4f7;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  backdrop-filter: blur(6px);
+}
+
+.clip-frame:hover .clip-expand,
+.clip-frame:focus-visible .clip-expand {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .clip-expand {
+    opacity: 1;
+  }
+}
+
+.clip-tile-sound .clip-sound,
+.clip-tile-sound .clip-sound:hover {
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -3180,4 +3230,235 @@ table.jobs {
   .bar i {
     transition: none;
   }
+}
+
+/* ---------- One clip big (results) ---------- */
+
+html.viewer-open {
+  overflow: hidden;
+}
+
+.viewer {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: #f4f4f7;
+}
+
+/* Nearly solid and blurred: on a projector nothing behind competes with the
+   clip, and the caption under it stays readable. */
+.viewer::backdrop {
+  background: rgba(8, 8, 11, 0.97);
+  backdrop-filter: blur(12px);
+}
+
+.viewer[open] {
+  animation: viewer-in 0.22s var(--ease);
+}
+
+@keyframes viewer-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.viewer-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2vw, 28px);
+  width: 100%;
+  height: 100%;
+  padding: 5vh 16px;
+}
+
+/* The video sits dead centre; its caption hangs off its right side. */
+.viewer-body {
+  position: relative;
+  max-height: 100%;
+}
+
+.viewer-video {
+  display: block;
+  height: 90vh;
+  max-height: 90dvh;
+  aspect-ratio: 9 / 16;
+  max-width: calc(100vw - 32px);
+  background: #000;
+  border-radius: 18px;
+  object-fit: contain;
+}
+
+.viewer-side {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  /* Room between the video (90vh at 9:16 = 50.6vh wide) and the arrow. */
+  width: min(300px, calc(50vw - 25.3vh - 120px));
+  transform: translateY(-50%);
+}
+
+.viewer-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.viewer-title span,
+.viewer-keys {
+  color: rgba(244, 244, 247, 0.65);
+  font-family: var(--body);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.viewer-keys {
+  margin: 0;
+}
+
+/* ClipCopy was made for the page's own colours: on the dark backdrop it
+   keeps light text. */
+.viewer .clip-caption {
+  color: #f4f4f7;
+}
+
+.viewer .clip-tags {
+  color: #b9adff;
+}
+
+.viewer .copy-btn {
+  background: rgba(244, 244, 247, 0.1);
+  color: #f4f4f7;
+  border-color: rgba(244, 244, 247, 0.25);
+}
+
+.viewer-close,
+.viewer-step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  background: rgba(244, 244, 247, 0.1);
+  border: 1px solid rgba(244, 244, 247, 0.2);
+  border-radius: 50%;
+  color: #f4f4f7;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.viewer-close:hover,
+.viewer-step:hover {
+  background: rgba(244, 244, 247, 0.22);
+}
+
+.viewer-close:focus-visible,
+.viewer-step:focus-visible {
+  outline: 3px solid #b9adff;
+  outline-offset: 2px;
+}
+
+.viewer-close {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
+}
+
+.viewer-step {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.viewer-prev {
+  left: 16px;
+}
+
+.viewer-next {
+  right: 16px;
+}
+
+/* Narrow or squarish screens: the clip on top, its caption below, the arrows
+   at the top next to Close. */
+@media (max-width: 900px), (max-aspect-ratio: 4/3) {
+  .viewer-stage {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    padding: 80px 16px 24px;
+    overflow-y: auto;
+  }
+
+  .viewer-body {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    width: 100%;
+    max-height: none;
+  }
+
+  .viewer-video {
+    width: auto;
+    height: auto;
+    max-height: 72dvh;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+
+  .viewer-side {
+    position: static;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    transform: none;
+  }
+
+  .viewer-keys {
+    display: none;
+  }
+
+  .viewer-step {
+    top: 16px;
+    transform: none;
+  }
+
+  .viewer-next {
+    right: auto;
+    left: 80px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewer[open] {
+    animation: none;
+  }
+
+  .clip-stage {
+    transition: none;
+  }
+}
+
+.viewer .clip-caption {
+  display: block;
+  font-size: 1.05rem;
+  -webkit-line-clamp: unset;
+}
+
+.viewer .clip-tags {
+  font-size: 0.95rem;
+  white-space: normal;
 }
