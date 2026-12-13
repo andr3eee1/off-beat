@@ -40,7 +40,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .vibe import VibeError, unit
+from .vibe import Head, VibeError, unit
 
 TOP = 10
 RANDOM_ORDERS = 5
@@ -59,8 +59,9 @@ class Songs:
     paths: list[str] | None = None
 
 
-def load(path: Path, split: str = "test") -> Songs:
-    """The songs of one split that have tags, or of every split with "all"."""
+def load(path: Path, split: str = "test", head: Head | None = None) -> Songs:
+    """The songs of one split that have tags, or of every split with "all". A `head` goes over
+    every window first, like in vibe.py."""
     try:
         with np.load(path, allow_pickle=False) as data:
             rows = {name: data[name] for name in data.files}
@@ -80,6 +81,8 @@ def load(path: Path, split: str = "test") -> Songs:
     if not keep.any():
         raise VibeError(f"{path} has no songs with tags in the split {split!r}")
     rows = {name: r[keep] for name, r in rows.items() if r.ndim}
+    if head is not None:
+        rows["vectors"] = head(rows["vectors"])
     ids, first, song = np.unique(rows["ids"], return_index=True, return_inverse=True)
     sums = np.zeros((len(ids), rows["vectors"].shape[1]))
     np.add.at(sums, song, unit(rows["vectors"].astype(float)))

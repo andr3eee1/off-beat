@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .vibe import ClapEmbedder, Embedder, VibeError, load_audio, model_name, split_windows, unit
+from .vibe import ClapEmbedder, Embedder, VibeError, clap_name, load_audio, split_windows, unit
 
 SPLITS = ("train", "validation", "test")
 SUMS = "autotagging_moodtheme_audio-low_sha256_tracks.txt"
@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None, make_embedder=ClapEmbedder) -> int:
     parser.add_argument("folder", type=Path)
     args = parser.parse_args(argv)
     try:
-        result = build(args.folder, make_embedder(model_name()))
+        result = build(args.folder, make_embedder(clap_name()))
     except (VibeError, tarfile.TarError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
