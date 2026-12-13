@@ -154,3 +154,26 @@ def test_still_cards_are_never_shown():
                 shots = pick_shots(clip(start=start, seg=seg), [], [t], Song())["c"]
                 for s, frames in zip(shots, seg, strict=True):
                     assert s.offset + frames / 30 <= 18.0 + 1e-6, (kw, start, seg, s.offset)
+
+
+def test_a_synced_moment_never_opens_or_closes_on_a_sliver_of_another_camera():
+    # the video holds the song from 40 s; its camera cuts 0.3 s into segment 2
+    # and 0.5 s before the end of segment 3 (song time 52.3 and 55.5)
+    cut = take(MV, sync=40.0, cuts=[12.3, 15.5])
+    shots = pick_shots(clip(), [], [cut, take(OTHER, other=True)], Song())["c"]
+    in_sync = [
+        s.take == MV and s.offset == round(50.0 + 2 * k - 40.0, 3) for k, s in enumerate(shots)
+    ]
+    assert in_sync[0] and not in_sync[1] and not in_sync[2]
+    # a camera cut in the middle of a segment is the video's own edit and stays
+    mid = take(MV, sync=40.0, cuts=[11.0])
+    shots = pick_shots(clip(), [], [mid], Song())["c"]
+    assert shots[0].offset == 10.0
+
+
+def test_a_close_up_is_never_followed_by_the_same_member_wide():
+    solo = Take(ARTIST, length=60.0, aspect=16 / 9, views=[View("singer", Path("singer.mp4"))])
+    shots = pick_shots(clip(start=None, seg=[60] * 8), [], [solo], Song(vocals=[(0.0, 100.0)]))
+    for a, b in zip(shots["c"], shots["c"][1:], strict=False):
+        back_out = a.zoom > 1.0 and b.path == a.path and b.zoom == 1.0 and b.layout == FILL
+        assert not back_out, shots["c"]

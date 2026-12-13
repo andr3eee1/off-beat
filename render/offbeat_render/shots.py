@@ -7,6 +7,9 @@ Two questions per segment, in this order:
   plays exactly that moment, so the singer's lips match the vocals. When it
   would show twice in a row, other allowed footage takes the segment in
   between, so the cut shows.
+- A synced video whose own moment would open or close the segment on a
+  sliver of another camera (a camera cut within `SLIVER` of either end) does
+  not play it: that reads as a zoom in and straight back out.
 - While someone sings, the artist is never shown out of sync: only photos,
   videos of someone else, or synced videos at their own moment.
 - Otherwise each segment takes the upload used least so far across the whole
@@ -22,6 +25,9 @@ Two questions per segment, in this order:
   drop and hook parts, so a calm verse never shows over a drop. Long takes
   lend footage scene by scene, the scene used least first, never the scene the
   last segment showed.
+- A close-up is never followed by the same member, not zoomed, in the same
+  scene: that reads as a zoom in and straight back out. The whole frame
+  follows instead.
 - Still cards (a YouTube end screen, a title card; see footage.py) are never
   shown, not even at a synced video's own moment.
 
@@ -52,6 +58,7 @@ from offbeat_render.timeline import FPS, is_image
 
 PHOTOS_FIRST = {"photo_dump"}
 STILLS = {"photo_dump"}  # never moving video: a video shot becomes a still (see `stills`)
+SLIVER = 1.0  # seconds of another camera at a segment's edge that read as a glitch
 FIT_SLACK = 0.05  # seconds a synced video may fall short at the end of a segment
 PERSON = "person"  # a member other than the last shot showed
 PERSON_RUN = 3  # member shots in a row before one of the whole band
@@ -103,8 +110,20 @@ def fits(take: Take, a: float, b: float) -> bool:
     """`take` holds the song from `a` to `b` at its own moment."""
     if take.sync is None or take.length is None:
         return False
-    inside = a - take.sync >= 0 and b - take.sync <= take.length + FIT_SLACK
-    return inside and not take.shows_still(a - take.sync, b - take.sync)
+    t0, t1 = a - take.sync, b - take.sync
+    inside = t0 >= 0 and t1 <= take.length + FIT_SLACK
+    return inside and not take.shows_still(t0, t1) and not sliver(take, t0, t1)
+
+
+def sliver(take: Take, t0: float, t1: float) -> bool:
+    """A camera cut of the take lands within `SLIVER` seconds of either end of `t0`..`t1`.
+
+    The segment would open or close on a moment of another camera, which looks
+    like a glitch: a zoom in and straight back out. A cut in the middle is the
+    video's own edit and stays.
+    """
+    edge = min(SLIVER, (t1 - t0) / 2)
+    return any(t0 + 1e-3 < c < t0 + edge or t1 - edge < c < t1 - 1e-3 for c in take.cuts)
 
 
 def hot_parts(take: Take, song: Song) -> list[tuple[float, float]] | None:
@@ -231,6 +250,16 @@ def reframe(shot: Shot, take: Take, seconds: float, sung: bool = False) -> Shot:
     if shot.zoom <= 1.0:
         return replace(shot, zoom=CLOSE_UP)
     return Shot(take.path, shot.offset, FIT) if take.wide else replace(shot, zoom=1.0)
+
+
+def backs_out(prior: Shot, shot: Shot, take: Take) -> bool:
+    """`shot` shows the member of the close-up `prior` again, not zoomed, in one scene."""
+    if not (prior.zoom > 1.0 and prior.face and shot.face and shot.zoom <= 1.0):
+        return False
+    if shot.layout != FILL or shot.path != prior.path:
+        return False
+    lo, hi = sorted((prior.offset, shot.offset))
+    return take.steady(lo, hi)
 
 
 def on_member(shot: Shot) -> bool:
@@ -360,6 +389,10 @@ def pick_shots(
                 lo, hi = sorted((prior.offset, offset + seconds))
                 if take.steady(lo, hi):
                     shot = reframe(shot, take, seconds, sung)
+            if prior is not None and backs_out(prior, shot, take):
+                # a close-up then the same member wide reads as a zoom in and back
+                # out: the whole frame instead, at the same moment
+                shot = Shot(take.path, shot.offset, FIT if take.wide else FILL)
             shots.append(shot)
         picked[clip.name] = shots
     return picked
