@@ -124,7 +124,7 @@ def test_job_renders_only_the_good_photos(tmp_path, monkeypatch):
 
     seen = []
 
-    def render(analysis, audio, media, out_dir, tick, tags, poster):
+    def render(analysis, audio, media, out_dir, tick, tags, poster, subtitles):
         seen.extend(m.name for m in media)
         return fake_render(analysis, audio, media, out_dir, tick, tags)
 
