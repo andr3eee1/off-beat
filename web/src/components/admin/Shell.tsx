@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { AdminError, adminFetch, errorText, type AdminUser } from "@/lib/admin";
+import { useEffect, type ReactNode } from "react";
+import type { AdminUser } from "@/lib/admin";
+import AccountMenu from "../account/AccountMenu";
+import { useAccount } from "../account/AccountProvider";
+import SiteHeader from "../SiteHeader";
 import ThemeToggle from "../ThemeToggle";
 import { Failed, Loading } from "./ui";
 
-const Me = createContext<AdminUser | null>(null);
-export const useMe = () => useContext(Me);
+export const useMe = (): AdminUser | null => useAccount().user;
 
 const NAV = [
   { href: "/admin", label: "Live queue" },
@@ -18,63 +20,60 @@ const NAV = [
   { href: "/admin/audit", label: "Audit log" },
 ];
 
-// The logged-in admin area: checks the session first (no session goes to the
-// login page and comes back here after), then the header, nav and the page.
+// The admin dashboard, inside an admin's account. Logged out goes to the one
+// login page and comes back here after; a logged-in `user` sees "no access".
 export default function Shell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const path = usePathname();
-  const [me, setMe] = useState<AdminUser | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState(false);
-
-  const check = useCallback(async () => {
-    setProblem(null);
-    try {
-      const { user } = await adminFetch<{ user: AdminUser }>("/auth/me");
-      setMe(user);
-    } catch (err) {
-      if (err instanceof AdminError && err.code === "no_session") {
-        const here = `${window.location.pathname}${window.location.search}`;
-        router.replace(`/admin/login?next=${encodeURIComponent(here)}`);
-        return;
-      }
-      setProblem(errorText(err));
-    }
-  }, [router]);
+  const { user, ready, problem, refresh } = useAccount();
 
   useEffect(() => {
-    void check();
-  }, [check]);
-
-  async function logout() {
-    setLeaving(true);
-    try {
-      await adminFetch("/auth/logout", { method: "POST" });
-    } catch {
-      // the session is gone either way once we leave
+    if (ready && !user && !problem) {
+      const here = `${window.location.pathname}${window.location.search}`;
+      router.replace(`/login?next=${encodeURIComponent(here)}`);
     }
-    router.replace("/admin/login");
-  }
+  }, [ready, user, problem, router]);
 
-  if (problem) {
+  if (ready && problem && !user) {
     return (
       <main className="admin admin-center">
-        <Failed message={problem} onRetry={check} />
+        <Failed message={problem} onRetry={() => void refresh()} />
       </main>
     );
   }
-  if (!me) {
+  if (!ready || !user) {
     return (
       <main className="admin admin-center">
         <Loading what="your session" />
       </main>
     );
   }
+  if (user.role !== "admin") {
+    return (
+      <>
+      <SiteHeader page="account" />
+      <main className="admin admin-center no-access-page">
+        <div className="no-access">
+          <h1>No access</h1>
+          <p>The admin dashboard is for admins. You&rsquo;re logged in as {user.email}, a regular account.</p>
+          <div className="no-access-actions">
+            <Link href="/account" className="btn btn-primary">
+              Go to my account
+            </Link>
+            <Link href="/studio" className="btn">
+              Make clips
+            </Link>
+          </div>
+        </div>
+      </main>
+      </>
+    );
+  }
 
   return (
-    <Me.Provider value={me}>
+    <>
       <header className="admin-head">
-        <Link href="/admin" className="logo" aria-label="Off Beat admin home">
+        <Link href="/" className="logo" aria-label="Off Beat home">
           <span className="logo-mark" aria-hidden="true">
             <i />
             <i />
@@ -99,15 +98,10 @@ export default function Shell({ children }: { children: ReactNode }) {
         </nav>
         <div className="admin-me">
           <ThemeToggle />
-          <span className="admin-name" title={me.email}>
-            {me.name}
-          </span>
-          <button type="button" className="btn" onClick={logout} disabled={leaving}>
-            {leaving ? "Logging out…" : "Log out"}
-          </button>
+          <AccountMenu />
         </div>
       </header>
       <main className="admin">{children}</main>
-    </Me.Provider>
+    </>
   );
 }

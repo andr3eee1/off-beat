@@ -3548,3 +3548,411 @@ html.viewer-open {
     transition: none;
   }
 }
+
+/* ---------- Accounts: header menu, login, my account ---------- */
+
+.account-slot {
+  display: inline-block;
+  width: 88px;
+  height: 44px;
+}
+
+.account-menu {
+  position: relative;
+}
+
+.account-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 240px;
+  padding: 0 12px 0 6px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.account-button:hover,
+.account-button[aria-expanded="true"] {
+  border-color: var(--muted);
+}
+
+.account-button:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+  outline: none;
+}
+
+.account-initial {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 50%;
+  font-family: var(--display);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.account-button[aria-expanded="true"] .account-chevron {
+  transform: rotate(180deg);
+}
+
+.role-badge {
+  display: inline-flex;
+  flex: none;
+  padding: 2px 8px;
+  background: var(--accent-2-soft);
+  color: var(--accent-2-text);
+  border-radius: 999px;
+  font-family: var(--body);
+  font-size: 0.72rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.role-badge-user {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.account-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 260px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+
+.account-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-who span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.88rem;
+  text-overflow: ellipsis;
+}
+
+.account-pop ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-pop a,
+.account-pop button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  background: none;
+  color: var(--text);
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.95rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.account-pop a:hover,
+.account-pop button:hover,
+.account-pop a:focus-visible,
+.account-pop button:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+
+/* Login and register, under the site header */
+.auth-page {
+  display: flex;
+  justify-content: center;
+  padding: clamp(32px, 8vh, 96px) var(--gutter) 80px;
+}
+
+.auth-invite {
+  align-self: flex-start;
+}
+
+/* Admin dashboard for a regular account */
+.no-access {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 460px;
+  padding: 28px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.no-access h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.8rem;
+}
+
+.no-access p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.no-access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* My account */
+.account-head h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(2rem, 4vw, 2.8rem);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.account-head .admin-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.account-admin {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: linear-gradient(120deg, var(--accent-soft), transparent 60%), var(--surface);
+}
+
+.account-admin h2 {
+  margin: 0 0 4px;
+  font-family: var(--display);
+  font-size: 1.15rem;
+}
+
+.mylist {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mylist li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.mylist li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.mylist-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mylist-main .admin-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mylist-brief {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Fields top-aligned (a hint under one must not push the others), the
+   button level with the inputs: label height + gap. */
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.inline-form > .btn {
+  margin-top: 30px;
+}
+
+.inline-form .field {
+  flex: 1 1 240px;
+}
+
+.inline-form .field input {
+  min-height: 48px;
+}
+
+.inline-form .btn {
+  min-height: 48px;
+}
+
+.ok-note {
+  margin: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ok-note::before {
+  content: "\2713\00a0";
+  color: var(--tiktok);
+}
+
+.saved-note {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.saved-note a {
+  color: var(--accent-text);
+}
+
+@media (max-width: 640px) {
+  .account-name,
+  .account-button .role-badge {
+    display: none;
+  }
+
+  .account-button {
+    padding-right: 8px;
+  }
+
+  .mylist li,
+  .ulist li {
+    flex-wrap: wrap;
+  }
+
+  .ulist .job-actions-compact {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .admin-card-head {
+    flex-wrap: wrap;
+  }
+
+  .inline-form > .btn {
+    margin-top: 0;
+  }
+}
+
+.logo {
+  white-space: nowrap;
+}
+
+.login-btn svg {
+  display: none;
+}
+
+/* Phones: Log in becomes an icon (its text stays for screen readers) and
+   the account button just the initial, so the header keeps to one line. */
+@media (max-width: 480px) {
+  .login-btn {
+    width: 44px;
+    padding: 0;
+  }
+
+  .login-btn svg {
+    display: block;
+  }
+
+  .login-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .account-button {
+    padding: 0 5px;
+  }
+
+  .account-chevron {
+    display: none;
+  }
+}
+
+/* The smallest phones (320 px): the logo keeps its mark, drops its name. */
+@media (max-width: 360px) {
+  .site-header .logo {
+    gap: 0;
+    font-size: 0;
+  }
+
+  .nav-actions {
+    gap: 6px;
+  }
+}
+
+/* An empty state is one sentence, links included. */
+.admin-empty {
+  display: block;
+}
+
+.admin-empty a,
+.admin-empty .linklike {
+  color: var(--accent-text);
+}
+
+.facts-wide {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.no-access-page {
+  min-height: calc(100vh - 80px);
+}

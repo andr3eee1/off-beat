@@ -1,19 +1,26 @@
-// Admin area client. Mirrors contracts/admin.schema.json and the Admin part of
-// contracts/api.md. Every call goes to the API on this site's own origin
+// Accounts and admin client. Mirrors contracts/account.schema.json,
+// contracts/admin.schema.json and sections 8 to 10 of contracts/api.md. Every
+// call goes to the API on this site's own origin
 // (`/backend`, proxied by nginx in production and a Next.js rewrite in dev),
 // so the httpOnly session cookie is sent without CORS.
 
 export const ADMIN_API = (process.env.NEXT_PUBLIC_ADMIN_API || "/backend").replace(/\/$/, "");
 
+export type Role = "user" | "admin";
+
 export interface AdminUser {
   id: string;
   email: string;
   name: string;
-  role: "admin";
+  role: Role;
   created_at: string;
   last_login_at: string | null;
   disabled: boolean;
+  // Only in the admin users list.
+  job_count?: number;
 }
+
+export type User = AdminUser;
 
 export type JobKind = "clips" | "brand_match";
 export type AdminJobStatus =
@@ -44,6 +51,8 @@ export interface AdminJob {
   duration_sec: number | null;
   stage_sec: { analysis?: number | null; render?: number | null; copy?: number | null };
   clip_count: number;
+  // The account it was sent from, or null when sent logged out.
+  owner?: { id: string; email: string } | null;
 }
 
 export interface AdminClip {
@@ -103,7 +112,11 @@ export type AuditAction =
   | "user_enabled"
   | "job_cancelled"
   | "job_retried"
-  | "job_deleted";
+  | "job_deleted"
+  | "user_promoted"
+  | "user_demoted"
+  | "password_changed"
+  | "password_reset";
 
 export interface AuditEntry {
   at: string;
@@ -151,11 +164,11 @@ export async function adminFetch<T>(path: string, init: RequestInit & { json?: u
     const message =
       (body && typeof body.error === "string" && body.error) ||
       (res.status >= 500 ? "The server ran into a problem. Try again." : `Request failed (${res.status}).`);
-    // The session ran out while a page was open: back to the login page,
-    // which brings the admin back here after.
+    // The session ran out while a page that needs one was open: back to the
+    // login page, which brings the user back here after.
     if (body?.code === "no_session" && !path.startsWith("/auth/") && typeof window !== "undefined") {
       const here = `${window.location.pathname}${window.location.search}`;
-      window.location.assign(`/admin/login?next=${encodeURIComponent(here)}`);
+      window.location.assign(`/login?next=${encodeURIComponent(here)}`);
     }
     throw new AdminError(message, res.status, body?.code ?? null, retry);
   }

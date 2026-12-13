@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Gaegu, Instrument_Sans } from "next/font/google";
+import AccountProvider from "@/components/account/AccountProvider";
 import Stars from "@/components/Stars";
 import "./globals.css";
 
@@ -49,7 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <Stars />
-        {children}
+        <AccountProvider>{children}</AccountProvider>
       </body>
     </html>
   );

@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { createBrandMatch } from "@/lib/api";
 import type { BrandLength } from "@/lib/types";
 import DropZone from "./DropZone";
 import StepMark from "./StepMark";
+import { useAccount } from "./account/AccountProvider";
 
 const VIDEO_ACCEPT = ".mp4,.mov,video/mp4,video/quicktime";
 const LENGTHS: BrandLength[] = [30, 15, 6];
@@ -43,6 +45,7 @@ interface Props {
 }
 
 export default function BrandBrief({ onStarted }: Props) {
+  const { user } = useAccount();
   const [brief, setBrief] = useState("");
   const [length, setLength] = useState<BrandLength>(30);
   const [adVideo, setAdVideo] = useState<File[]>([]);
@@ -146,6 +149,11 @@ export default function BrandBrief({ onStarted }: Props) {
         {error && (
           <p className="error" role="alert">
             {error}
+          </p>
+        )}
+        {user && (
+          <p className="saved-note">
+            This match will be saved to <Link href="/account">your account</Link>.
           </p>
         )}
         <button type="submit" className="btn btn-primary btn-big" disabled={!canSubmit}>
