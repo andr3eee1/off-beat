@@ -111,3 +111,14 @@ def test_karaoke_without_lyrics_becomes_a_base_clip_not_a_third_photo_dump():
         assert {"pov_lyrics", "drop_transition", "behind_the_scenes", "base"} <= set(templates)
         starts = [plan_job(j, analysis).plan.start for j in jobs.values()]
         assert len(set(starts)) == len(starts)
+
+
+def test_every_default_clip_is_18_to_20_seconds_on_a_long_track():
+    for analysis in (LIVE, {**LIVE, "lyrics": []}):
+        jobs = default_jobs(analysis)
+        plans = [plan_job(j, analysis).plan for j in jobs]
+        assert len(jobs) >= MIN_CLIPS
+        assert all(18.0 - 1e-6 <= p.duration <= 20.0 + 1e-6 for p in plans), [
+            (j.name, p.duration) for j, p in zip(jobs, plans, strict=True)
+        ]
+        assert len({p.start for p in plans}) == len(plans)

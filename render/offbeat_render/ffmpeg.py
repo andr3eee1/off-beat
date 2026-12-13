@@ -35,6 +35,10 @@ PUNCH_FRAMES = 6  # ... and settles back over this many frames
 # 0.9922 on a 1080x1920 live video) and encodes about a third faster, for files ~16% larger
 PRESET = "superfast"
 CRF = 22
+# subme=0 on top of superfast: ~11% faster at SSIM 0.99083 against 0.99088 (whole frame
+# and member crops alike) for files ~1.5% larger, so the 18-20 s clips of #221 still
+# render 10 at a time in under 60 s
+X264_PARAMS = "subme=0"
 
 
 @dataclass(frozen=True)
@@ -247,6 +251,7 @@ def build_command(
     cmd += ["-filter_complex", ";".join(filters), "-map", "[v]", "-map", f"{n_in}:a"]
     cmd += ["-frames:v", str(plan.total_frames), "-t", f"{plan.duration:.3f}"]
     cmd += ["-r", str(plan.fps), "-c:v", "libx264", "-preset", preset, "-crf", str(CRF)]
+    cmd += ["-x264-params", X264_PARAMS]
     cmd += ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
     if threads:
         cmd += ["-threads", str(threads)]

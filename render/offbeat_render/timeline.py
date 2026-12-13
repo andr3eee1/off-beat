@@ -18,6 +18,7 @@ HEIGHT = 1920
 FPS = 30
 MIN_LEN = 7.0
 MAX_LEN = 20.0
+END_SLACK = 1.0  # seconds a clip may end short of its target to land on a downbeat
 MIN_GAP_FRAMES = 4  # cuts closer than this would flash a single picture
 MIN_SHOT = 2.5  # seconds: no shot is shorter, so a cut never comes too soon after the last
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -86,8 +87,10 @@ def plan_cuts(
     never less than `min_shot` seconds after the last cut (more bars when the
     tempo is fast).
 
-    The clip stops at the first cut that reaches `target_len` without going over
-    `max_len`, and fails if it cannot reach `min_len`.
+    The clip ends on the downbeat closest to `target_len` among those from
+    `target_len - END_SLACK` to `max_len` (the last downbeat within `max_len` if
+    there is none), and fails if it cannot reach `min_len`. A cut that would
+    leave less than `min_shot` before the end is dropped.
     """
     if bars_per_cut < 1:
         raise ValueError("bars_per_cut must be >= 1")
@@ -105,8 +108,15 @@ def plan_cuts(
             continue
         cuts.append(t)
         last = i
-        if t - cuts[0] >= target_len:
-            break
+    start_t = cuts[0]
+    reach = [b for b in bars if start_t < b <= start_t + max_len]
+    if reach:
+        near = [b for b in reach if b - start_t >= target_len - END_SLACK]
+        end = min(near, key=lambda b: abs(b - start_t - target_len)) if near else reach[-1]
+        inner = [c for c in cuts[1:] if c < end - 1e-6]
+        while inner and end - inner[-1] < min_shot:
+            inner.pop()
+        cuts = [start_t, *inner, end]
     length = cuts[-1] - cuts[0]
     if length < min_len:
         raise ValueError(
