@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createJob, getJob } from "@/lib/api";
+import { ApiError, createJob, getJob } from "@/lib/api";
 import { rememberSession } from "@/lib/session";
 import { isVideo, videoToWav } from "@/lib/videoAudio";
 import type { JobStatus } from "@/lib/types";
 import { useAccount } from "./account/AccountProvider";
+import LoginGate, { goLogIn } from "./LoginGate";
 import BeatRuler, { type RulerState } from "./BeatRuler";
 import BrandBrief from "./BrandBrief";
 import BrandResults from "./BrandResults";
@@ -59,7 +60,9 @@ export default function Studio() {
     trackIsVideo && videoAsFootage && !media.some((m) => m.name === audio[0].name && m.size === audio[0].size)
       ? [audio[0], ...media]
       : media;
-  const canSubmit = audio.length > 0 && footage.length > 0 && !submitting;
+  // Making clips needs a login; until the session check answers, the form waits.
+  const locked = !ready || !user;
+  const canSubmit = audio.length > 0 && footage.length > 0 && !submitting && !locked;
 
   let rulerState: RulerState = "idle";
   if (current) rulerState = current.status === "done" ? "done" : current.status === "failed" ? "failed" : "running";
@@ -86,7 +89,12 @@ export default function Studio() {
         setLatest(j.status === "done" || j.status === "failed" ? j : null);
       },
       (err) => {
-        if (!ctl.signal.aborted) setOpenError(`Couldn't open that job. ${err instanceof Error ? err.message : ""}`.trim());
+        if (ctl.signal.aborted) return;
+        setOpenError(
+          err instanceof ApiError && err.status === 404
+            ? err.message
+            : `Couldn't open that job. ${err instanceof Error ? err.message : ""}`.trim(),
+        );
       },
     );
     return () => ctl.abort();
@@ -128,6 +136,11 @@ export default function Studio() {
       setJob(created);
       rememberSession(artistName.trim());
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        // The session ran out: nothing was made. Log in, then come back.
+        goLogIn();
+        return;
+      }
       setError(err instanceof Error ? err.message : "Upload failed. Check the API and try again.");
     } finally {
       setSubmitting(false);
@@ -220,7 +233,9 @@ export default function Studio() {
           )}
         </section>
       ) : (
-        <form className="upload" onSubmit={onSubmit}>
+        <>
+        {ready && !user && <LoginGate what="make clips" />}
+        <form className={`upload${locked ? " is-locked" : ""}`} onSubmit={onSubmit} inert={locked}>
           {openError && (
             <p className="error" role="alert">
               {openError}
@@ -350,6 +365,7 @@ export default function Studio() {
             </p>
           )}
         </form>
+        </>
       )}
       </div>
 

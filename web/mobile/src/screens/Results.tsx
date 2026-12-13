@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
-import { apiUrl } from "../api";
+import { apiUrl, sessionHeaders } from "../api";
 import Button from "../components/Button";
 import { handCorners } from "../components/Hand";
 import TemplateArt from "../components/TemplateArt";
@@ -39,7 +39,7 @@ export default function Results({ job, onStartOver }: { job: JobStatus; onStartO
     try {
       const dest = new File(Paths.cache, `off-beat-${job.id}.zip`);
       if (dest.exists) dest.delete();
-      const out = await File.downloadFileAsync(apiUrl(job.export_zip_url), dest);
+      const out = await File.downloadFileAsync(apiUrl(job.export_zip_url), dest, { headers: sessionHeaders() });
       if (await Sharing.isAvailableAsync()) {
         success();
         await Sharing.shareAsync(out.uri, { mimeType: "application/zip", dialogTitle: "Save or send your clips" });
@@ -143,7 +143,7 @@ function ClipTile({
   onToggleSound: () => void;
 }) {
   const { t } = useTheme();
-  const player = useVideoPlayer(apiUrl(clip.url), (p) => {
+  const player = useVideoPlayer({ uri: apiUrl(clip.url), headers: sessionHeaders() }, (p) => {
     p.loop = true;
     p.muted = true;
   });

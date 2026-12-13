@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getJob } from "@/lib/api";
+import { ApiError, getJob } from "@/lib/api";
 import type { JobStage, JobStatus } from "@/lib/types";
 
 const POLL_MS = 1000;
@@ -43,6 +43,11 @@ export default function JobProgress({ initial, onUpdate }: Props) {
         if (FINAL.includes(next.status)) return;
       } catch (err) {
         if (controller.signal.aborted) return;
+        // Not this account's (404) or logged out (401): asking again won't help.
+        if (err instanceof ApiError && (err.status === 404 || err.status === 401)) {
+          setPollError(err.message);
+          return;
+        }
         failures += 1;
         const message = err instanceof Error ? err.message : "Lost connection";
         if (failures >= MAX_POLL_ERRORS) {
