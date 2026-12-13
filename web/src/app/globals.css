@@ -4002,3 +4002,215 @@ html.viewer-open {
 .no-access-page {
   min-height: calc(100vh - 80px);
 }
+
+/* ---------- Admin: a job's output (#256) ---------- */
+
+.output-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.output-files {
+  display: grid;
+  gap: 14px;
+  max-height: 640px;
+  overflow: auto;
+}
+
+.output-group ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.output-group-t {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.output-file {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.output-file:hover {
+  background: var(--bg);
+}
+
+.output-file:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.output-file[aria-current="true"] {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.output-file-n {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.output-file-m {
+  color: var(--muted);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.output-view {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.output-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.output-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.output-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.output-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.output-search input {
+  flex: 1 1 220px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.output-search input:focus-visible {
+  outline: 2px solid var(--accent);
+  border-color: transparent;
+}
+
+.output-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.output-note-err {
+  color: var(--danger);
+}
+
+.output-text {
+  max-height: 560px;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.output-text .log-err {
+  color: var(--danger);
+}
+
+.output-text .log-warn {
+  color: #f0b45a;
+}
+
+:root[data-theme="light"] .output-text .log-warn {
+  color: #8a5a00;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .output-text .log-warn {
+    color: #8a5a00;
+  }
+}
+
+.output-text mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: inherit;
+}
+
+.output-text .log-hit {
+  display: inline-block;
+  width: 100%;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.output-media video,
+.output-media img {
+  display: block;
+  max-width: 100%;
+  max-height: 560px;
+  border-radius: 12px;
+  background: #000;
+}
+
+.output-media audio {
+  width: 100%;
+}
+
+.output-pick {
+  display: none;
+}
+
+.output-pick select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+@media (max-width: 760px) {
+  .output-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .output-files {
+    display: none;
+  }
+
+  .output-pick {
+    display: grid;
+    gap: 4px;
+  }
+
+  .output-text {
+    max-height: 70vh;
+    font-size: 0.76rem;
+  }
+}

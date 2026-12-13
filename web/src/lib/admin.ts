@@ -175,6 +175,44 @@ export async function adminFetch<T>(path: string, init: RequestInit & { json?: u
   return body as T;
 }
 
+// ---------- job output (GET /admin/jobs/{id}/output) ----------
+
+export type OutputKind = "log" | "output" | "record" | "media";
+
+export interface OutputFile {
+  name: string;
+  kind: OutputKind;
+  size_bytes: number;
+  modified_at: string;
+}
+
+// A file's address: its name goes in as it is, slashes included, with each
+// part escaped.
+export function outputUrl(id: string, name: string, tail?: number): string {
+  const path = name.split("/").map(encodeURIComponent).join("/");
+  return `${ADMIN_API}/admin/jobs/${encodeURIComponent(id)}/output/${path}${tail ? `?tail=${tail}` : ""}`;
+}
+
+// A text file of the output, with the same errors as adminFetch.
+export async function outputText(id: string, name: string, tail?: number, signal?: AbortSignal): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(outputUrl(id, name, tail), { credentials: "include", cache: "no-store", signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new AdminError("Can't reach the server. Check that the API is running.", 0, null);
+  }
+  if (res.ok) return res.text();
+  const body = await res.json().catch(() => null);
+  if (body?.code === "no_session") {
+    window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+  }
+  const message =
+    (body && typeof body.error === "string" && body.error) ||
+    (res.status >= 500 ? "The server ran into a problem. Try again." : `Request failed (${res.status}).`);
+  throw new AdminError(message, res.status, body?.code ?? null);
+}
+
 export const errorText = (err: unknown) => (err instanceof Error ? err.message : "Something went wrong.");
 
 // ---------- formatting ----------
