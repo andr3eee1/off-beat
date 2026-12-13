@@ -10,6 +10,8 @@ is used as it is, and render shows its middle or the full frame.
 
 Settings (env):
 - OFFBEAT_FACES: "0" turns this off.
+- OFFBEAT_FRAMING_WAIT: seconds the job waits for this once the audio is analysed (default
+  30). More is only waited when there are videos: photos are quick.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from concurrent import futures
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +33,7 @@ log = logging.getLogger(__name__)
 
 WORKERS = 3  # uploads handled at once; the audio analysis needs the CPU too
 WAIT_SEC = 30.0  # how long render waits for framing once the audio is analysed
+STOP_SEC = 5.0  # and for what still runs to stop after that
 
 
 @dataclass
@@ -38,6 +42,7 @@ class Found:
 
     subjects: dict[int, str] = field(default_factory=dict)
     views: dict[int, list[tuple[views.View, Path]]] = field(default_factory=dict)
+    planned: dict[int, int] = field(default_factory=dict)  # how many views a video gets
 
 
 def frame_media(
@@ -56,6 +61,7 @@ def frame_media(
     result = list(media) if result is None else result
     found = found or Found()
     stop = stop or threading.Event()
+    plans_of: dict[int, list[views.View]] = {}
     local = threading.local()  # OpenCV's models are not safe to share between threads
 
     def look(path: Path) -> faces.Upload | None:
@@ -81,7 +87,7 @@ def frame_media(
                 plan = faces.plan_crop(track, upload.width, upload.height) if track else None
                 if plan is not None:
                     result[i] = faces.crop_photo(path, out_dir / path.name, plan[1][0], plan[2][0])
-            elif plans := views.plan(upload, artist):
+            elif plans := plans_of.get(i):
                 files = views.write(
                     path, plans, out_dir / "views", upload.width, upload.height, stop
                 )
@@ -96,16 +102,36 @@ def frame_media(
         uploads = list(pool.map(carry(look), media))
         artist = faces.find_artist([u for u in uploads if u])
         found.subjects.update({i: faces.subject(u, artist) for i, u in enumerate(uploads) if u})
+        for i, upload in enumerate(uploads):
+            if upload and not faces.is_image(media[i]):
+                try:
+                    plans_of[i] = views.plan(upload, artist)
+                except Exception as e:
+                    log.warning("no close-ups of the members in %s: %s", media[i].name, e)
+                found.planned[i] = len(plans_of.get(i, []))
         # photos first: they are quick, so they are ready even if time runs out
         order = sorted(range(len(media)), key=lambda i: not faces.is_image(media[i]))
         list(pool.map(carry(crop), order))
     return result
 
 
+def wait_setting(media: list[Path]) -> float:
+    value = os.environ.get("OFFBEAT_FRAMING_WAIT") or WAIT_SEC
+    try:
+        wait = float(value)
+        if not 0 <= wait < float("inf"):
+            raise ValueError
+    except ValueError:
+        log.warning("OFFBEAT_FRAMING_WAIT must be a number of seconds, not %r", value)
+        wait = WAIT_SEC
+    return min(wait, WAIT_SEC) if all(faces.is_image(m) for m in media) else wait
+
+
 class Framing:
     """Framing that runs in the background until `result` is asked for."""
 
     def __init__(self, media: list[Path], out_dir: Path) -> None:
+        self.media = media
         self.ready = list(media)  # originals; photos are replaced as they are framed
         self.found = Found()
         self.stop = threading.Event()
@@ -123,18 +149,39 @@ class Framing:
         )
         pool.shutdown(wait=False)
 
-    def result(self, tick: Callable[[], None] = lambda: None, wait: float = WAIT_SEC) -> list[Path]:
+    def result(
+        self, tick: Callable[[], None] = lambda: None, wait: float | None = None
+    ) -> list[Path]:
+        wait = wait_setting(self.media) if wait is None else wait
         deadline = time.monotonic() + wait
         while self.future and not self.future.done():
             if time.monotonic() > deadline:
-                log.warning("framing faces took too long, the rest is used as uploaded")
                 self.stop.set()
+                futures.wait([self.future], STOP_SEC)  # so its files are gone
+                self.say_what_is_missing(wait)
                 break
             tick()
             time.sleep(0.1)
         if self.future and self.future.done() and (error := self.future.exception()):
             log.warning("framing faces failed: %s", error)
         return list(self.ready)
+
+    def say_what_is_missing(self, wait: float) -> None:
+        planned, done = dict(self.found.planned), set(self.found.views)
+        videos = [i for i, m in enumerate(self.media) if not faces.is_image(m)]
+        unseen = sum(i not in planned for i in videos)
+        views_left = sum(n for i, n in planned.items() if i not in done)
+        left = [f"{views_left} views unfinished"] if views_left else []
+        left += [f"{unseen} videos not searched for faces yet"] if unseen else []
+        if left:
+            log.warning(
+                "member close-ups skipped: framing stopped after %g s (%s). "
+                "OFFBEAT_FRAMING_WAIT can give it longer",
+                wait,
+                ", ".join(left),
+            )
+        else:
+            log.warning("framing stopped after %g s, the rest is used as uploaded", wait)
 
     def tags(self, media: list[Path], folder: Path) -> dict:
         """contracts/media_tags.schema.json for `media`, the list `result` gave.

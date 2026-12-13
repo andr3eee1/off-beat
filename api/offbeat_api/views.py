@@ -393,9 +393,30 @@ def write(
     height: int,
     stop: threading.Event | None = None,
 ) -> list[Path]:
-    """Write `<video>.<member>.mp4` for each view, all in one pass over the video."""
+    """Write `<video>.<member>.mp4` for each view, all in one pass over the video.
+
+    They get their names when all are finished: a file with a view's name always plays."""
     out_dir.mkdir(parents=True, exist_ok=True)
     outs = [out_dir / f"{path.stem}.{v.name}.mp4" for v in views]
+    parts = [out.with_name(f"{out.name}.part") for out in outs]
+    try:
+        encode(path, views, parts, width, height, stop)
+        for part, out in zip(parts, outs, strict=True):
+            part.replace(out)
+    finally:
+        for part in parts:
+            part.unlink(missing_ok=True)
+    return outs
+
+
+def encode(
+    path: Path,
+    views: list[View],
+    outs: list[Path],
+    width: int,
+    height: int,
+    stop: threading.Event | None,
+) -> None:
     with tempfile.TemporaryDirectory(prefix="offbeat_views_") as tmp:
         script, errors = Path(tmp) / "graph.txt", Path(tmp) / "errors.txt"
         script.write_text(graph(views, width, height), encoding="utf-8")
@@ -408,9 +429,9 @@ def write(
                 # for render to read, not to publish: speed matters more than size.
                 # No sound: render takes the sync from the whole video
                 cmd += ["-map", f"[v{i}]", "-an", "-c:v", "libx264", "-preset", "ultrafast"]
-                cmd += ["-crf", "18", "-g", "60", str(out)]
+                cmd += ["-crf", "18", "-g", "60", "-f", "mp4", str(out)]
             if run(cmd, errors, stop) == 0:
-                return outs
+                return
             tail = errors.read_text(encoding="utf-8", errors="replace").strip()[-300:]
             if "filter_complex" not in tail:
                 break
