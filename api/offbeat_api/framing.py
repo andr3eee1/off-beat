@@ -32,6 +32,7 @@ from .joblog import carry
 log = logging.getLogger(__name__)
 
 WORKERS = 3  # uploads handled at once; the audio analysis needs the CPU too
+FIRST_VIEWS = 2  # of a video, written before the others
 WAIT_SEC = 30.0  # how long render waits for framing once the audio is analysed
 STOP_SEC = 5.0  # and for what still runs to stop after that
 
@@ -88,10 +89,14 @@ def frame_media(
                 if plan is not None:
                     result[i] = faces.crop_photo(path, out_dir / path.name, plan[1][0], plan[2][0])
             elif plans := plans_of.get(i):
-                files = views.write(
-                    path, plans, out_dir / "views", upload.width, upload.height, stop
-                )
-                found.views[i] = list(zip(plans, files, strict=True))
+                # the lead and one more first: if time runs out, render has those
+                for some in (plans[:FIRST_VIEWS], plans[FIRST_VIEWS:]):
+                    if some and not stop.is_set():
+                        files = views.write(
+                            path, some, out_dir / "views", upload.width, upload.height, stop
+                        )
+                        ready = list(zip(some, files, strict=True))
+                        found.views[i] = found.views.get(i, []) + ready
         except faces.Stopped:
             pass
         except Exception as e:
@@ -167,10 +172,10 @@ class Framing:
         return list(self.ready)
 
     def say_what_is_missing(self, wait: float) -> None:
-        planned, done = dict(self.found.planned), set(self.found.views)
+        planned, done = dict(self.found.planned), dict(self.found.views)
         videos = [i for i, m in enumerate(self.media) if not faces.is_image(m)]
         unseen = sum(i not in planned for i in videos)
-        views_left = sum(n for i, n in planned.items() if i not in done)
+        views_left = sum(n - len(done.get(i, [])) for i, n in planned.items())
         left = [f"{views_left} views unfinished"] if views_left else []
         left += [f"{unseen} videos not searched for faces yet"] if unseen else []
         if left:
