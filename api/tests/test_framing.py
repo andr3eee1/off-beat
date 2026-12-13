@@ -130,3 +130,27 @@ def test_timeout_keeps_what_is_ready_and_starts_nothing_new(tmp_path, monkeypatc
     [line] = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert "member close-ups skipped: framing stopped after 0.3 s (2 views unfinished)" in line
     assert all("views" not in entry for entry in framed.tags(ready, tmp_path)["media"].values())
+
+
+def test_timeout_keeps_the_views_written_first(tmp_path, monkeypatch, caplog):
+    """The lead and one more are ready when the time runs out in the middle of the rest."""
+
+    def write_views(path, plans, out_dir, width, height, stop):
+        if plans[0].name != "singer":
+            assert stop.wait(5)
+            raise faces.Stopped
+        return [out_dir / f"{v.name}.mp4" for v in plans]
+
+    names = ["singer", "member_2", "member_3", "member_4"]
+    plans = [views.View(n, [(0.0, 1.0)], np.zeros(1), np.zeros(1), np.zeros(1)) for n in names]
+    monkeypatch.setattr(faces, "Finder", RedFinder)
+    monkeypatch.setattr(faces, "scan", lambda *_: SIDE)
+    monkeypatch.setattr(views, "plan", lambda *_: plans)
+    monkeypatch.setattr(views, "write", write_views)
+    media = [Path("band.mp4")]
+    framed = framing.start(media, tmp_path)
+    framed.result(wait=0.5)
+    entry = framed.tags(media, tmp_path)["media"]["band.mp4"]
+    assert entry["lead"] == "singer"
+    assert list(entry["views"]) == ["singer", "member_2"]
+    assert "2 views unfinished" in caplog.text

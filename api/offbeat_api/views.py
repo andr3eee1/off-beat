@@ -9,8 +9,10 @@ full frame like a multi-camera edit (contracts/media_tags.schema.json).
    cut the same place in the picture is someone else.
 2. Those tracks are grouped into people by their faces (SFace). Two faces in the
    picture at the same time are never the same person.
-3. The artist leads, or whoever is in the picture most. Others need to be seen long
-   enough to be worth a cut.
+3. The artist leads, or whoever is in the picture most. The others must come back:
+   the band is in scene after scene, a fan in one or two. A smaller face behind the
+   others counts when it is in the picture together with the lead. Who is never there
+   with the lead must be filmed alone: people together without the lead are the audience.
 4. In each scene the crop stays still if one position keeps the face in the picture,
    and follows it smoothly if not. It jumps exactly on the camera cuts.
 
@@ -57,9 +59,12 @@ WIDE = 1.2  # width / height from which a video can hold several 9:16 pictures
 CLOSE_UP = 1.4  # render's own zoom
 TIGHT = 0.55  # faces wider than this share of the view do not survive it
 MIN_MARGIN = 0.06  # beside the face, also while the camera moves fast
-MAX_VIEWS = 3  # as many as render shows at once; each one takes time to write
+MAX_VIEWS = 5  # each one takes time to write
 MIN_MEMBER_SEC = 3.0  # members seen for less are not worth a view
-MIN_MEMBER_SHARE = 0.03  # the same, as a share of the video
+MIN_MEMBER_SHARE = 0.03  # the same, as a share of the video; not for who comes back
+MIN_BEHIND = 0.06  # of the crop's width; smaller faces behind the lead all look alike
+COMES_BACK = 3  # scenes; whoever is in this many belongs to the band
+STAYS = 0.2  # or this share of the video, when it has few camera cuts
 GAP_SEC = 1.0  # a face missed for this long (a turned head) is still there
 MIN_RANGE_SEC = 0.5
 MAX_STEP = 1.5  # how far a face moves between two looks, in face sizes
@@ -156,16 +161,19 @@ def tracks(upload: Upload) -> list[Track]:
     return done
 
 
-def in_front(upload: Upload) -> list[Track]:
-    """Tracks of the faces worth following, the longest first: no crowd, nobody behind."""
-    found = sorted(tracks(upload), key=lambda t: -len(t.points))
+def in_front(upload: Upload, found: list[Track]) -> list[Track]:
+    """Tracks of the faces worth following: no crowd, nobody behind."""
     largest: dict[int, float] = {}
     for t in found:
         if len(t.points) * SAMPLE_SEC >= MIN_RANGE_SEC:
             largest[t.scene] = max(largest.get(t.scene, 0.0), t.size)
-    least = MIN_FRAME * crop_size(upload.width, upload.height)[0] / upload.width
-    found = [t for t in found if t.size >= max(least, BACKGROUND * largest.get(t.scene, 0.0))]
-    return found
+    least = smallest(upload, MIN_FRAME)
+    return [t for t in found if t.size >= max(least, BACKGROUND * largest.get(t.scene, 0.0))]
+
+
+def smallest(upload: Upload, share: float) -> float:
+    """A share of the crop's width, as a share of the picture's."""
+    return share * crop_size(upload.width, upload.height)[0] / upload.width
 
 
 def largest_by_scene(found: list[Track]) -> dict[int, Track]:
@@ -176,14 +184,22 @@ def largest_by_scene(found: list[Track]) -> dict[int, Track]:
     return best
 
 
-def members(upload: Upload) -> list[Member]:
-    """The people in a video. Faces that cannot be told apart give one member at most:
-    whoever is largest in each scene."""
-    found = in_front(upload)
+def members(upload: Upload, found: list[Track] | None = None) -> list[Member]:
+    """The people in front in a video. Faces that cannot be told apart give one member
+    at most: whoever is largest in each scene."""
+    found = in_front(upload, longest_first(upload)) if found is None else found
     if all(t.print is None for t in found):
         best = largest_by_scene(found)
         return [Member(list(best.values()))] if best else []
-    people: list[Member] = []
+    return group(found, [])
+
+
+def longest_first(upload: Upload) -> list[Track]:
+    return sorted(tracks(upload), key=lambda t: -len(t.points))
+
+
+def group(found: list[Track], people: list[Member]) -> list[Member]:
+    """Add each track to the person it looks like, or to a new one."""
     for track in found:  # longest first: their average print is the most reliable
         if track.print is None:
             continue  # gone before anyone could tell who it was
@@ -199,25 +215,56 @@ def members(upload: Upload) -> list[Member]:
     return people
 
 
+def choose_lead(people: list[Member], artist: np.ndarray | None) -> Member:
+    if artist is not None:
+        known = [m for m in people if m.print is not None]
+        best = max(known, key=lambda m: float(m.print @ artist), default=None)
+        if best is not None and float(best.print @ artist) >= SAME_PERSON:
+            return best
+    return max(people, key=lambda m: m.weight)
+
+
 def cast(upload: Upload, artist: np.ndarray | None) -> list[tuple[str, Member]]:
     """(name, member) of everyone worth a view, the lead first."""
     length = len(upload.shots) * SAMPLE_SEC
-    least = max(MIN_MEMBER_SEC, MIN_MEMBER_SHARE * length)
-    least = min(least, max(SAMPLE_SEC, MIN_SEEN * length))  # short clips
-    people = [m for m in members(upload) if len(m.times) * SAMPLE_SEC >= least]
-    people.sort(key=lambda m: -m.weight)
+    short = max(SAMPLE_SEC, MIN_SEEN * length)  # enough in a short clip
+    least = min(max(MIN_MEMBER_SEC, MIN_MEMBER_SHARE * length), short)
+    every = longest_first(upload)
+    front = in_front(upload, every)
+    people = [m for m in members(upload, front) if len(m.times) * SAMPLE_SEC >= least]
     if not people:
         return []
-    lead = 0
-    if artist is not None:
-        close = [-1.0 if m.print is None else float(m.print @ artist) for m in people]
-        if max(close) >= SAME_PERSON:
-            lead = int(np.argmax(close))
-    people.insert(0, people.pop(lead))
-    if upload.width / upload.height < WIDE:
-        people = people[:1]  # the others are in the same picture
+    lead = choose_lead(people, artist)
+    chosen = [lead]
+    if upload.width / upload.height >= WIDE and lead.print is not None:  # else one picture
+        chosen += others(upload, every, front, lead)
     names = ["singer", *(f"member_{i}" for i in range(2, MAX_VIEWS + 1))]
-    return list(zip(names, people[:MAX_VIEWS], strict=False))
+    return list(zip(names, chosen[:MAX_VIEWS], strict=False))
+
+
+def others(upload: Upload, every: list[Track], front: list[Track], lead: Member) -> list[Member]:
+    """The rest of the band, the most seen first: not the audience."""
+    length = len(upload.shots) * SAMPLE_SEC
+    least = min(MIN_MEMBER_SEC, max(SAMPLE_SEC, MIN_SEEN * length))
+    with_lead = {t.scene for t in lead.tracks}
+    in_lead = {id(t) for t in lead.tracks}
+    ahead = [t for t in front if id(t) not in in_lead]
+    in_ahead = {id(t) for t in front}
+    size = smallest(upload, MIN_BEHIND)
+    behind = [t for t in every if id(t) not in in_ahead and t.scene in with_lead and t.size >= size]
+    # the lead takes part, so a face that is the lead's does not become someone new
+    people = group(behind, group(ahead, [Member(list(lead.tracks))]))[1:]
+
+    count = {shot.sec: len(shot.faces) for shot in upload.shots}
+
+    def in_band(m: Member) -> bool:
+        seconds = len(m.times) * SAMPLE_SEC
+        scenes = {t.scene for t in m.tracks}
+        if seconds < least or (len(scenes) < COMES_BACK and seconds < STAYS * length):
+            return False
+        return bool(scenes & with_lead) or np.median([count[sec] for sec in m.times]) < 2
+
+    return sorted(filter(in_band, people), key=lambda m: -m.weight)
 
 
 # -- where the crops go ------------------------------------------------------------

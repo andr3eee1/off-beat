@@ -11,9 +11,7 @@ from offbeat_api import faces, framing, views
 from offbeat_api.faces import Face, Shot, Upload
 from red import RedFinder, video
 
-ANA = np.array([1.0, 0.0, 0.0])
-BOB = np.array([0.0, 1.0, 0.0])
-CAT = np.array([0.0, 0.0, 1.0])
+ANA, BOB, CAT, DAN = np.eye(4)
 W, H = 1920, 1080
 CROP_W = faces.crop_size(W, H)[0]
 
@@ -74,9 +72,45 @@ def test_a_face_seen_for_a_moment_gets_no_view():
     assert [v.name for v in views.plan(upload, None)] == ["singer"]
 
 
-def test_small_faces_behind_a_member_are_left_out():
-    upload = band(*[[face(0.2, ANA, 0.3), face(0.8, BOB, 0.05)]] * 40)
+def test_faces_too_small_to_tell_apart_are_left_out():
+    upload = band(*[[face(0.2, ANA, 0.3), face(0.8, BOB, 0.015)]] * 40)
     assert [v.name for v in views.plan(upload, None)] == ["singer"]
+
+
+def concert(*scenes):
+    """Scenes of 3 s each."""
+    shots = [found for found in scenes for _ in range(12)]
+    return band(*shots, cuts=[3 * i - 0.1 for i in range(1, len(scenes))])
+
+
+def test_singers_in_the_back_get_a_view():
+    """Four singers, three of them small behind the lead."""
+    stage = [face(0.4, ANA, 0.14), face(0.15, BOB, 0.04), face(0.65, CAT, 0.04)]
+    upload = concert(*[[*stage, face(0.85, DAN, 0.035)]] * 4)
+    found = views.plan(upload, None)
+    assert [v.name for v in found] == ["singer", "member_2", "member_3", "member_4"]
+    assert shows(found[0], 5, 0.4, 0.14)
+    assert all(any(shows(v, 5, x, 0.04) for v in found[1:]) for x in (0.15, 0.65, 0.85))
+
+
+def test_fans_get_no_view():
+    """The same two fans are shown again and again, larger than the singer in the back."""
+    stage = [face(0.4, ANA, 0.14), face(0.15, BOB, 0.04)]
+    fans = [face(0.3, CAT, 0.12), face(0.7, DAN, 0.12)]
+    found = views.plan(concert(stage, fans, stage, fans, stage, fans), None)
+    assert [v.name for v in found] == ["singer", "member_2"]
+    assert shows(found[1], 1, 0.15, 0.04)
+
+
+def test_someone_next_to_the_lead_once_is_not_in_the_band():
+    stage = [face(0.4, ANA, 0.14)]
+    guest = [face(0.4, ANA, 0.14), face(0.8, BOB, 0.04)]
+    assert len(views.plan(concert(*[stage] * 4, guest, *[stage] * 4), None)) == 1
+
+
+def test_a_member_always_filmed_alone_gets_a_view():
+    lead, other = [face(0.4, ANA, 0.14)], [face(0.6, BOB, 0.12)]
+    assert len(views.plan(concert(lead, other, lead, other, lead, other), None)) == 2
 
 
 def test_a_member_is_followed_between_the_looks_that_recognise_them():
