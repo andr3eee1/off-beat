@@ -44,6 +44,23 @@ an interrupted job continues by itself. This does not apply to `--mock`.
 5. On the fallback machine: same steps, plus `--mock --check` with sample clips in place.
 6. If the live run fails on stage: restart with `--skip-setup --mock`, or play the backup video.
 
+## Admin area
+
+`/admin` in the web app shows the live queue, every job and its logs, and the admins. The public
+pages work without it and without login.
+
+- The first admin registers at `/admin/register` with `ADMIN_INVITE_CODE` from `.env`; the code
+  stops working after that. The next ones get invites from the dashboard.
+- Accounts are in the database from `DATABASE_URL` (PostgreSQL, `deploy/install-db.sh` sets it
+  up). Without it they are in SQLite, in `STORAGE_DIR/offbeat.db`. Tables are made at start.
+- From the command line, on the server (both ask for the password):
+  ```
+  uv run --directory api python -m offbeat_api.admin create-admin --email you@example.com
+  uv run --directory api python -m offbeat_api.admin reset-password --email you@example.com
+  ```
+- If the database is down, only the admin area stops.
+- Tests on PostgreSQL: set `OFFBEAT_TEST_DATABASE_URL` to an empty test database. Its tables are dropped.
+
 ## SyncScout catalogue
 
 The songs offered to brands are in one folder, `storage/catalogue` by default (gitignored):

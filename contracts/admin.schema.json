@@ -535,7 +535,8 @@
             "user_enabled",
             "job_cancelled",
             "job_retried",
-            "job_deleted"
+            "job_deleted",
+            "password_reset"
           ]
         },
         "target": {
