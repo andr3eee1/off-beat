@@ -89,11 +89,11 @@ grep -c '^DATABASE_URL=' .env                # 1
 ### First admin
 
 1. Read the invite code on the server with `grep ADMIN_INVITE_CODE .env`.
-2. Open `/admin/register` and register with that code.
-3. Create further admins from the dashboard (Users → invite).
+2. Register in the web app with that code. Without a code you get a plain user.
+3. Create further admins from the dashboard (Users → invite, or change a role).
 
-Once the backend is in, `uv run --directory api python -m offbeat_api.admin create-admin --email ...`
-does the same from the shell.
+`uv run --directory api python -m offbeat_api.admin create-admin --email ...`
+does the same from the shell, and `set-role --email ... --role admin` changes an existing user.
 
 ### Backup and restore
 

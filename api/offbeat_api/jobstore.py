@@ -45,6 +45,7 @@ class Tracked:
     started_at: float | None = None  # of this attempt
     finished_at: float | None = None
     stage_sec: dict[str, float] = field(default_factory=dict)  # stages that ended
+    owner: dict | None = None  # {id, email} of the account it was sent from
 
     @property
     def running(self) -> bool:
@@ -52,7 +53,7 @@ class Tracked:
 
 
 SAVED = ("status", "progress", "error", "attempt", "first_attempt", "cancelled")
-SAVED += ("created_at", "started_at", "finished_at", "stage_sec")
+SAVED += ("created_at", "started_at", "finished_at", "stage_sec", "owner")
 
 
 def saved(job: Tracked) -> dict:

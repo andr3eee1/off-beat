@@ -21,6 +21,7 @@ from argon2 import PasswordHasher
 
 from . import accounts, mock, mock_brand
 from .accounts import Accounts, AdminError, iso
+from .admin_jobs import clip_job
 from .auth_routes import Backend
 from .jobstore import CANCELLED, ENDED, feed
 
@@ -283,12 +284,6 @@ class MockJobs:
 
 def public(job: dict) -> dict:
     return deepcopy({k: v for k, v in job.items() if k != "queued_at"})
-
-
-def clip_job(job: dict) -> dict:
-    """A job as in GET /account/jobs."""
-    names = ("id", "artist_name", "track_title", "status", "progress", "created_at", "clip_count")
-    return {**{n: job[n] for n in names}, "url": f"/jobs/{job['id']}"}
 
 
 _backend: Backend | None = None

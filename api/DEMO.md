@@ -54,10 +54,13 @@ pages work without it and without login.
   dashboard, with an invite or by changing a user's role.
 - Accounts are in the database from `DATABASE_URL` (PostgreSQL, `deploy/install-db.sh` sets it
   up). Without it they are in SQLite, in `STORAGE_DIR/offbeat.db`. Tables are made at start.
-- From the command line, on the server (both ask for the password):
+- Clips and matches sent while logged in are saved to the account. Without a login everything
+  works as before, and belongs to nobody.
+- From the command line, on the server (the first two ask for the password):
   ```
   uv run --directory api python -m offbeat_api.admin create-admin --email you@example.com
   uv run --directory api python -m offbeat_api.admin reset-password --email you@example.com
+  uv run --directory api python -m offbeat_api.admin set-role --email you@example.com --role admin
   ```
 - If the database is down, only accounts and the admin area stop.
 - Tests on PostgreSQL: set `OFFBEAT_TEST_DATABASE_URL` to an empty test database. Its tables are dropped.

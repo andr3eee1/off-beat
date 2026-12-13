@@ -195,6 +195,7 @@ class Pipeline(JobStore):
         track_title: str | None = None,
         poster: tuple[str, BinaryIO] | None = None,
         subtitles: bool = True,
+        owner: dict | None = None,
     ) -> Job:
         """Save the uploads under a new job folder and queue the job."""
         job_id = f"job_{secrets.token_hex(6)}"
@@ -210,7 +211,7 @@ class Pipeline(JobStore):
         if poster:
             poster_path = save(poster[1], inputs / f"poster{Path(poster[0]).suffix.lower()}")
         job = Job(job_id, job_dir, audio_path, media_paths, artist_name, track_title, poster_path)
-        job.subtitles = subtitles
+        job.subtitles, job.owner = subtitles, owner
         with self.lock:
             self.jobs[job_id] = job
         self.save_job(job)
