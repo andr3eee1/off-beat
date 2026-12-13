@@ -138,7 +138,7 @@ def test_export_has_real_clips(client):
 
 
 def test_stage_failure_marks_job_failed(monkeypatch, tmp_path):
-    def broken(audio, out, tick):
+    def broken(audio, out, tick, lyrics):
         raise pipeline.StageError("audio failed: could not decode track")
 
     monkeypatch.setattr(pipeline, "analyze_track", broken)

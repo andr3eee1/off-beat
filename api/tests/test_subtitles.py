@@ -44,6 +44,7 @@ def test_other_values_are_422(asked, monkeypatch, tmp_path, mode):
     monkeypatch.setattr(main, "store", mock.MockStore())
     assert client.post("/jobs", files=FILES, data={"subtitles": "maybe"}).status_code == 422
     assert client.post("/jobs", files=FILES, data={"subtitles": "false"}).status_code == 202
+    main._runner.pool.shutdown()  # so the job does not run into the next test
 
 
 def test_choice_survives_a_restart(asked, monkeypatch, tmp_path):
