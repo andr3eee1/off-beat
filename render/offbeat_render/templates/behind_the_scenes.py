@@ -15,7 +15,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from offbeat_render.templates import Clip
-from offbeat_render.text import drawtext_block
+from offbeat_render.text import LOWER, drawtext_block
 from offbeat_render.timeline import HEIGHT, ClipPlan, plan_from
 
 NAME = "behind_the_scenes"
@@ -31,7 +31,7 @@ DEFAULT_CAPTIONS = [
     "every single time",
 ]
 LABEL_FONTSIZE = 52
-CAPTION_FONTSIZE = 72
+CAPTION_FONTSIZE = 68
 REC_SIZE = 36
 
 
@@ -74,7 +74,7 @@ def plan(
                 text,
                 workdir,
                 f"caption{k}",
-                0.78,
+                LOWER,
                 CAPTION_FONTSIZE,
                 enable=f"between(n,{first},{last})",
                 wrap=20,

@@ -17,14 +17,14 @@ from pathlib import Path
 
 from offbeat_render.templates import Clip
 from offbeat_render.templates.pov_lyrics import hook_start
-from offbeat_render.text import Cue, block_top, drawtext_line, line_step, lyric_cues
+from offbeat_render.text import LOWER, Cue, block_top, drawtext_line, line_step, lyric_cues
 from offbeat_render.timeline import ClipPlan, plan_from
 
 NAME = "karaoke"
-FONTSIZE = 80
-WRAP = 20  # characters per row, fits 1080 - 2 * MARGIN at FONTSIZE
-MARGIN = 90
-Y_CENTER = 0.55
+FONTSIZE = 72
+WRAP = 18  # characters per row, fits 1080 - 2 * MARGIN at FONTSIZE in the bundled font
+MARGIN = 100
+Y_CENTER = LOWER
 SUNG = "0xFFD400"
 
 
@@ -115,7 +115,6 @@ def plan(
                             FONTSIZE,
                             x=str(MARGIN),
                             color=SUNG,
-                            box=False,
                             enable=f"between(n,{first},{last})",
                             fontfile=fontfile,
                         )
