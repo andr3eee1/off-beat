@@ -28,4 +28,7 @@ def check(res, name, status=200):
 
 
 def fails(res, status, code):
+    if res.request.method == "HEAD":  # has no body
+        assert res.status_code == status
+        return
     assert check(res, "error", status)["code"] == code

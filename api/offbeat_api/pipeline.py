@@ -37,11 +37,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
-from . import copywriting, framing, photos
+from . import copywriting, framing, joblog, photos
 from .jobstore import MAX_ATTEMPTS as MAX_ATTEMPTS
-from .jobstore import JobStore, Tracked, feed, read_saved, saved
+from .jobstore import Cancelled, JobStore, Tracked, feed, read_saved, saved
 
-log = logging.getLogger(__name__)
+log = logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AUDIO_DIR = REPO_ROOT / "audio"
@@ -90,11 +90,16 @@ class StageError(RuntimeError):
 def run_stage(cmd: list[str], log: Path, tick: Tick, cwd: Path | None = None) -> str:
     """Run `cmd`, calling `tick` twice a second; return stdout, raise with the log tail."""
     out_path = log.with_suffix(".out")
+    started = time.monotonic()
+    logger.info("running %s", subprocess.list2cmdline(cmd))
     with open(out_path, "wb") as out, open(log, "wb") as err:
-        proc = subprocess.Popen(cmd, stdout=out, stderr=err, cwd=cwd)
+        env = joblog.env_without_secrets()
+        proc = subprocess.Popen(cmd, stdout=out, stderr=err, cwd=cwd, env=env)
         while proc.poll() is None:
             tick()
             time.sleep(0.5)
+    took = time.monotonic() - started
+    logger.info("%s ended with code %d after %.1f s", log.stem, proc.returncode, took)
     if proc.returncode != 0:
         tail = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-5:]
         raise StageError(f"{log.stem} failed: " + " | ".join(tail))
@@ -215,6 +220,12 @@ class Pipeline(JobStore):
         with self.lock:
             self.jobs[job_id] = job
         self.save_job(job)
+        with joblog.about(job):
+            names = [audio[0], *(name for name, _ in media), *([poster[0]] if poster else [])]
+            files = [audio_path, *media_paths, *([poster_path] if poster_path else [])]
+            for name, path in zip(names, files, strict=True):
+                log.info("%s is %r, %.1f MB", path.name, name, path.stat().st_size / 1e6)
+            log.info("subtitles %s", "on" if subtitles else "off")
         self.submit(job)
         return job
 
@@ -342,7 +353,7 @@ class Pipeline(JobStore):
         except Exception as e:  # any failure ends the job as `failed` with a message
             with self.lock:
                 self.end(job, "failed", str(e) or type(e).__name__)
-            log.warning("%s failed: %s", job.id, job.error)
+            log.warning("%s failed: %s", job.id, e, exc_info=not isinstance(e, Cancelled))
         self.save_job(job)
         feed.publish(self, job)
 

@@ -26,6 +26,9 @@
     },
     {
       "$ref": "#/$defs/audit_page"
+    },
+    {
+      "$ref": "#/$defs/job_output"
     }
   ],
   "$defs": {
@@ -562,6 +565,51 @@
           }
         }
       ]
+    },
+    "job_output": {
+      "type": "object",
+      "description": "Answer of GET /admin/jobs/{id}/output: the files the job made.",
+      "required": [
+        "files"
+      ],
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "kind",
+              "size_bytes",
+              "modified_at"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Its path in the folder of the job, like render.log or framed/views/media_01.singer.mp4."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "log",
+                  "output",
+                  "record",
+                  "media"
+                ],
+                "description": "`media` is a video, a sound or a picture. The others are text."
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "modified_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

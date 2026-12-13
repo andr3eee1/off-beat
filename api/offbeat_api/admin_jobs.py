@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
 
+from . import joblog, joboutput
 from .accounts import AdminError, iso
 from .brand import Match, Matches
 from .jobstore import JobStore, Tracked, WrongState, feed
@@ -86,7 +87,8 @@ def tail(path: Path) -> list[str]:
     try:
         with open(path, "rb") as f:
             f.seek(max(0, path.stat().st_size - 200_000))
-            return f.read().decode("utf-8", errors="replace").splitlines()[-LOG_LINES:]
+            text = f.read().decode("utf-8", errors="replace")
+            return joblog.hide(text).splitlines()[-LOG_LINES:]
     except OSError:
         return []
 
@@ -154,6 +156,9 @@ class AdminJobs:
             }
         clips = store.status(job)["clips"] if isinstance(job, Job) else []
         return {**describe(store, job), "clips": clips, "log_tail": log_tail}
+
+    def outputs(self, job_id: str) -> list[joboutput.Output]:
+        return joboutput.find(self.find(job_id)[1].dir)
 
     def act(self, action: str, job_id: str) -> tuple[JobStore, Tracked]:
         store, job = self.find(job_id)

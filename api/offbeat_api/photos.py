@@ -29,6 +29,7 @@ import cv2
 import numpy as np
 
 from .faces import is_image, read_image
+from .joblog import carry
 
 log = logging.getLogger(__name__)
 
@@ -170,7 +171,7 @@ def pick(media: list[Path]) -> list[Path]:
             return None
 
     with ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="photos") as pool:
-        looks = dict(zip(photos, pool.map(judge, photos), strict=True))
+        looks = dict(zip(photos, pool.map(carry(judge), photos), strict=True))
     unknown = sum(v is None for v in looks.values())
     out = choose({i: v for i, v in looks.items() if v}, MIN_KEEP - unknown)
     if out:

@@ -47,6 +47,7 @@ from . import (
 )
 from .accounts import AdminError
 from .jobstore import feed
+from .streaming import stream_media
 
 log = logging.getLogger(__name__)
 
@@ -170,18 +171,6 @@ def admin_backend() -> auth_routes.Backend:
 
 
 app.state.admin_backend = admin_backend
-
-
-def clips_dir() -> Path:
-    default = Path(__file__).resolve().parents[1] / "mock-clips"
-    return Path(os.environ.get("MOCK_CLIPS_DIR") or default)
-
-
-def sample_files() -> list[Path]:
-    folder = clips_dir()
-    if not folder.is_dir():
-        return []
-    return sorted(p for p in folder.iterdir() if p.suffix.lower() == ".mp4")
 
 
 def sample_for(clip_id: str, samples: list[Path]) -> Path:
@@ -311,29 +300,8 @@ def get_job(job_id: str) -> dict:
 def clip_file(clip_id: str) -> Path | None:
     if not use_mock():
         return runner().clip_path(clip_id)
-    samples = sample_files()
+    samples = mock.sample_files()
     return sample_for(clip_id, samples) if samples else None
-
-
-def stream_mp4(request: Request, path: Path) -> Response:
-    """Serve an mp4 so a grid of videos can play and loop without stalling.
-
-    FileResponse answers Range (206, multi-range, 416) and If-Range. On top of
-    that the browser may keep the bytes: "no-cache" lets it reuse them after a
-    cheap revalidation, which If-None-Match answers here with 304.
-    """
-    res = FileResponse(
-        path,
-        media_type="video/mp4",
-        stat_result=path.stat(),
-        headers={"Cache-Control": "no-cache"},
-    )
-    etag = res.headers["etag"]
-    wanted = [t.strip() for t in request.headers.get("if-none-match", "").split(",")]
-    if etag in wanted or "*" in wanted:
-        keep = ("etag", "last-modified", "cache-control", "accept-ranges")
-        return Response(status_code=304, headers={k: res.headers[k] for k in keep})
-    return res
 
 
 @app.api_route("/clips/{clip_id}", methods=["GET", "HEAD"])
@@ -342,9 +310,9 @@ def get_clip(clip_id: str, request: Request) -> Response:
     if path is None or not path.is_file():
         detail = "clip not found"
         if use_mock():
-            detail = f"no sample clips: add .mp4 files to {clips_dir()}"
+            detail = f"no sample clips: add .mp4 files to {mock.clips_dir()}"
         return JSONResponse({"detail": detail}, status_code=404)
-    return stream_mp4(request, path)
+    return stream_media(request, path)
 
 
 @app.get("/jobs/{job_id}/export")
@@ -452,11 +420,11 @@ def get_synced_video(match_id: str, track_id: str, request: Request) -> Response
         path = matches().video_path(match, track_id)
         if path is None or not path.is_file():
             raise HTTPException(404, "synced video not found")
-        return stream_mp4(request, path)
+        return stream_media(request, path)
     track = mock_brand.find_track(match, track_id)
     if track is None or not track["synced_video_url"]:
         raise HTTPException(404, "synced video not found")
-    samples = sample_files()
+    samples = mock.sample_files()
     if not samples:
-        raise HTTPException(404, f"no sample clips: add .mp4 files to {clips_dir()}")
-    return stream_mp4(request, samples[0])
+        raise HTTPException(404, f"no sample clips: add .mp4 files to {mock.clips_dir()}")
+    return stream_media(request, samples[0])

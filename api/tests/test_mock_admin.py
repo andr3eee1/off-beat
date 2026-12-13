@@ -249,7 +249,7 @@ def test_jobs_of_others_are_not_mine(user):
 
 def test_everything_in_admin_needs_a_session(anyone):
     routes = [(method, r.path) for r in admin_routes.dashboard.routes for method in r.methods]
-    assert len(routes) == 14
+    assert len(routes) == 17
     for method, path in routes:
         fails(anyone.request(method, path), 401, "no_session")
     check(anyone.post("/auth/login", json=USER), "user_answer")
@@ -432,3 +432,18 @@ def test_stream(monkeypatch, later):
 
 def test_other_endpoints_keep_their_errors(anyone):
     assert "detail" in anyone.post("/brand/matches").json()
+
+
+def test_job_output(client, later):
+    later(13)
+    url = "/admin/jobs/job_mock_101/output"
+    files = {f["name"]: f for f in check(client.get(url), "job_output")["files"]}
+    assert {"api.log", "audio.log", "render.out", "job.json", "input/track.wav"} <= files.keys()
+    for name, file in files.items():
+        res = client.get(f"{url}/{name}")
+        assert res.status_code == 200 and len(res.content) > 0, name
+        assert res.headers["content-type"].startswith("text/plain") == (file["kind"] != "media")
+    assert client.get(f"{url}/audio.log?tail=1").text.count("\n") == 1
+    fails(client.get(f"{url}/nope"), 404, "not_found")
+    for job in client.get("/admin/jobs").json()["items"]:
+        check(client.get(f"/admin/jobs/{job['id']}/output"), "job_output")
