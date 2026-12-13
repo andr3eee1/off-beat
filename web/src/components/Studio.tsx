@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createJob } from "@/lib/api";
 import { rememberSession } from "@/lib/session";
+import { isVideo, videoToWav } from "@/lib/videoAudio";
 import type { JobStatus } from "@/lib/types";
 import BeatRuler, { type RulerState } from "./BeatRuler";
 import BrandBrief from "./BrandBrief";
@@ -15,7 +16,8 @@ import PostingCalendar from "./PostingCalendar";
 import SiteHeader from "./SiteHeader";
 import Tabs from "./Tabs";
 
-const AUDIO_ACCEPT = ".mp3,.wav,audio/mpeg,audio/wav";
+// A music video works too: its sound is taken out in the browser (videoAudio.ts).
+const AUDIO_ACCEPT = ".mp3,.wav,.mp4,.mov,audio/mpeg,audio/wav,video/mp4,video/quicktime";
 const POSTER_ACCEPT = ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp";
 const MEDIA_ACCEPT = ".jpg,.jpeg,.png,.mp4,.mov,image/jpeg,image/png,video/mp4,video/quicktime";
 
@@ -29,6 +31,8 @@ export default function Studio() {
   const [artistName, setArtistName] = useState("");
   const [trackTitle, setTrackTitle] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const [videoAsFootage, setVideoAsFootage] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<JobStatus | null>(null);
   const [latest, setLatest] = useState<JobStatus | null>(null);
@@ -40,7 +44,14 @@ export default function Studio() {
   const current = latest ?? job;
   const finished = current?.status === "done" || current?.status === "failed";
   const done = latest?.status === "done" ? latest : null;
-  const canSubmit = audio.length > 0 && media.length > 0 && !submitting;
+  const trackIsVideo = audio.length > 0 && isVideo(audio[0]);
+  // The music video given as the track can also be the footage: render lines
+  // it up with the song, so the singer stays in sync.
+  const footage =
+    trackIsVideo && videoAsFootage && !media.some((m) => m.name === audio[0].name && m.size === audio[0].size)
+      ? [audio[0], ...media]
+      : media;
+  const canSubmit = audio.length > 0 && footage.length > 0 && !submitting;
 
   let rulerState: RulerState = "idle";
   if (current) rulerState = current.status === "done" ? "done" : current.status === "failed" ? "failed" : "running";
@@ -58,9 +69,18 @@ export default function Studio() {
     setSubmitting(true);
     setError(null);
     try {
+      let track = audio[0];
+      if (isVideo(track)) {
+        setExtracting(true);
+        try {
+          track = await videoToWav(track);
+        } finally {
+          setExtracting(false);
+        }
+      }
       const created = await createJob({
-        audio: audio[0],
-        media,
+        audio: track,
+        media: footage,
         artistName: artistName.trim() || undefined,
         trackTitle: trackTitle.trim() || undefined,
         poster: poster[0],
@@ -128,7 +148,7 @@ export default function Studio() {
           <p className="jobbar-files">
             {trackTitle.trim() || audio[0]?.name}
             <span>
-              {media.length} photo{media.length === 1 ? "" : "s"} and clip{media.length === 1 ? "" : "s"}
+              {footage.length} photo{footage.length === 1 ? "" : "s"} and clip{footage.length === 1 ? "" : "s"}
               {poster.length > 0 && ", ending on your poster"}
             </span>
           </p>
@@ -147,7 +167,7 @@ export default function Studio() {
               step={1}
               art="wave"
               title="Track"
-              hint="MP3 or WAV, the full song"
+              hint="MP3 or WAV of the full song, or its music video (MP4, MOV)"
               accept={AUDIO_ACCEPT}
               files={audio}
               onFiles={setAudio}
@@ -177,6 +197,19 @@ export default function Studio() {
               />
             </div>
           </div>
+          {trackIsVideo && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={videoAsFootage}
+                onChange={(e) => setVideoAsFootage(e.target.checked)}
+              />
+              <span>
+                Also use this video as footage
+                <small>Its sound becomes the track. As footage it stays in sync with the song, so the singer lip-syncs.</small>
+              </span>
+            </label>
+          )}
           <p className="desk-step">
             <StepMark n={4} />
             <span className="drop-title">Details</span>
@@ -213,7 +246,7 @@ export default function Studio() {
                 </svg>
               </p>
               <button type="submit" className="btn btn-primary btn-big" disabled={!canSubmit}>
-                {submitting ? "Uploading" : "Make clips"}
+                {extracting ? "Taking the sound out of the video…" : submitting ? "Uploading" : "Make clips"}
               </button>
             </div>
           </div>
